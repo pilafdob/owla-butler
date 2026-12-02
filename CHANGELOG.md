@@ -31,6 +31,7 @@ A minor release: the composer gets a single **+** menu and slash commands. Saved
 
 - Linux cloud container (root): `npm run check`, `lint`, `test`, `guard:test`, `build` and `RELEASE_TAG=3.9.0 npm run check:release`; details in `TESTING.md`. This is not a release verification.
 - GitHub CI on `main` (`ab51c71`): `check`, `build`, `platform-tests` on `macos-latest` and `windows-latest` passed. Hosted runners do not replace the local non-root runs or the live checks.
+- macOS (2026-12-02, non-root, disposable vault): all gates, `npm test` 939 / 933 pass / 0 fail / 6 Windows-only skips, and live checks of the **+** menu, slash list, a `/summarize` turn through Claude Code, a saved chat reopened, and the toolbar and model picker at 240/280/360/600 px. Windows was not run.
 - Not verified at preparation: the composer, **+** menu, slash list and model picker in a running Obsidian at 240/280/360/600 px, a prompt command's expanded request reaching a real provider, and the local macOS and Windows runs CLAUDE.md requires before tagging.
 
 ## 3.8.1
