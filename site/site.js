@@ -1,20 +1,28 @@
-// OWLA Butler site: theme toggle and demo playback. No tracking, no network requests.
+// OWLA Butler site: the staged headline and demo playback. No tracking, no network requests.
 (function () {
-  var root = document.documentElement;
-  var dark = window.matchMedia('(prefers-color-scheme: dark)');
-  function current() { return root.dataset.theme || (dark.matches ? 'dark' : 'light'); }
-
-  var toggle = document.querySelector('.theme-toggle');
-  if (toggle) {
-    var label = function () { toggle.setAttribute('aria-label', current() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'); };
-    label();
-    dark.addEventListener('change', label);
-    toggle.addEventListener('click', function () {
-      var next = current() === 'dark' ? 'light' : 'dark';
-      root.dataset.theme = next;
-      try { localStorage.setItem('owla-theme', next); } catch (e) { /* storage unavailable */ }
-      label();
-    });
+  // The headline is a staged edit. Accept and Decline do what they do in the plugin:
+  // keep the new line, or restore the old one. Without JavaScript the diff stays as it is.
+  var stage = document.querySelector('.stage');
+  if (stage) {
+    var actions = stage.querySelector('.stage-actions');
+    var status = stage.querySelector('.stage-status');
+    var count = stage.querySelector('.count');
+    var buttons = {};
+    stage.querySelectorAll('[data-act]').forEach(function (b) { buttons[b.dataset.act] = b; });
+    var set = function (state) {
+      stage.dataset.state = state;
+      var staged = state === 'staged';
+      buttons.accept.hidden = !staged;
+      buttons.decline.hidden = !staged;
+      buttons.again.hidden = staged;
+      count.textContent = staged ? '1 change staged' : state === 'accepted' ? 'Accepted' : 'Declined';
+      status.textContent = state === 'accepted' ? 'The new line is in the note.'
+        : state === 'declined' ? 'The note is back to its snapshot.' : '';
+    };
+    buttons.accept.addEventListener('click', function () { set('accepted'); buttons.again.focus(); });
+    buttons.decline.addEventListener('click', function () { set('declined'); buttons.again.focus(); });
+    buttons.again.addEventListener('click', function () { set('staged'); buttons.accept.focus(); });
+    actions.hidden = false;
   }
 
   // The demo autoplays muted unless the visitor prefers reduced motion; the button always works.

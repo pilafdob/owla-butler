@@ -6,7 +6,8 @@
 <title>OWLA Butler: AI assistant sidebar for Obsidian</title>
 <meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#6d4ed8">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://pilafdob.github.io/owla-butler/">
 <link rel="icon" href="media/bird.svg" type="image/svg+xml">
 
@@ -26,10 +27,6 @@
 <meta name="twitter:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 
 <link rel="stylesheet" href="styles.css">
-<script>
-  // Apply a saved theme before first paint. Storage may be unavailable; the page works without it.
-  try { var t = localStorage.getItem('owla-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
-</script>
 <script src="site.js" defer></script>
 </head>
 <body>
@@ -53,10 +50,6 @@
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <button class="theme-toggle" type="button" aria-label="Switch colour theme" title="Switch colour theme">
-      <svg class="i-sun" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <svg class="i-moon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-    </button>
   </div>
 </header>
 
@@ -66,7 +59,17 @@
 <section class="hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <h1>An AI assistant in your Obsidian sidebar that asks before it writes.</h1>
+      <div class="stage" data-state="staged">
+        <p class="stage-meta"><span class="file">About OWLA.md</span> <span class="count">1 change staged</span></p>
+        <p class="line del"><span class="gut" aria-hidden="true">&minus;</span><del><span class="sr-only">Removed: </span>An AI plugin that rewrites your notes.</del></p>
+        <h1 class="line ins"><span class="gut" aria-hidden="true">+</span><ins><span class="sr-only">Added: </span>An AI assistant in your Obsidian sidebar that asks before it writes.</ins></h1>
+        <div class="stage-actions" hidden>
+          <button type="button" class="act" data-act="accept">Accept</button>
+          <button type="button" class="act" data-act="decline">Decline</button>
+          <button type="button" class="act" data-act="again" hidden>Show the change again</button>
+          <span class="stage-status" role="status" aria-live="polite"></span>
+        </div>
+      </div>
       <p class="lede">OWLA Butler runs on the <strong>Codex</strong>, <strong>OpenCode</strong>, <strong>Claude Code</strong> or <strong>Hermes Agent</strong> CLI you already have signed in. No extra API key, no OWLA account. Every edit it proposes is staged with a diff and waits for your <strong>Accept</strong> or <strong>Decline</strong>.</p>
       <div class="cta">
         <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install from Obsidian Community plugins</a>
