@@ -169,6 +169,8 @@ The router runs on your own Mac through Apple’s Foundation Models CLI, never i
 
 ## Privacy, network access and files outside the vault
 
+A short summary of who receives your data is in [PRIVACY.md](PRIVACY.md).
+
 **This is a cloud-backed assistant.** Sending a message shares your current note snapshot (including unsaved text), selections, images, attachment references and bounded recent chat with the selected provider. The assistant can request allowed note text, document excerpts and PDF pages as needed. It does not upload the whole vault. Web search is on by default; queries can include supplied context. Disable it in settings when needed. With Codex, provider processing, retention and account controls follow [OpenAI’s Codex data guidance](https://developers.openai.com/codex/security).
 
 OWLA makes no separate telemetry or advertising requests. For Codex it explicitly disables optional analytics, feedback uploads and OpenTelemetry exporters for its own child process and checks the effective settings before starting a conversation. This does not disable the network traffic needed for Codex authentication, model discovery, quota reporting, inference and optional web search. Global Codex settings are left unchanged. For Claude Code, OWLA turns off error reports and self-updates for its own child process but keeps your own Claude Code telemetry setting, because Claude Code's telemetry switches also hide the live model list. OWLA also removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and the Bedrock and Vertex switches from that process, so replies always use your Claude login.
