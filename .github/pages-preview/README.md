@@ -1,1 +1,1 @@
-Screenshots of `site/` for the pull request that adds it (desktop at 1440 px, phone at 360 px, light and dark), taken with Playwright and Chromium on Linux. They are not deployed and can be deleted after review.
+Screenshots of `site/` for review (desktop at 1440 px, phone at 360 px, light and dark, plus full-page captures; the desktop full page is scaled to 720 px wide), taken on macOS in a hidden Chromium window of Obsidian 1.15.1. They are not deployed and can be deleted after review.
