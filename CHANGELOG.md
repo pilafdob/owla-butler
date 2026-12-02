@@ -4,6 +4,15 @@ Dev builds from `Developer-Prerelease` are GitHub prereleases (never â€œlatestâ€
 
 ## Dev builds
 
+### 3.9.0-dev
+
+The stable OWLA Butler 3.9.0 release from `main` (tag `3.9.0`), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. Changes since `3.8.1-dev.5`, all from `main`:
+
+- **Release 3.9.0** (pull request #35): version bump and release notes. The composer **+** menu, slash commands and the manual model picker fix were already in `3.8.1-dev.5`; see the 3.9.0 section below.
+- **Website** (pull request #34): every tool the assistant can use is documented, and the site is redesigned. Not part of the plugin.
+
+Plugin code is identical to 3.9.0 apart from the dev features. The macOS release check is recorded in `TESTING.md`; Windows was not run.
+
 ### 3.8.1-dev.5
 
 A dev build of `main` at its stable version 3.8.1, with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. Changes since `3.8.1-dev.4`, all from `main` (pull request #31):
