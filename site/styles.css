@@ -35,6 +35,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }
+@media (max-width: 819px) { html { scroll-padding-top: 112px; } }   /* the bar wraps to two rows */
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 var(--font); }
 img, video { max-width: 100%; height: auto; display: block; }
@@ -65,6 +66,7 @@ p { margin: 0 0 1em; }
 .nav::-webkit-scrollbar { display: none; }
 .nav a { color: var(--muted); text-decoration: none; font-size: .94rem; padding: 8px 10px; border-radius: 6px; white-space: nowrap; }
 .nav a:hover { color: var(--text); background: var(--bg-alt); }
+@media (min-width: 720px) { .nav { margin: 0 -28px; padding: 0 24px 6px; width: calc(100% + 56px); } }
 @media (min-width: 820px) { .nav { margin: 0 0 0 auto; padding: 0; width: auto; overflow: visible; } .topbar-inner { flex-wrap: nowrap; } }
 
 /* Hero. The headline is a staged edit, the plugin's one move. */
@@ -89,10 +91,10 @@ p { margin: 0 0 1em; }
 /* After a choice, the diff becomes the plain note. */
 .stage[data-state="accepted"] .del { display: none; }
 .stage[data-state="accepted"] .ins, .stage[data-state="declined"] .del { background: transparent; color: var(--text); }
-.stage[data-state="accepted"] .ins .gut, .stage[data-state="declined"] .del .gut { visibility: hidden; }
+/* Declined: the old line is back in the note; the headline stays visible, greyed, so the page keeps its real heading. */
+.stage[data-state="declined"] .ins { background: transparent; color: var(--muted); }
+.stage:not([data-state="staged"]) .gut { visibility: hidden; }
 .stage[data-state="declined"] .del del { text-decoration: none; }
-/* Declined: the headline leaves the view but stays the page's heading for screen readers. */
-.stage[data-state="declined"] .ins { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-contrast: more) { .line { border-left: 4px solid currentColor; } }
 
 .lede { font-size: 1.12rem; color: var(--muted); }

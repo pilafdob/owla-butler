@@ -61,8 +61,9 @@
     <div class="hero-copy">
       <div class="stage" data-state="staged">
         <p class="stage-meta"><span class="file">About OWLA.md</span> <span class="count">1 change staged</span></p>
-        <p class="line del"><span class="gut" aria-hidden="true">&minus;</span><del><span class="sr-only">Removed: </span>An AI plugin that rewrites your notes.</del></p>
-        <h1 class="line ins"><span class="gut" aria-hidden="true">+</span><ins><span class="sr-only">Added: </span>An AI assistant in your Obsidian sidebar that asks before it writes.</ins></h1>
+        <p class="line del"><span class="gut" aria-hidden="true">&minus;</span><del><span class="sr-only diff-label">Removed: </span>An AI plugin that rewrites your notes.</del></p>
+        <span class="sr-only diff-label">Added line:</span>
+        <h1 class="line ins"><span class="gut" aria-hidden="true">+</span><ins>An AI assistant in your Obsidian sidebar that asks before it writes.</ins></h1>
         <div class="stage-actions" hidden>
           <button type="button" class="act" data-act="accept">Accept</button>
           <button type="button" class="act" data-act="decline">Decline</button>
@@ -103,7 +104,7 @@
       <img src="media/01-chat.png" width="1200" height="800" loading="lazy" alt="OWLA Butler sidebar answering a question about the open note: it totals the note's budget and checks its open questions against a linked note">
     </div>
 
-    <div class="feature flip">
+    <div class="feature">
       <div class="feature-text">
         <h3>Review every edit</h3>
         <p>Proposed changes are applied provisionally and shown in the editor: removed lines in red, added lines in green. <strong>Accept</strong> keeps them, <strong>Decline</strong> restores the previous snapshot, <strong>View diff</strong> shows the exact Markdown. Moves, renames and deletions go through the same review.</p>
@@ -119,7 +120,7 @@
       <img src="media/03-attachments.png" width="1200" height="800" loading="lazy" alt="An attached garden sketch image in the OWLA Butler chat, with the answer comparing the sketch to the plan in the open note">
     </div>
 
-    <div class="feature flip">
+    <div class="feature">
       <div class="feature-text">
         <h3>Search your vault, with sources</h3>
         <p>The assistant can search allowed notes and cite exact paths. The search runs locally at the moment you ask; there is no background index and no vault upload.</p>
@@ -135,7 +136,7 @@
       <img src="media/06-model-picker.png" width="1200" height="800" loading="lazy" alt="The manual model picker opened from the model button beside the composer, listing the models Claude Code offers, with the reasoning effort next to it">
     </div>
 
-    <div class="feature flip">
+    <div class="feature">
       <div class="feature-text">
         <h3>Slash commands</h3>
         <p>Type <code>/</code> for ready-made requests such as <code>/summarize</code>, <code>/format</code>, <code>/mermaid</code> and <code>/math</code>, plus quick actions like <code>/new</code> and <code>/undo</code>. Keep typing to filter; nothing is sent until you press Send.</p>
@@ -227,7 +228,7 @@
     <h2>Under the hood</h2>
     <p class="section-lede">What the plugin does between your message and the change in your note.</p>
     <div class="depth">
-      <article><h3>One tool set for every provider</h3><p>The same tool definitions go to every provider. Codex receives them directly as functions. OpenCode registers them inside its own process with an <code>owla_</code> prefix and an allow-list of exactly those tools. Claude Code and Hermes Agent reach them through a local MCP server named <code>owla</code>. The instruction text is rewritten so the assistant calls the names its provider actually exposes. Siri AI with the on-device model gets only nine core tools, because every schema costs prompt space; Private Cloud Compute gets all of them.</p></article>
+      <article><h3>One tool set for every provider</h3><p>The same tool definitions go to every provider. Codex receives them directly as functions. OpenCode registers them inside its own process with an <code>owla_</code> prefix and an allow-list of exactly those tools. Claude Code and Hermes Agent reach them through a local MCP server named <code>owla</code>. The instruction text is rewritten so the assistant calls the names its provider actually exposes. Siri AI, the optional provider on macOS 27, gets only nine core tools with Apple's on-device model, because every schema costs prompt space; Private Cloud Compute gets all of them.</p></article>
       <article><h3>Staged preview, then review</h3><p>A proposal does not touch the file. It goes into a staged preview for this reply, and later reads of that note return the preview, so several edits can build on each other. When the reply ends, OWLA applies the batch provisionally, highlights removed and added lines in the editor, and waits. Accept keeps the change; Decline restores the snapshot taken before it, after checking the note was not changed in the meantime.</p></article>
       <article><h3>Read before write</h3><p>An edit needs a known snapshot of the note, and the instructions tell the assistant never to edit text it has not read and never to use proposals to probe. Deletions can declare which other steps must be accepted first; without that, every note and move step in the reply is required.</p></article>
       <article><h3>Bounded tool loops</h3><p>Each reply has a budget of 40 tool calls. After that the assistant is told to answer with what it has; at 50 the reply is stopped. An identical call that already returned the same result is refused instead of run again, so a model cannot loop on the opening of a long note for minutes.</p></article>

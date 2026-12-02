@@ -15,6 +15,7 @@
       buttons.accept.hidden = !staged;
       buttons.decline.hidden = !staged;
       buttons.again.hidden = staged;
+      stage.querySelectorAll('.diff-label').forEach(function (l) { l.hidden = !staged; });
       count.textContent = staged ? '1 change staged' : state === 'accepted' ? 'Accepted' : 'Declined';
       status.textContent = state === 'accepted' ? 'The new line is in the note.'
         : state === 'declined' ? 'The note is back to its snapshot.' : '';
