@@ -1,10 +1,38 @@
 # Changelog
 
-## Unreleased
+## 3.9.0
 
-- **Composer:** the toolbar is one row inside the composer frame: a **+** button, the model and effort, and Send. **+** replaces the Attach and Add note buttons and also offers Add folder, Add current selection and Commands.
-- **Slash commands:** typing `/` opens a filtered list of commands (`src/slash-commands.ts`). Prompt commands insert an editable request; `/new`, `/save`, `/open`, `/undo` and `/model` run at once. Commands that cannot run are shown greyed out with the reason. New commands are added by registering them in `SlashRegistry`.
+A minor release: the composer gets a single **+** menu and slash commands. Saved chats gain an optional field and stay readable by 3.8.x (which ignores it). No settings change or migration.
+
+### New features
+
+- **Composer:** the toolbar is one row inside the composer frame: a **+** button, the model and effort, and Send. **+** replaces the Attach and Add note buttons and also offers Add folder, Add current selection (the text selected in the last focused note) and Commands.
+- **Slash commands:** typing `/` at the start of the composer or after a space opens a filtered list of commands (`src/slash-commands.ts`). `//` and paths such as `/notes/2026` stay plain text. Up/Down move, Enter or Tab picks, Esc closes. Commands that cannot run are shown greyed out with the reason. New commands are added by registering them in `SlashRegistry`.
+  - **Prompt commands** (`/image-to-md`, `/pdf-page-to-md`, `/table-to-md`, `/summarize`, `/format`, `/mermaid`, `/math`, `/properties`, `/links`, `/organize`, `/export-pdf`, `/canvas`, `/base`, `/excalidraw`, `/web`) put `/<id> ` in the composer; you can add your own words after it. On send, `expandSlashPrompts` replaces it with the command's prepared request, which is what the model reads. The chat bubble, a restored draft and a saved chat show what you typed. Nothing is sent until you press Send.
+  - **Action commands** (`/new`, `/save`, `/open`, `/undo`, `/model`) run at once without the model.
+  - A command whose id is typed in full is listed first and highlighted even when it cannot run, so Enter on `/save` before the first message shows why instead of running `/open`. Partial queries still prefer commands that can run.
 - The **Turn an image into note content** palette command uses the `/image-to-md` prompt, so the two cannot drift apart.
+
+### Fixed during the 3.8.1-dev prereleases (never in a stable release)
+
+- **Manual model picker:** in the new toolbar, with Automatic selection off, the hidden Automatic selection button kept `display:block` (its button rule outranked `.owla-toolbar .owla-hidden`) and covered the model button and the effort menu, so neither could be clicked. The hidden rule now wins.
+- **Toolbar sizing:** **+**, model, effort and Send share one height (27 px) and radius; Automatic selection matches the model button and ends in an ellipsis in a narrow sidebar, as does a long model name.
+- The slash list no longer labels rows "Inserts a prompt" / "Runs now".
+
+### Saved chats
+
+- A saved user message may carry `display` (what the chat shows, such as `/summarize`) next to `content` (the expanded request). Both are capped at 6,000 characters. 3.8.x ignores the field and shows the expanded request.
+
+### Documentation and assets
+
+- README: a section on the **+** menu and slash commands; screenshots 01-05 replaced and 06 (model picker) and 07 (slash commands) added; new demo GIF. The example path in the README is neutral so the packaging check passes.
+
+### Verification
+
+- Linux cloud container (root): `npm run check`, `lint`, `test`, `guard:test`, `build` and `RELEASE_TAG=3.9.0 npm run check:release`; details in `TESTING.md`. This is not a release verification.
+- GitHub CI on `main` (`ab51c71`): `check`, `build`, `platform-tests` on `macos-latest` and `windows-latest` passed. Hosted runners do not replace the local non-root runs or the live checks.
+- macOS (2026-12-02, non-root, disposable vault): all gates, `npm test` 939 / 933 pass / 0 fail / 6 Windows-only skips, and live checks of the **+** menu, slash list, a `/summarize` turn through Claude Code, a saved chat reopened, and the toolbar and model picker at 240/280/360/600 px. Windows was not run.
+- Not verified at preparation: the composer, **+** menu, slash list and model picker in a running Obsidian at 240/280/360/600 px, a prompt command's expanded request reaching a real provider, and the local macOS and Windows runs CLAUDE.md requires before tagging.
 
 ## 3.8.1
 

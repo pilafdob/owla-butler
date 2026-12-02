@@ -1,5 +1,26 @@
 # OWLA Butler verification
 
+## 3.9.0 — macOS release check (2026-12-02, macOS)
+
+- **Tree:** `origin/main` (`ab51c71`) with PR #34 (`site/` only: `1a4aa83`) and this release commit (`1822816`) merged locally. PR #34 later added `1b4615e` (share image, preview screenshots, `scripts/site-assets.mjs`), which is not plugin code or packaged.
+- **macOS gates** (macOS 27.3, Node 24.15.0, normal user, not root): `npm ci`, `npm run check`, `npm run lint` (0 errors, the same 4 sentence-case warnings), `npm test` (**939 tests / 933 pass / 0 fail / 6 skipped**, all Windows- or NTFS-only; the case-insensitive and unreadable-journal tests ran), `npm run guard:test`, `npm run build` (`main.js` 1,121,625 bytes, SHA-256 `9f5f76d6…77a835`, the same as the cloud build), `RELEASE_TAG=3.9.0 npm run check:release`, `node scripts/package.mjs` (52 files, ZIP SHA-256 `6451ed13…49cdfa`) and `git diff --check`.
+- **macOS live setup:** Obsidian 1.15.1. A new disposable vault, `OWLA-Release-Test-3.9.0`, outside iCloud, with three invented notes, opened through Obsidian's own vault-open call; no owner vault was used. The three built files were installed together and the running plugin reports 3.9.0. Driven with `obsidian eval` and real key input through `dev:cdp`. The console showed no errors after all checks.
+- **+ menu:** Attach file…, Add note…, Add folder…, Add current selection (with its hint while nothing is selected) and Commands…. Commands… puts `/` in the composer and opens the slash list (20 commands).
+- **Slash list:** `/su` lists `/summarize` first, then `/properties` (keyword match). `/save` before the first message is listed first, greyed, with "Send a message before saving."; Enter shows that reason and runs nothing. `//` and `see /notes/2026` open no list. `hello /` opens it after a space. Esc closes it and keeps the text. Down moves the highlight, and Tab picks (`/model` ran its action). Unavailable rows show their reasons (`/pdf-page-to-md`, `/canvas`, `/base`).
+- **Prompt command with a real provider:** Claude Code 2.1.333 (`opus`). `/summarize in one sentence`, sent with Enter on the Harbour Mural note: the bubble shows `/summarize in one sentence`, and the request the bridge received starts with the prepared summarize request followed by "in one sentence". The answer was correct (budget, palette, open question).
+- **Saved chat:** `/save`, named "Release check 3.9.0": the stored user message has `display` `/summarize in one sentence` and the expanded `content`. `/new`, then `/open`: the bubble shows `/summarize in one sentence` again, with the assistant reply and the "Saved chat" status.
+- **Toolbar and manual model picker** (Automatic selection off) with the sidebar at 240, 280, 360 and 600 px: **+**, model, effort and Send stay on one row, all 27 px high, with no overlap or overflow; the hidden Automatic selection button takes no space. At 240 px the model button (32 px, ellipsis) is the element under its own centre, a click there opened the model list, and choosing `sonnet` updated the label. The effort menu changed to `medium`.
+- **Not verified here:** Windows (`npm test` as a non-root user and the live checks), Codex, OpenCode and Hermes turns, Siri AI, and stop/reconnect, which 3.9.0 does not change. The 3.8.1 checks cover them for the unchanged code.
+
+## 3.9.0 — release preparation (2026-12-02, Linux cloud container, root)
+
+Not a release verification (CLAUDE.md: Linux is unsupported, the run is as root and without Obsidian).
+
+- **Tree:** `main` at `ab51c71` plus the 3.9.0 version bump and release notes. Plugin source changes since `3.8.1`: `338e68e`, `60244e3`, `c48aa22`, `68c90d5`, `de9b73d` (composer **+** menu, slash commands, and a model-picker fix for a regression those introduced). `a55839e` and `4dc33d6` change only README, screenshots and `site/`.
+- **Gates** (Node 22.23.5): `npm ci`, `npm run check`, `npm run lint` (0 errors, the same 4 sentence-case warnings), `npm test` (**939 tests / 928 pass / 0 fail / 11 skipped**: Windows npm-shim, `SystemRoot`, case-insensitive/NTFS tests, and the unreadable-journal test because the run is root), `npm run guard:test`, `npm run build` (`main.js` 1,121,625 bytes, SHA-256 `9f5f76d6…77a835`), `RELEASE_TAG=3.9.0 npm run check:release`, `node scripts/package.mjs` (52 files) and `git diff --check`.
+- **GitHub CI on `ab51c71`:** `check`, `build`, `platform-tests (macos-latest)` and `platform-tests (windows-latest)` passed.
+- **Still required before tagging** (CLAUDE.md "Before any release"): `npm test` and the gates on macOS and on Windows as a non-root user, and the live checks in a disposable vault, in particular the **+** menu, the slash list (filtering, greyed-out reasons, Enter on a full id, `//` and paths stay text), a prompt command's expanded request reaching a real provider while the bubble shows `/<id>`, a saved chat with a slash command reopened, and the manual model picker and toolbar at 240, 280, 360 and 600 px.
+
 ## 3.8.1 — Community review fixes (2026-11-25, macOS)
 
 - **Why:** the Obsidian Community review of 3.8.0 (commit `512bd4c`) failed its source code check: disabling `obsidianmd/prefer-file-manager-trash-file` is not allowed (`src/main.ts` lines 241, 654 and 2430). It also listed TypeScript warnings and two CSS lint warnings. Attestations, dependencies, obfuscation and build reproduction passed.
