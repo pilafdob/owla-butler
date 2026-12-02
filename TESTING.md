@@ -1,5 +1,14 @@
 # OWLA Butler verification
 
+## 3.9.0 — release preparation (2026-12-02, Linux cloud container, root)
+
+Not a release verification (CLAUDE.md: Linux is unsupported, the run is as root and without Obsidian).
+
+- **Tree:** `main` at `ab51c71` plus the 3.9.0 version bump and release notes. Plugin source changes since `3.8.1`: `338e68e`, `60244e3`, `c48aa22`, `68c90d5`, `de9b73d` (composer **+** menu, slash commands, and a model-picker fix for a regression those introduced). `a55839e` and `4dc33d6` change only README, screenshots and `site/`.
+- **Gates** (Node 22.23.5): `npm ci`, `npm run check`, `npm run lint` (0 errors, the same 4 sentence-case warnings), `npm test` (**939 tests / 928 pass / 0 fail / 11 skipped**: Windows npm-shim, `SystemRoot`, case-insensitive/NTFS tests, and the unreadable-journal test because the run is root), `npm run guard:test`, `npm run build` (`main.js` 1,121,625 bytes, SHA-256 `9f5f76d6…77a835`), `RELEASE_TAG=3.9.0 npm run check:release`, `node scripts/package.mjs` (52 files) and `git diff --check`.
+- **GitHub CI on `ab51c71`:** `check`, `build`, `platform-tests (macos-latest)` and `platform-tests (windows-latest)` passed.
+- **Still required before tagging** (CLAUDE.md "Before any release"): `npm test` and the gates on macOS and on Windows as a non-root user, and the live checks in a disposable vault, in particular the **+** menu, the slash list (filtering, greyed-out reasons, Enter on a full id, `//` and paths stay text), a prompt command's expanded request reaching a real provider while the bubble shows `/<id>`, a saved chat with a slash command reopened, and the manual model picker and toolbar at 240, 280, 360 and 600 px.
+
 ## 3.8.1 — Community review fixes (2026-11-25, macOS)
 
 - **Why:** the Obsidian Community review of 3.8.0 (commit `512bd4c`) failed its source code check: disabling `obsidianmd/prefer-file-manager-trash-file` is not allowed (`src/main.ts` lines 241, 654 and 2430). It also listed TypeScript warnings and two CSS lint warnings. Attestations, dependencies, obfuscation and build reproduction passed.

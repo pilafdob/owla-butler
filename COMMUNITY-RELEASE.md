@@ -8,6 +8,20 @@ The 1.0.0 release and initial listing instructions below are historical. The com
 
 The 1.0.0 review’s filesystem/process/vault enumeration/clipboard notices reflect the features documented in the README. The patch removes shell-based discovery and uses the review’s source checks as a lint gate. These checks do not substitute for a new automated review of the published patch.
 
+## 3.9.0 — release status
+
+3.9.0 adds the composer **+** menu and slash commands (first shipped in the
+3.8.1-dev prereleases). The release pull request bumps the version and adds the
+`CHANGELOG.md` and `RELEASE-NOTES.md` entries; its merge commit gets the plain
+`3.9.0` tag, then the tag workflow, the asset hash comparison against a local
+build and `gh attestation verify`, as for 3.8.1.
+
+Verified so far: the Linux cloud gates on the release tree (root; not a
+release verification) and GitHub CI on `main` at `ab51c71`. Required before
+tagging: the local macOS and Windows runs and live checks in CLAUDE.md
+("Before any release"), recorded in `TESTING.md` ("3.9.0 — release
+preparation" lists what is still open).
+
 ## 3.8.1 — release status
 
 3.8.1 fixes the Community review of 3.8.0, which failed on disabled
