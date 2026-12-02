@@ -47,6 +47,7 @@
     </a>
     <nav aria-label="Sections" class="nav">
       <a href="#features">Features</a>
+      <a href="#tools">Tools</a>
       <a href="#how">How it works</a>
       <a href="#privacy">Privacy</a>
       <a href="#install">Install</a>
@@ -145,6 +146,90 @@
         <p>Settings have a tab per provider. Choose a primary provider and an optional fallback for when one reaches its usage limit; OWLA switches back when the limit resets.</p>
       </div>
       <img src="media/05-providers.png" width="1200" height="800" loading="lazy" alt="OWLA Butler settings, General tab: tabs for Codex, Claude, OpenCode and Hermes, with Claude Code as primary provider, the secondary provider picker and the web search switch">
+    </div>
+  </div>
+</section>
+
+<!-- 2b. Tools -->
+<section id="tools" class="section alt">
+  <div class="wrap">
+    <h2>Every tool the assistant can use</h2>
+    <p class="section-lede">The provider CLI gets no shell and no file access of its own. Everything it does in your vault goes through the tools below, which OWLA defines and runs inside Obsidian. Tools that read return text or a picture. Tools that change something only stage the change; nothing is written until you accept it. The names and behaviour below come from the tool definitions in <code>src/main.ts</code>, <code>src/vault-graph.ts</code> and <code>src/plugin-api.ts</code>.</p>
+
+    <div class="legend" aria-label="Legend">
+      <span class="tag tag-read">Reads only</span>
+      <span class="tag tag-stage">Staged for Accept or Decline</span>
+      <span class="tag tag-confirm">Confirmed from a card in chat</span>
+    </div>
+
+    <h3 class="tool-group">Reading the vault <span class="avail">Always offered</span></h3>
+    <div class="tools">
+      <article class="tool"><h4><code>read_note</code> <span class="tag tag-read">Reads only</span></h4><p>Reads an allowed Markdown note by its exact vault path. Long notes come back in parts with a continuation offset, and the first part lists every heading with its size, so the assistant can read just one section (nested as <code>Parent#Child</code>) or one block by its ID (<code>[[note#^id]]</code>). After a proposal, it reads the staged preview, not the file on disk.</p></article>
+      <article class="tool"><h4><code>search_vault</code> <span class="tag tag-read">Reads only</span></h4><p>Searches allowed Markdown notes at the moment it is called and returns the top matches with excerpts from the best two. It can be limited to one folder and everything below it. There is no index behind it.</p></article>
+      <article class="tool"><h4><code>list_vault_paths</code> <span class="tag tag-read">Reads only</span></h4><p>Lists the allowed files and folders directly inside one vault folder, page by page. Used to find where things are before reading or organising them.</p></article>
+      <article class="tool"><h4><code>query_vault_graph</code> <span class="tag tag-read">Reads only</span></h4><p>Reads Obsidian's link and metadata cache without opening notes: a note's outgoing links, unresolved links, backlinks, tags and properties; all notes with a tag (including nested tags) or with a property set to a value; and vault reports for broken links, orphan notes and tag counts.</p></article>
+      <article class="tool"><h4><code>read_attachment</code> <span class="tag tag-read">Reads only</span></h4><p>Reads the text OWLA extracted from a document you attached to the chat (Office and OpenDocument files, for example), in parts.</p></article>
+      <article class="tool"><h4><code>read_pdf</code> <span class="tag tag-read">Reads only</span></h4><p>Reads an attached PDF or an allowed PDF in the vault: a page range from the text layer, a phrase search, or a page rendered as an image for scans and diagrams. Accepts links such as <code>[[file.pdf#page=3]]</code> and follows continuation ranges for whole-document requests.</p></article>
+      <article class="tool"><h4><code>read_reference</code> <span class="tag tag-read">Reads only</span></h4><p>Reads one of the twelve bundled skill guides (listed below) so the assistant writes valid Obsidian syntax instead of guessing it.</p></article>
+    </div>
+
+    <h3 class="tool-group">Changing notes and files <span class="avail">Always offered</span></h3>
+    <div class="tools">
+      <article class="tool"><h4><code>propose_edit</code> <span class="tag tag-stage">Staged</span></h4><p>Replaces an exact passage in a note it has already read, or appends when the old text is empty. The change is applied provisionally after the reply and highlighted in the editor; further edits in the same reply build on the staged preview.</p></article>
+      <article class="tool"><h4><code>propose_note</code> <span class="tag tag-stage">Staged</span></h4><p>Drafts a complete new Markdown note. A bare filename follows your Obsidian new-note location, a path puts it in that folder, and the vault root is used only when you ask for it. The file is created only when you accept.</p></article>
+      <article class="tool"><h4><code>propose_properties</code> <span class="tag tag-stage">Staged</span></h4><p>Sets, removes or renames frontmatter properties without rewriting the note body. Untouched properties, comments and order are kept, and an existing checkbox, number or list keeps its type.</p></article>
+      <article class="tool"><h4><code>propose_outline</code> <span class="tag tag-stage">Staged</span></h4><p>One structural change to headings: rename, promote or demote (subsections move along), move a whole section up, down, before, after or under another heading, or insert a new heading. Reports heading links that a rename would break.</p></article>
+      <article class="tool"><h4><code>propose_organization</code> <span class="tag tag-stage">Staged</span></h4><p>A single batch of file and folder moves or renames, including any folders that need to exist. No path changes before you accept.</p></article>
+      <article class="tool"><h4><code>propose_deletion</code> <span class="tag tag-stage">Staged</span></h4><p>Suggests moving a vault path to the Trash. It can name the note or move steps that must be accepted first, so a file is never removed before the note that replaces it.</p></article>
+      <article class="tool"><h4><code>propose_pdf_annotation</code> <span class="tag tag-confirm">Confirmed</span></h4><p>Prepares a sticky-note comment on a PDF page. After you confirm, OWLA saves a separate annotated copy; the original PDF is not changed.</p></article>
+    </div>
+
+    <h3 class="tool-group">Printing to PDF <span class="avail">Desktop app</span></h3>
+    <div class="tools">
+      <article class="tool"><h4><code>export_pdf</code> <span class="tag tag-confirm">Confirmed</span></h4><p>Offers an export with Obsidian's own Export to PDF. OWLA prints a temporary copy, never the note: images are sized to the page, the title is printed once, and page breaks go before stranded headings and split tables or code blocks. After printing it reads the PDF back and reprints with extra breaks if a heading still ended up stranded, at most twice. The PDF is saved next to the note and never overwrites a file.</p></article>
+      <article class="tool"><h4><code>propose_page_breaks</code> <span class="tag tag-stage">Staged</span></h4><p>Only when you want page breaks saved in the note itself: adds or removes OWLA page-break markers before headings or at given lines. Note text is never changed.</p></article>
+    </div>
+
+    <h3 class="tool-group">Plugin interconnectivity <span class="avail">Off by default; each pair only while its plugin is enabled</span></h3>
+    <div class="tools">
+      <article class="tool"><h4><code>read_canvas</code> <span class="tag tag-read">Reads only</span></h4><p>Reads a <code>.canvas</code>: every node with its id, type, position, size, colour, group and content, and every edge with its ends and label. Can also return the canvas as Obsidian draws it. Needs the core Canvas plugin.</p></article>
+      <article class="tool"><h4><code>propose_canvas</code> <span class="tag tag-stage">Staged</span></h4><p>Adds, updates or removes nodes and edges in order, or creates a new canvas. Text, file, link and group nodes are supported.</p></article>
+      <article class="tool"><h4><code>read_base</code> <span class="tag tag-read">Reads only</span></h4><p>Reads a <code>.base</code>: its filters, formulas and views, checked by Obsidian's Bases engine, with the result count and the first rows of the shown view. Needs the core Bases plugin.</p></article>
+      <article class="tool"><h4><code>propose_base</code> <span class="tag tag-stage">Staged</span></h4><p>Stages the complete YAML of a base. The Bases engine checks it first, the assistant fixes reported errors, and the result shows the rows the base will list.</p></article>
+      <article class="tool"><h4><code>read_excalidraw</code> <span class="tag tag-read">Reads only</span></h4><p>Reads an Excalidraw drawing: shapes, text, arrows and what they connect, frames, images and links, with ids, positions and colours, optionally as a rendered picture. Needs the Excalidraw plugin.</p></article>
+      <article class="tool"><h4><code>propose_excalidraw</code> <span class="tag tag-stage">Staged</span></h4><p>Adds shapes, text, arrows and frames; edits text; moves, resizes and restyles elements; deletes single elements, lists of elements or whole clusters of freehand ink.</p></article>
+      <article class="tool"><h4><code>inspect_pilafdob_plugin</code> <span class="tag tag-read">Reads only</span></h4><p>Reads options of the author's companion plugins when they are enabled: Nicons (icon overrides and icon search), Pinup (pins) and Folder and Graphs Plus (graph node display and colours).</p></article>
+      <article class="tool"><h4><code>propose_pilafdob_plugin_change</code> <span class="tag tag-stage">Staged</span></h4><p>Stages a change to one of those options, such as a note's icon, a pin, or a graph colour, for your approval.</p></article>
+    </div>
+
+    <h3 class="tool-group">Outside OWLA's tool set</h3>
+    <div class="tools">
+      <article class="tool"><h4>Web search</h4><p>Provided by the provider CLI itself, not by OWLA. On by default; turn it off in settings and the assistant is told it cannot check fresh information. Its queries can include context from your note.</p></article>
+    </div>
+
+    <details class="more">
+      <summary>Bundled skill guides read by <code>read_reference</code></summary>
+      <p><code>obsidian-markdown</code>, <code>obsidian-bases</code>, <code>json-canvas</code>, <code>owla-pdf</code>, <code>owla-math</code>, <code>owla-ocr</code>, <code>owla-formatting</code>, <code>owla-mermaid</code>, <code>owla-excalidraw</code>, <code>owla-canvas</code>, <code>owla-bases</code> and <code>owla-obsidian-guide</code> (formatting, layout and image placement). They ship inside the plugin; your own CLI skills are not loaded.</p>
+    </details>
+    <details class="more">
+      <summary>All slash commands</summary>
+      <p>Prompts, which fill the composer and wait for Send: <code>/image-to-md</code>, <code>/pdf-page-to-md</code>, <code>/table-to-md</code>, <code>/summarize</code>, <code>/format</code>, <code>/mermaid</code>, <code>/math</code>, <code>/properties</code>, <code>/links</code>, <code>/organize</code>, <code>/export-pdf</code>, <code>/canvas</code>, <code>/base</code>, <code>/excalidraw</code> and <code>/web</code>. Actions, which run at once: <code>/new</code>, <code>/save</code>, <code>/open</code>, <code>/undo</code> and <code>/model</code>.</p>
+    </details>
+  </div>
+</section>
+
+<!-- 2c. Under the hood -->
+<section id="depth" class="section">
+  <div class="wrap">
+    <h2>Under the hood</h2>
+    <p class="section-lede">What the plugin does between your message and the change in your note.</p>
+    <div class="depth">
+      <article><h3>One tool set for every provider</h3><p>The same tool definitions go to every provider. Codex receives them directly as functions. OpenCode registers them inside its own process with an <code>owla_</code> prefix and an allow-list of exactly those tools. Claude Code and Hermes Agent reach them through a local MCP server named <code>owla</code>. The instruction text is rewritten so the assistant calls the names its provider actually exposes. Siri AI with the on-device model gets only nine core tools, because every schema costs prompt space; Private Cloud Compute gets all of them.</p></article>
+      <article><h3>Staged preview, then review</h3><p>A proposal does not touch the file. It goes into a staged preview for this reply, and later reads of that note return the preview, so several edits can build on each other. When the reply ends, OWLA applies the batch provisionally, highlights removed and added lines in the editor, and waits. Accept keeps the change; Decline restores the snapshot taken before it, after checking the note was not changed in the meantime.</p></article>
+      <article><h3>Read before write</h3><p>An edit needs a known snapshot of the note, and the instructions tell the assistant never to edit text it has not read and never to use proposals to probe. Deletions can declare which other steps must be accepted first; without that, every note and move step in the reply is required.</p></article>
+      <article><h3>Bounded tool loops</h3><p>Each reply has a budget of 40 tool calls. After that the assistant is told to answer with what it has; at 50 the reply is stopped. An identical call that already returned the same result is refused instead of run again, so a model cannot loop on the opening of a long note for minutes.</p></article>
+      <article><h3>Checked by Obsidian, not guessed</h3><p>Base YAML is run through Obsidian's own Bases engine before you see it, and the result shows the rows it will list. Canvas and Excalidraw tools can render the drawing so the assistant sees the layout it is changing. PDF exports are read back after printing and corrected in a temporary copy.</p></article>
+      <article><h3>What stays out of reach</h3><p>Every path is checked against the vault: hidden and configuration files, traversal, symlinks that leave the vault, Windows device names and your excluded folders are refused by the same path checks for reads and writes. Companion-plugin tools only answer for a plugin Obsidian has enabled, and only that plugin can answer for its own ID.</p></article>
     </div>
   </div>
 </section>
