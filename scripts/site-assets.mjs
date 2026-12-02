@@ -2,6 +2,7 @@
 // screenshots and demo GIF in assets/. Not part of the plugin build.
 //
 //   node scripts/site-assets.mjs        (needs Playwright + Chromium and ffmpeg)
+//   node scripts/site-assets.mjs --og   (only site/media/og-image.png)
 //
 // Outputs: site/media/og-image.png, site/social/*.png, site/social/reel-demo.mp4
 import { createRequire } from 'node:module';
@@ -52,7 +53,7 @@ const post = ({ title, sub, shot, focus = 'center', zoom = 1, tag }) => `<!docty
 
 const posts = [
   { file: 'post-1-review-every-edit.png', tag: 'Free Obsidian plugin', title: 'Review every edit.', sub: 'Changes the assistant proposes are highlighted in your note and wait for Accept or Decline.', shot: '02-review.png', focus: '0% 45%', zoom: 1.3 },
-  { file: 'post-2-uses-the-ai-you-have.png', tag: 'Codex · OpenCode · Claude Code · Hermes Agent', title: 'Uses the AI you already have.', sub: 'Runs on the CLI you are already signed in to. No extra API key, no OWLA account.', shot: '05-providers.png', focus: '55% 25%', zoom: 1.45 },
+  { file: 'post-2-uses-the-ai-you-have.png', tag: 'Codex · OpenCode · Claude Code · Hermes Agent', title: 'Uses the AI you already have.', sub: 'Runs on the CLI you are already signed in to. No extra API key, no OWLA account.', shot: '05-providers.png', focus: '50% 18%', zoom: 1.3 },
   { file: 'post-3-your-vault-stays-yours.png', tag: 'Privacy by design', title: 'Your vault stays yours.', sub: 'No background index, no whole-vault upload, no telemetry. Only what a message needs goes to your provider.', shot: '04-vault-search.png', focus: '100% 32%', zoom: 2.4 },
   { file: 'post-4-chat-with-your-note.png', tag: 'AI assistant sidebar', title: 'Chat with the note you have open.', sub: 'Ask about it, attach images and PDFs, and search the rest of your vault with sources.', shot: '01-chat.png', focus: '100% 22%', zoom: 2.4 },
 ];
@@ -89,16 +90,30 @@ const reelBg = `<!doctype html><html><head><meta charset="utf-8"><style>${base}
   <div class="meta"><div class="pill">${SITE}</div><div>Free Obsidian plugin · macOS and Windows</div></div>
 </div></body></html>`;
 
-const og = `<!doctype html><html><head><meta charset="utf-8"><style>${base}
-  body{width:1200px;height:630px;position:relative}
-  .in{position:absolute;inset:0;display:grid;grid-template-columns:520px 1fr;gap:20px;padding:64px 0 64px 64px;align-items:center}
-  h1{font-size:58px;margin:30px 0 20px}
-  p.sub{font-size:24px}
-  .shotwrap{height:500px;border-radius:18px 0 0 18px;overflow:hidden;border:1px solid #ddd6f3;border-right:0;box-shadow:0 30px 60px -20px rgba(60,40,140,.35);background:#fff}
+// The share image follows the site: Obsidian's white ground and greys, violet only on the mark,
+// and the headline as a staged edit (old line struck in red, new line in green).
+const og = `<!doctype html><html><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box;margin:0}
+  body{width:1200px;height:630px;position:relative;overflow:hidden;background:#fff;color:#202020;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  .in{position:absolute;inset:0;display:grid;grid-template-columns:560px 1fr;gap:36px;padding:56px 0 56px 56px;align-items:center}
+  .brand{display:flex;align-items:center;gap:14px;font-weight:700;font-size:28px;margin-bottom:26px}
+  .mark{display:grid;place-items:center;width:52px;height:52px;border-radius:12px;background:#6a3fd8}
+  .stage{border:1px solid #e3e3e3;border-radius:10px;overflow:hidden}
+  .meta{display:flex;justify-content:space-between;padding:8px 16px;font:15px/1.4 ui-monospace,Menlo,monospace;color:#5a5a5a;background:#f5f5f5;border-bottom:1px solid #e3e3e3}
+  .line{display:grid;grid-template-columns:30px 1fr;padding:10px 16px 10px 8px}
+  .gut{font-family:ui-monospace,Menlo,monospace;text-align:center}
+  .del{background:#fdecec;color:#9b1c1c;font-size:20px}
+  .del s{text-decoration-thickness:1.5px}
+  .ins{background:#e4f5e9;color:#14612d;font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.1;padding-top:14px;padding-bottom:16px}
+  .ins .gut{font-size:24px;padding-top:8px}
+  p.sub{font-size:21px;line-height:1.4;color:#5a5a5a;margin-top:22px}
+  .shotwrap{height:518px;border-radius:10px 0 0 10px;overflow:hidden;border:1px solid #e3e3e3;border-right:0;background:#fff}
   .shotwrap img{height:100%;width:auto;max-width:none}
-</style></head><body><div class="bg"></div><div class="in">
-  <div><div class="brand" style="font-size:30px"><span class="mark" style="width:60px;height:60px">${bird(36, '#6d4ed8')}</span>OWLA Butler</div>
-  <h1>AI assistant for Obsidian that asks before it writes.</h1>
+</style></head><body><div class="in">
+  <div><div class="brand"><span class="mark">${bird(32, '#ffffff')}</span>OWLA Butler</div>
+  <div class="stage"><div class="meta"><span>About OWLA.md</span><span>1 change staged</span></div>
+  <div class="line del"><span class="gut">&minus;</span><s>An AI plugin that rewrites your notes.</s></div>
+  <div class="line ins"><span class="gut">+</span><span>An AI assistant for Obsidian that asks before it writes.</span></div></div>
   <p class="sub">Runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have.</p></div>
   <div class="shotwrap"><img src="${asset('screenshots/02-review.png')}"></div>
 </div></body></html>`;
@@ -115,17 +130,21 @@ async function render(html, width, height, out) {
   await page.close();
   console.log('wrote', out.replace(root + '/', ''));
 }
+// --og renders only the share image and skips the Instagram set and the reel.
+const ogOnly = process.argv.includes('--og');
 try {
   await render(og, 1200, 630, join(root, 'site/media/og-image.png'));
-  for (const p of posts) await render(post(p), 1080, 1350, join(root, 'site/social', p.file));
-  await render(story, 1080, 1920, join(root, 'site/social/story-review-every-edit.png'));
-  const bg = join(tmp, 'reel-bg.png');
-  await render(reelBg, 1080, 1920, bg);
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', bg, '-i', join(root, 'assets/demo.gif'),
-    '-filter_complex', '[1:v]scale=1080:720:flags=lanczos,fps=30[d];[0:v][d]overlay=0:620:shortest=1,format=yuv420p[v]',
-    '-map', '[v]', '-r', '30', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-movflags', '+faststart', '-an',
-    join(root, 'site/social/reel-demo.mp4')]);
-  console.log('wrote site/social/reel-demo.mp4');
+  if (!ogOnly) {
+    for (const p of posts) await render(post(p), 1080, 1350, join(root, 'site/social', p.file));
+    await render(story, 1080, 1920, join(root, 'site/social/story-review-every-edit.png'));
+    const bg = join(tmp, 'reel-bg.png');
+    await render(reelBg, 1080, 1920, bg);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', bg, '-i', join(root, 'assets/demo.gif'),
+      '-filter_complex', '[1:v]scale=1080:720:flags=lanczos,fps=30[d];[0:v][d]overlay=0:620:shortest=1,format=yuv420p[v]',
+      '-map', '[v]', '-r', '30', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-movflags', '+faststart', '-an',
+      join(root, 'site/social/reel-demo.mp4')]);
+    console.log('wrote site/social/reel-demo.mp4');
+  }
 } finally {
   await browser.close();
   rmSync(tmp, { recursive: true, force: true });

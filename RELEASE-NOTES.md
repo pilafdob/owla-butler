@@ -1,5 +1,15 @@
 <!-- Release log: one "# OWLA Butler <version>" section per release, newest first. Each GitHub release shows only its own section (scripts/release-notes.mjs), followed by a link to CHANGELOG.md. Add the new version's section at the top. -->
 
+# OWLA Butler 3.9.0
+
+- **One + button:** the composer toolbar is a single row with **+**, the model, the reasoning effort and Send. **+** attaches a file, adds a note, a folder or the text selected in your last note, and opens the command list.
+- **Slash commands:** type `/` to pick a command. Commands such as `/summarize`, `/format`, `/image-to-md` or `/web` put `/<command>` in the composer; add your own words and press Send, and the model gets the full prepared request while the chat shows what you typed. `/new`, `/save`, `/open`, `/undo` and `/model` run at once. A command that cannot run right now is greyed out with the reason.
+- **Tidier toolbar:** every control has the same height, and long model names are shortened with an ellipsis in a narrow sidebar.
+
+Saved chats made with 3.9.0 still open in 3.8.x, which shows the full request instead of the slash command.
+
+Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.
+
 # OWLA Butler 3.8.1
 
 A patch release for the Obsidian Community review of 3.8.0. Nothing changes in how OWLA works for you.
