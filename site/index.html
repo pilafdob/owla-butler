@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OWLA Butler: AI assistant sidebar for Obsidian</title>
-<meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.">
+<meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.">
 <meta name="color-scheme" content="dark">
 <script>
 // Dark by default. Only a choice made with the theme button is stored, in this browser.
@@ -17,7 +17,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OWLA Butler">
 <meta property="og:title" content="OWLA Butler: AI assistant sidebar for Obsidian">
-<meta property="og:description" content="Runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have. Review every edit before it lands.">
+<meta property="og:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Review every edit before it lands.">
 <meta property="og:url" content="https://pilafdob.github.io/owla-butler/">
 <meta property="og:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -25,7 +25,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 <meta property="og:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="OWLA Butler: AI assistant sidebar for Obsidian">
-<meta name="twitter:description" content="Runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have. Review every edit before it lands.">
+<meta name="twitter:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Review every edit before it lands.">
 <meta name="twitter:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta name="twitter:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 
@@ -87,7 +87,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
     <div class="hero-top">
       <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
       <div class="hero-side">
-        <p class="lede">OWLA Butler runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have signed in. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
+        <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
           <a class="btn btn-ghost" href="https://github.com/pilafdob/owla-butler/releases/latest">Download from GitHub</a>
@@ -207,9 +207,11 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
     <div class="prov">
       <div class="seg" role="tablist" aria-label="Provider">
         <button type="button" role="tab" id="pt-codex" aria-selected="true" tabindex="0">Codex</button>
-        <button type="button" role="tab" id="pt-opencode" aria-selected="false" tabindex="-1">OpenCode</button>
         <button type="button" role="tab" id="pt-claude" aria-selected="false" tabindex="-1">Claude Code</button>
+        <button type="button" role="tab" id="pt-gemini" aria-selected="false" tabindex="-1">Gemini</button>
+        <button type="button" role="tab" id="pt-opencode" aria-selected="false" tabindex="-1">OpenCode</button>
         <button type="button" role="tab" id="pt-hermes" aria-selected="false" tabindex="-1">Hermes Agent</button>
+        <button type="button" role="tab" id="pt-siri" aria-selected="false" tabindex="-1">Siri AI</button>
       </div>
       <div class="prov-panels">
         <div role="tabpanel" aria-labelledby="pt-codex" class="prov-panel">
@@ -220,6 +222,22 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
             <div><dt>Cost</dt><dd>OpenAI may require a paid plan or credits.</dd></div>
           </dl>
         </div>
+        <div role="tabpanel" aria-labelledby="pt-claude" class="prov-panel" hidden>
+          <dl class="spec">
+            <div><dt>Needs</dt><dd>Claude Code 2.1.322 or newer, signed in</dd></div>
+            <div><dt>Connects by</dt><dd>A local MCP server named <code>owla</code>. By default OWLA removes <code>ANTHROPIC_API_KEY</code> and <code>CLAUDE_CODE_OAUTH_TOKEN</code> from the process, so replies use your Claude login. A setting lets Claude Code use them, as it would in your terminal.</dd></div>
+            <div><dt>The model calls</dt><dd><code>mcp__owla__propose_edit</code></dd></div>
+            <div><dt>Cost</dt><dd>Your Claude plan's limits apply. If you let Claude Code use an API key, it is billed by Anthropic at API rates, separately from your Claude plan.</dd></div>
+          </dl>
+        </div>
+        <div role="tabpanel" aria-labelledby="pt-gemini" class="prov-panel" hidden>
+          <dl class="spec">
+            <div><dt>Needs</dt><dd>Google's Antigravity CLI (<code>agy</code>). Run <code>agy login</code> in your terminal once, then choose <strong>Connect Gemini</strong>.</dd></div>
+            <div><dt>Connects by</dt><dd>OWLA starts <code>agy acp</code>, the Agent Client Protocol interface Google documents, in Antigravity's Default mode, which asks before acting. Antigravity keeps its own agent loop. OWLA offers its tools as a local MCP server named <code>owla</code> and declines every file edit, terminal command and outside-file read Antigravity asks for.</dd></div>
+            <div><dt>The model calls</dt><dd><code>propose_edit</code> on the <code>owla</code> MCP server, under the name Antigravity gives it</dd></div>
+            <div><dt>Cost</dt><dd>Google applies the limits of your Antigravity plan; OWLA shows the quota windows that <code>agy usage</code> reports. Google may use these conversations to improve its products unless you turn that off in Antigravity.</dd></div>
+          </dl>
+        </div>
         <div role="tabpanel" aria-labelledby="pt-opencode" class="prov-panel" hidden>
           <dl class="spec">
             <div><dt>Needs</dt><dd>OpenCode 2.2 or newer, signed in</dd></div>
@@ -228,24 +246,66 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
             <div><dt>Cost</dt><dd>OpenCode may serve free models and charge for providers you connect in it.</dd></div>
           </dl>
         </div>
-        <div role="tabpanel" aria-labelledby="pt-claude" class="prov-panel" hidden>
-          <dl class="spec">
-            <div><dt>Needs</dt><dd>Claude Code 2.1.322 or newer, signed in</dd></div>
-            <div><dt>Connects by</dt><dd>A local MCP server named <code>owla</code>. OWLA removes <code>ANTHROPIC_API_KEY</code> from the process, so replies always use your Claude login.</dd></div>
-            <div><dt>The model calls</dt><dd><code>mcp__owla__propose_edit</code></dd></div>
-            <div><dt>Cost</dt><dd>Your Claude plan's limits apply.</dd></div>
-          </dl>
-        </div>
         <div role="tabpanel" aria-labelledby="pt-hermes" class="prov-panel" hidden>
           <dl class="spec">
-            <div><dt>Needs</dt><dd>Hermes Agent, installed and signed in</dd></div>
+            <div><dt>Needs</dt><dd>Hermes Agent, installed and signed in to any provider except Anthropic</dd></div>
             <div><dt>Connects by</dt><dd>The same local MCP server named <code>owla</code>. Choose <strong>Connect</strong> once per vault.</dd></div>
             <div><dt>The model calls</dt><dd><code>mcp__owla__propose_edit</code></dd></div>
-            <div><dt>Cost</dt><dd>Hermes Agent routes to the providers you connected in it, under their terms.</dd></div>
+            <div><dt>Cost</dt><dd>Hermes Agent routes to the providers you connected in it, under their terms. OWLA refuses Hermes's Anthropic provider, because it signs in with your Claude Code login, which Anthropic's terms do not allow for other apps. Use the Claude Code tab instead.</dd></div>
+          </dl>
+        </div>
+        <div role="tabpanel" aria-labelledby="pt-siri" class="prov-panel" hidden>
+          <dl class="spec">
+            <div><dt>Needs</dt><dd>macOS 27 with Apple's <code>fm</code> tool. Run <code>fm license</code> in Terminal once to accept Apple's terms, then choose <strong>Connect Siri AI</strong>.</dd></div>
+            <div><dt>Connects by</dt><dd>A private <code>fm serve</code> on a socket only OWLA can write to. It has no file, shell or MCP access of its own, so the vault is reachable only through OWLA's tools.</dd></div>
+            <div><dt>The model calls</dt><dd><code>propose_edit</code></dd></div>
+            <div><dt>Cost</dt><dd>Private Cloud Compute uses your Apple Account's usage limits. Apple's on-device model has none, but its context window is small, so it gets nine core tools instead of all of them. Siri AI does not read images.</dd></div>
           </dl>
         </div>
       </div>
-      <p class="prov-foot">Same tools, same review flow, same sidebar on all four. On macOS 27, Siri AI can serve as a provider or as the last fallback.</p>
+      <p class="prov-foot">Same review flow and the same sidebar on every provider. Siri AI is macOS 27 only.</p>
+    </div>
+  </div>
+
+  <div class="wrap auto" id="auto">
+    <div class="split">
+      <div class="split-copy">
+        <h2>Automatic model and effort selection</h2>
+        <p class="section-lede">On a Mac with macOS 27, OWLA can pick the provider, model and reasoning effort for each message. Clear-cut requests are sorted by fast local rules; the rest by Apple's on-device model, on your Mac, never in the cloud. Turn it on in Settings → OWLA Butler → Automatic. Not available on Windows.</p>
+      </div>
+      <ol class="steps route">
+        <li><b>Classify.</b> How hard the request is, what kind of work it is, whether it needs vault tools, and how much effort it deserves.</li>
+        <li><b>Weigh.</b> Every connected provider you switched on, by what its current models are good and bad at, context window, cost on your plans, past results and speed in this vault, and usage left. Providers out of usage are skipped.</li>
+        <li><b>Send and show.</b> The choice and the reason appear under the reply. Click it to pick a model and effort for one message; typing <code>sonnet high</code> filters the list.</li>
+        <li><b>Recover.</b> If the chosen model fails before it answers or uses a vault tool, OWLA resends through the next choice, up to four more times, and notes which model failed and why.</li>
+      </ol>
+    </div>
+
+    <div class="split auto-more">
+      <div>
+        <h3>Priority</h3>
+        <div class="seg" role="tablist" aria-label="Automatic selection priority">
+          <button type="button" role="tab" id="ap-cost" aria-selected="false" tabindex="-1">Cost</button>
+          <button type="button" role="tab" id="ap-balanced" aria-selected="true" tabindex="0">Balanced</button>
+          <button type="button" role="tab" id="ap-intel" aria-selected="false" tabindex="-1">Intelligence</button>
+        </div>
+        <div class="prov-panels">
+          <div role="tabpanel" aria-labelledby="ap-cost" class="prov-panel" hidden><p class="auto-note">Favours lower plan usage and free models. Requests that change notes may then use models whose tool use through OWLA is unproven, mainly free OpenCode models.</p></div>
+          <div role="tabpanel" aria-labelledby="ap-balanced" class="prov-panel"><p class="auto-note">Balances cost and capability. An empty or uncertain reply, or a very short one to multi-step work, that used no vault tools can escalate once to the next stronger model.</p></div>
+          <div role="tabpanel" aria-labelledby="ap-intel" class="prov-panel" hidden><p class="auto-note">Favours higher-tier models and quality escalation, with the same one-step escalation as Balanced.</p></div>
+        </div>
+        <p class="muted small">Privacy mode keeps note excerpts, heading outlines, chat topics and filenames out of the on-device classifier. It still reads your request, on your Mac, so it can judge the task.</p>
+      </div>
+      <div>
+        <h3>When a provider runs out</h3>
+        <ul class="checks">
+          <li>OWLA says so in the chat instead of failing silently.</li>
+          <li>Without automatic selection, the provider order in General decides: a primary, then a secondary, third and more, until the limit resets. Leave Secondary on None to be told instead of switched.</li>
+          <li>OWLA switches back once the provider reports the reset, and never overwrites your provider choice.</li>
+          <li>On macOS 27, Siri AI can be the global fallback once every other enabled provider is out of usage.</li>
+          <li>If every provider is out at once, the chat lists each one with its reset time.</li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -509,7 +569,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 
         <!-- Footer line -->
         <line x1="6" y1="560" x2="1194" y2="560" stroke="#111" stroke-width=".8"/>
-        <text class="ft" x="40" y="582">OWLA BUTLER 3.9.1 | ARCHITECTURE REFERENCE</text>
+        <text class="ft" x="40" y="582">OWLA BUTLER 4.0 | ARCHITECTURE REFERENCE</text>
         <text class="ft" x="1160" y="582" text-anchor="end">SHEET 1 OF 1 · DO NOT SCALE</text>
       </svg>
     </div>
@@ -568,6 +628,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
           <li>No telemetry or advertising requests. For Codex, OWLA turns off analytics, feedback uploads and OpenTelemetry exporters for its own process.</li>
           <li>No background index, no background polling, no whole-vault upload.</li>
           <li>Does not read or copy your provider credentials, and does not install or update any CLI.</li>
+          <li>Gemini: Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. OWLA's web search switch does not cover Antigravity's own web search; with the switch off, OWLA tells Gemini not to search and stops the reply if it does, after the query has reached Google.</li>
         </ul>
       </div>
       <div>
@@ -615,7 +676,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
       <article class="cmp self">
         <h3>OWLA Butler</h3>
         <ul>
-          <li>Only through a signed-in Codex, OpenCode, Claude Code or Hermes Agent CLI (Siri AI on macOS 27). No API-key or local-model setup.</li>
+          <li>Only through a signed-in Codex, Claude Code, Antigravity, OpenCode or Hermes Agent CLI (Siri AI on macOS 27). No local models.</li>
           <li>No index; search scans allowed notes when asked. Every edit staged with a diff.</li>
           <li>Desktop only, macOS and Windows. MIT.</li>
         </ul>
@@ -644,7 +705,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
       <h3>You need</h3>
       <ul class="plain">
         <li>Desktop Obsidian <strong>1.14.5 or newer</strong> on <strong>macOS or Windows</strong>. Linux and mobile are not supported yet.</li>
-        <li>One provider CLI: Codex 0.162.1+, OpenCode 2.2+, Claude Code 2.1.322+ or Hermes Agent.</li>
+        <li>One provider CLI: Codex 0.162.1+, Claude Code 2.1.322+, the Antigravity CLI (<code>agy</code>), OpenCode 2.2+ or Hermes Agent.</li>
         <li>An internet connection for answers, sign-in and model discovery.</li>
       </ul>
       <h3>Manual install</h3>
@@ -666,7 +727,9 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 <section id="faq" class="section alt">
   <div class="wrap narrow">
     <h2>FAQ</h2>
-    <details><summary>Do I need an API key?</summary><p>No. OWLA uses the login of the CLI you already have. It removes <code>ANTHROPIC_API_KEY</code> and similar variables from the Claude Code process so replies always use your Claude login.</p></details>
+    <details><summary>Do I need an API key?</summary><p>No. OWLA uses the sign-in of the CLI you already have. For Claude Code it removes <code>ANTHROPIC_API_KEY</code> and <code>CLAUDE_CODE_OAUTH_TOKEN</code> by default so replies use your Claude login; a setting lets Claude Code use them, as it would in your terminal. An API key is billed by Anthropic at API rates, separately from your Claude plan.</p></details>
+    <details><summary>How does Gemini work in OWLA?</summary><p>Through Google's own Antigravity CLI. OWLA starts <code>agy acp</code> with the sign-in from <code>agy login</code> and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity.</p></details>
+    <details><summary>Is it allowed to use my subscription in OWLA?</summary><p>OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and never reads or shares your sign-in tokens. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason.</p></details>
     <details><summary>Does it work offline or with local models?</summary><p>No. Answers come from your provider's service, so you need an internet connection. OWLA does not run Ollama or downloaded models. OpenCode and Hermes Agent can route to the providers you connected in them.</p></details>
     <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
     <details><summary>Is my whole vault sent to the AI?</summary><p>No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available.</p></details>
@@ -682,7 +745,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
   <div class="wrap footer-inner">
     <div>
       <a class="brand" href="#top"><span class="brand-mark"><svg width="18" height="18" aria-hidden="true"><use href="#bird"/></svg></span><span>OWLA Butler</span></a>
-      <p class="muted small">MIT licence. An independent project, not affiliated with Obsidian, OpenAI, Anthropic, OpenCode or the makers of Hermes Agent. Product names belong to their owners. This site has no cookies, analytics or third-party requests. A light-theme choice is kept in your browser only.</p>
+      <p class="muted small">MIT licence. An independent project, not affiliated with Obsidian, OpenAI, Anthropic, Google, OpenCode or the makers of Hermes Agent. Product names belong to their owners. This site has no cookies, analytics or third-party requests. A light-theme choice is kept in your browser only.</p>
     </div>
     <nav aria-label="Project links" class="footer-links">
       <a href="https://github.com/pilafdob/owla-butler">GitHub</a>
