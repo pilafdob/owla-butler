@@ -143,7 +143,7 @@ function owlaToolOf(toolCall:Record<string,unknown>,tools:ReadonlySet<string>):s
 function pathsOf(toolCall:Record<string,unknown>):string[]{
  const paths=list(toolCall.locations).map(item=>record(item).path).filter((path):path is string=>typeof path==='string');
  const raw=record(toolCall.rawInput);
- for(const key of ['AbsolutePath','absolutePath','path','Path','file','File','FilePath','filePath','file_path','TargetFile','targetFile'])if(typeof raw[key]==='string')paths.push(raw[key] as string);
+ for(const key of ['AbsolutePath','absolutePath','path','Path','file','File','FilePath','filePath','file_path','TargetFile','targetFile']){const value=raw[key];if(typeof value==='string')paths.push(value);}
  return paths;
 }
 function inside(path:string,folder:string,platform:NodeJS.Platform):boolean{
