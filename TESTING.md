@@ -1,5 +1,23 @@
 # OWLA Butler verification
 
+## 4.0 (unreleased) — fixes after the Windows live check, cloud checks only (2026-12-12)
+
+- **Changes, from the live data in `docs/agy-live-data.md`:**
+  - OWLA deletes its own Antigravity conversations after each Gemini session ends (`agy conversations clean --dry-run <id>`, then `--yes <id>` only when the dry run names exactly that one conversation). This removes the saved note text and the per-connect MCP token from the conversation database. The pending IDs are kept in `gemini-conversations.json` beside the session folder and retried at the next start.
+  - agy's ACP log goes to `gemini-acp.log` beside the session folder (`--log-file`) and is deleted when the process ends.
+  - The four `gemini-4-hydrogen-<level>` IDs become one model with low/medium/high/xhigh efforts, selected through the level's own ID.
+  - Gemini quota comes from `agy usage --json`.
+  - A turn that ends silently after a refusal now says what OWLA declined.
+  - With web search off, OWLA asks Gemini not to search and stops the reply if it does; the settings disclose that the switch cannot block Gemini's search.
+  - The web-use check no longer counts OWLA's `search_vault` as web use.
+- **Linux cloud container (root):** `check`, `lint` (0 errors, 4 warnings) and `npm test` (966 tests, 955 pass, 0 fail, 11 skipped) pass, against the fake agent only.
+- **Not verified, needed in the macOS and Windows live checks:**
+  - that `agy conversations clean` also removes the `brain/<session>` transcripts and the entries in `conversation_summaries.db`;
+  - that `--log-file` keeps agy's own log free of note titles;
+  - that `session/set_model` with `gemini-4-hydrogen-xhigh` and the other levels works;
+  - the usage meter in the Gemini tab;
+  - the web-search stop when the switch is off.
+
 ## 4.0 (unreleased) — Gemini live check on Windows (2026-12-12, Windows 11)
 
 - **Tree:** PR #41 branch `claude/project-thread-04wihh`, fetched at `fe275ad` and merged up to `1dedf2c`, plus this check's fix `af21fa1`. The live vault ran the build of `4af780c` + the fix (`1dedf2c` changes only automatic routing).

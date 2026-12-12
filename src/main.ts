@@ -4001,7 +4001,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   {name:'Account and privacy',visible:general(),render:setting=>{
    setting.descEl.createEl('p',{text:this.privacyText()});
   }},
-  {name:'Allow web search',desc:'The assistant can search the web when needed. Search queries may be based on the context you provide. Siri AI does not search the web.',visible:general(),render:setting=>{setting.addToggle(t=>t.setValue(this.butler.prefs.webSearch).onChange(async value=>{this.butler.view?.clearWarmup();this.butler.prefs.webSearch=value;await this.butler.save();}));}},
+  {name:'Allow web search',desc:'The assistant can search the web when needed. Search queries may be based on the context you provide. Siri AI does not search the web. Gemini is not fully covered by this switch: Antigravity runs its own web search without asking, so OWLA cannot block it. With the switch off, OWLA tells Gemini not to search and stops the reply if it searches anyway, but that search has already been sent to Google.',visible:general(),render:setting=>{setting.addToggle(t=>t.setValue(this.butler.prefs.webSearch).onChange(async value=>{this.butler.view?.clearWarmup();this.butler.prefs.webSearch=value;await this.butler.save();}));}},
   {name:'Plugin Interconnectivity',desc:'Let OWLA work with other plugins enabled in this vault. With Canvas, Bases and Excalidraw it can read, see and propose changes to canvases, bases and drawings, and create new ones. With the Pilafdob plugins it can look up and propose changes to Nicons icons, Pinup pins, and Folder and Graphs Plus graph options. You review each change before it is applied.',visible:general(),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.pluginInterconnectivity).onChange(async enabled=>{
     try{await this.butler.setPluginInterconnectivity(enabled);}
@@ -4093,14 +4093,14 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.usageSection('hermes','Hermes usage limits','Hermes does not report its connected providers\' limits over its control interface, so no percentages are shown here.'),
   // Gemini (Antigravity CLI)
   this.enableSection('gemini'),
-  this.connectionSection('gemini','Gemini connection','The Antigravity CLI (agy) must be installed and signed in: run agy login in your terminal once and sign in. OWLA starts agy acp on demand in Default mode, offers your vault tools as an MCP server, and declines every file edit, terminal command and outside-file read the agent asks for.',()=>this.butler.prefs.geminiExecutable||findAgyExecutable(process.env.PATH??''),'Connect Gemini',setting=>{
+  this.connectionSection('gemini','Gemini connection','The Antigravity CLI (agy) must be installed and signed in: run agy login in your terminal once and sign in. OWLA starts agy acp on demand in Default mode, offers your vault tools as an MCP server, and declines every file edit, terminal command and outside-file read the agent asks for. Antigravity saves every conversation in its own history; OWLA deletes its own Gemini conversations with agy conversations clean when Gemini rests, and never touches your other conversations. Web search is not covered by OWLA’s web search switch: Antigravity runs it without asking.',()=>this.butler.prefs.geminiExecutable||findAgyExecutable(process.env.PATH??''),'Connect Gemini',setting=>{
    const note=setting.descEl.createDiv({cls:'owla-setting-note'});
    note.appendText('Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. Breaking the ');
    note.createEl('a',{text:'Antigravity terms',href:'https://antigravity.google/terms'});
    note.appendText(' can suspend your Antigravity access.');
   }),
   this.executableSection('gemini','Antigravity CLI executable'),
-  this.usageSection('gemini','Gemini usage limits','Antigravity does not report plan limits to other apps, so no percentages are shown here. OWLA notices a limit when a reply is refused and switches to your next provider.'),
+  this.usageSection('gemini','Gemini usage limits','Read from agy usage: the share of each Antigravity quota window that is left and when it resets. Not available when Antigravity uses a Gemini API key.'),
   // Siri AI
   this.enableSection('siri'),
   this.connectionSection('siri','Siri AI connection','Apple Foundation Models through the fm tool in macOS 27, with Apple Intelligence turned on. OWLA starts a private fm server on demand that can reach your vault only through OWLA’s tools. Siri AI reads text only: images are not sent, and it does not search the web.',()=>siriSupported()?FM_EXECUTABLE:'','Connect Siri AI',setting=>{

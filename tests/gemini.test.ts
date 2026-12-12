@@ -2,7 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
+import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,cleanAgyConversation,decodeAgyUsage,geminiUsageExhaustion,geminiWebToolCall,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
 import {LoopbackMcpServer} from '../src/mcp-loopback';
 import {PROVIDER_NAMES,prefixToolNames,toolName,type ToolSpec} from '../src/provider';
 import {migrateSettings} from '../src/core';
@@ -155,8 +155,9 @@ function fakeAgy(scenario:Record<string,unknown>){
  const lines=(name:string)=>existsSync(join(folder,name))?readFileSync(join(folder,name),'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];
  const bridge=new GeminiBridge();
  const cwd=join(folder,'gemini-session');
- const cleanup=async()=>{bridge.disconnect();await (bridge as unknown as {closing:Promise<void>|null}).closing;rmSync(folder,{recursive:true,force:true});};
- return {file,cwd,bridge,lines,cleanup};
+ const settle=async()=>{const inner=bridge as unknown as {closing:Promise<void>|null;cleaning:Promise<void>};await inner.closing;await inner.cleaning;};
+ const cleanup=async()=>{bridge.disconnect();await settle();rmSync(folder,{recursive:true,force:true});};
+ return {file,cwd,bridge,lines,cleanup,settle,folder};
 }
 const specs:ToolSpec[]=['read_note','propose_edit'].map(name=>({type:'function',name,description:name,inputSchema:{type:'object',properties:{}}}));
 const runOptions=(fake:ReturnType<typeof fakeAgy>,extra:Record<string,unknown>={})=>{
@@ -180,15 +181,24 @@ test('Gemini bridge: runs agy acp in Default mode, serves OWLA tools over MCP an
   assert.match(fake.lines('tool.jsonl')[0],/tool says hi/);
   assert.deepEqual(fake.lines('permissions.jsonl')[0],[{outcome:'selected',optionId:'once'},{outcome:'selected',optionId:'no'},{outcome:'selected',optionId:'no'}]);
   assert.ok(run.activity.some(line=>line.startsWith('Declined: Antigravity terminal commands')));
-  assert.deepEqual(fake.lines('spawns.jsonl').map((argv:string[])=>argv[0]),['--version','acp']);
-  assert.deepEqual(fake.lines('spawns.jsonl')[1],[...GEMINI_ACP_ARGS]);
+  await fake.settle();
+  const spawns=fake.lines('spawns.jsonl') as string[][];
+  assert.deepEqual(spawns.slice(0,2).map(argv=>argv[0]),['--version','acp']);
+  assert.deepEqual(spawns[1].slice(0,GEMINI_ACP_ARGS.length),[...GEMINI_ACP_ARGS]);
+  assert.equal(spawns[1][GEMINI_ACP_ARGS.length],'--log-file');
+  assert.ok(!spawns[1][GEMINI_ACP_ARGS.length+1].startsWith(fake.cwd),'the agy log stays outside the agent\'s workspace');
+  // OWLA's own conversation is removed from Antigravity's history after the turn, dry run first.
+  assert.ok(spawns.some(argv=>argv.join(' ')==='conversations clean --dry-run 0a1b2c3d-1111-4222-8333-444455556666'));
+  assert.deepEqual(fake.lines('cleaned.jsonl'),['0a1b2c3d-1111-4222-8333-444455556666']);
+  assert.equal(existsSync(join(fake.folder,'gemini-conversations.json')),false,'nothing is left to clean');
+  assert.equal(fake.bridge.usage?.rateLimitsByLimitId?.['gemini-weekly']?.primary?.usedPercent,25);
   const requests=fake.lines('requests.jsonl') as {method:string;params:Record<string,unknown>}[];
   const methods=requests.map(item=>item.method);
   assert.ok(methods.indexOf('session/set_mode')>methods.indexOf('session/new'));
   assert.ok(methods.indexOf('session/set_mode')<methods.indexOf('session/prompt'));
   assert.equal(requests.find(item=>item.method==='session/set_mode')!.params.modeId,'default');
   assert.equal(requests.find(item=>item.method==='session/set_model')!.params.modelId,'gemini-flash');
-  assert.deepEqual(requests.find(item=>item.method==='session/set_config_option')!.params,{sessionId:'s1',configId:'thought_level',value:'high'});
+  assert.deepEqual(requests.find(item=>item.method==='session/set_config_option')!.params,{sessionId:'0a1b2c3d-1111-4222-8333-444455556666',configId:'thought_level',value:'high'});
   const created=requests.find(item=>item.method==='session/new')!.params as {mcpServers:{type:string;name:string;url:string;headers:{name:string;value:string}[]}[]};
   assert.equal(created.mcpServers.length,1);
   assert.equal(created.mcpServers[0].type,'http');
@@ -227,4 +237,66 @@ test('Gemini bridge: a quota error marks Gemini exhausted for automatic fallback
   assert.equal(fake.bridge.exhaustion?.provider,'gemini');
   assert.ok(!fake.lines('requests.jsonl').some((item:{method:string})=>item.method==='session/set_mode'),'already in Default mode');
  }finally{await fake.cleanup();}
+});
+
+test('Gemini bridge: a turn that ends silently after a refusal says why',{skip:process.platform==='win32'&&'cmd shim quoting is covered by the Windows suites'},async()=>{
+ const fake=fakeAgy({mode:'default',reply:'',permissions:[{toolCall:{toolCallId:'p',name:'run_command',title:'whoami',kind:'execute',rawInput:{CommandLine:'whoami'}}}]});
+ try{
+  const run=runOptions(fake);
+  const result=await fake.bridge.run(run.options as never);
+  assert.match(result.text,/^Gemini stopped without an answer after OWLA declined: Antigravity terminal commands/);
+  assert.equal(run.text.join(''),result.text);
+ }finally{await fake.cleanup();}
+});
+
+test('Gemini bridge: with web search off, a web search Gemini starts anyway stops the reply',{skip:process.platform==='win32'&&'cmd shim quoting is covered by the Windows suites'},async()=>{
+ const fake=fakeAgy({mode:'default',webSearch:true,reply:'From the web.'});
+ try{
+  const run=runOptions(fake);
+  await assert.rejects(fake.bridge.run(run.options as never),/web search is off/);
+  const prompt=(fake.lines('requests.jsonl') as {method:string;params:{prompt:{text:string}[]}}[]).find(item=>item.method==='session/prompt')!.params.prompt[0].text;
+  assert.match(prompt,/Web search is off in OWLA/);
+ }finally{await fake.cleanup();}
+ const allowed=fakeAgy({mode:'default',webSearch:true,reply:'From the web.'});
+ try{
+  const run=runOptions(allowed,{web:true,requireWeb:true});
+  assert.equal((await allowed.bridge.run(run.options as never)).text,'From the web.');
+ }finally{await allowed.cleanup();}
+});
+
+test('Gemini: thinking-level model ids collapse into one model, usage and conversation cleanup follow agy 1.5.30',async()=>{
+ // session/new as recorded live on Windows (docs/agy-live-data.md).
+ const live=parseGeminiSession({models:{currentModelId:'gemini-4-hydrogen-high',availableModels:[
+  {modelId:'gemini-4-hydrogen-high',name:'Gemini 4 Hydrogen (High)'},{modelId:'gemini-4-hydrogen-xhigh',name:'Gemini 4 Hydrogen (XHigh)'},
+  {modelId:'gemini-4-hydrogen-medium',name:'Gemini 4 Hydrogen (Medium)'},{modelId:'gemini-4-hydrogen-low',name:'Gemini 4 Hydrogen (Low)'}]},
+  configOptions:[{id:'model',type:'select',currentValue:'gemini-4-hydrogen',options:[{value:'gemini-4-hydrogen',name:'Gemini 4 Hydrogen'}]},
+   {id:'thought_level',type:'select',currentValue:'high',options:[{value:'low',name:'Low'},{value:'medium',name:'Medium'},{value:'high',name:'High'},{value:'xhigh',name:'Extra'}]}]});
+ assert.deepEqual(live.models.map(model=>[model.id,model.displayName,model.isDefault,model.defaultReasoningEffort]),[['gemini-4-hydrogen','Gemini 4 Hydrogen',true,'high']]);
+ assert.deepEqual(live.models[0].supportedReasoningEfforts.map(item=>item.reasoningEffort),['low','medium','high','xhigh']);
+ assert.equal(live.variants['gemini-4-hydrogen'].xhigh,'gemini-4-hydrogen-xhigh');
+ // agy usage --json, recorded live.
+ const usage=decodeAgyUsage({command:{name:'usage',data:{groups:[{name:'Gemini Models',buckets:[{id:'gemini-weekly',window:'weekly',remaining_fraction:0.9869303703308105,reset_time:'2026-12-19T12:24:38Z'}]}]}}});
+ assert.deepEqual(usage?.rateLimitsByLimitId?.['gemini-weekly'],{limitId:'gemini-weekly',limitName:'Gemini Models',primary:{usedPercent:1.3,windowDurationMins:10080,resetsAt:Date.parse('2026-12-19T12:24:38Z')/1000}});
+ assert.equal(geminiUsageExhaustion(usage),null);
+ const empty=decodeAgyUsage({command:{data:{groups:[{name:'Gemini Models',buckets:[{id:'gemini-weekly',window:'weekly',remaining_fraction:0,reset_time:'2026-12-19T12:24:38Z'}]},{name:'Claude and GPT Models',buckets:[{id:'other',window:'weekly',remaining_fraction:0.5}]}]}}});
+ assert.equal(geminiUsageExhaustion(empty)?.exhausted,true);
+ assert.equal(decodeAgyUsage({status:'SUCCESS'}),null);
+ // Cleanup deletes only after a dry run names exactly that one conversation.
+ const id='002cf4fc-9741-4078-909d-229d032583b2';
+ const calls:string[][]=[];
+ const runner=(answer:(args:string[])=>string)=>async(_file:string,args:string[])=>{calls.push(args);return answer(args);};
+ assert.equal(await cleanAgyConversation('agy',id,{},runner(args=>args.includes('--dry-run')?'Matched 1 conversation(s) to delete (480.0 KB on disk):\n  '+id+'  480.0 KB\n':'')),'deleted');
+ assert.deepEqual(calls.map(args=>args.join(' ')),['conversations clean --dry-run '+id,'conversations clean --yes '+id]);
+ calls.length=0;
+ assert.equal(await cleanAgyConversation('agy',id,{},runner(()=>'Matched 2 conversation(s) to delete:\n  '+id+'\n  other\n')),'kept');
+ assert.equal(await cleanAgyConversation('agy',id,{},runner(()=>'Matched 1 conversation(s) to delete:\n  something-else\n')),'kept');
+ assert.equal(await cleanAgyConversation('agy',id,{},async()=>{throw Error('Error: conversation "'+id+'" not found');}),'missing');
+ assert.ok(calls.every(args=>args.includes('--dry-run')),'no deletion without an exact dry-run match');
+ assert.equal(await cleanAgyConversation('agy','--all',{},runner(()=>'')),'kept');
+ assert.equal(calls.length,2,'a value that is not a conversation ID never reaches agy');
+ // Web tool detection: Antigravity's own search, never OWLA's search_vault.
+ assert.equal(geminiWebToolCall({name:'search_web',kind:'search',title:'"x" on Web'}),true);
+ assert.equal(geminiWebToolCall({kind:'search',title:'"x" on Web'}),true);
+ assert.equal(geminiWebToolCall({kind:'execute',title:'MCP Tool search_vault'}),false);
+ assert.equal(geminiWebToolCall({kind:'search',title:'grep TODO'}),false);
 });
