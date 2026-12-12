@@ -9,7 +9,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,writeFileSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join,isAbsolute} from 'node:path';
-import {ClaudeBridge,windowsShimScript,shimLaunch} from '../src/claude';
+import {ClaudeBridge,windowsShimScript,windowsShimNative,shimLaunch} from '../src/claude';
 import {runCli} from '../src/cli';
 import type {ProviderRunOptions} from '../src/provider';
 
@@ -169,5 +169,79 @@ test('a Claude turn through an npm shim delivers the whole multi-line prompt',{t
   const result=await bridge.run(options);
   assert.equal(result.text,instructions,'the delivered prompt must be complete, never truncated at the first LF');
   assert.equal(bridge.running,false);
+ }finally{cleanup(dir);}
+});
+// Claude Code 2.1.3xx ships a native claude.exe; its npm shim wraps the .exe
+// instead of node + cli.js (found live on Windows with 2.1.346). The shim
+// layout below is the current npm cmd-shim output for a non-node target.
+const nativeShim=(target:string)=>'@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"%dp0%\\'+target+'"   %*\r\n';
+const NATIVE_REL=['node_modules','@anthropic-ai','claude-code','bin','claude.exe'];
+
+test('a global npm shim of the native Claude Code resolves to its claude.exe',()=>{
+ const dir=folder();
+ try{
+  mkdirSync(join(dir,...NATIVE_REL.slice(0,-1)),{recursive:true});
+  const exe=join(dir,...NATIVE_REL);writeFileSync(exe,'');
+  const shim=join(dir,'claude.cmd');writeFileSync(shim,nativeShim(NATIVE_REL.join('\\')));
+  assert.equal(windowsShimScript(shim,'win32'),null,'not a node shim');
+  assert.equal(windowsShimNative(shim,'win32'),exe);
+  const launch=shimLaunch(shim,['--system-prompt','line1\nline2'],'win32');
+  assert.equal(launch.file,exe);
+  assert.deepEqual(launch.args,['--system-prompt','line1\nline2'],'arguments go to claude.exe verbatim');
+  assert.equal(windowsShimNative(shim,'darwin'),null);
+ }finally{cleanup(dir);}
+});
+
+test('a local node_modules/.bin shim of the native Claude Code resolves through ..',()=>{
+ const dir=folder();
+ try{
+  mkdirSync(join(dir,'node_modules','.bin'),{recursive:true});
+  mkdirSync(join(dir,...NATIVE_REL.slice(0,-1)),{recursive:true});
+  const exe=join(dir,...NATIVE_REL);writeFileSync(exe,'');
+  const shim=join(dir,'node_modules','.bin','claude.cmd');
+  writeFileSync(shim,nativeShim('..\\@anthropic-ai\\claude-code\\bin\\claude.exe'));
+  assert.equal(windowsShimNative(shim,'win32'),exe);
+ }finally{cleanup(dir);}
+});
+
+test('the native-shim resolver fails closed on anything but Claude Code’s own claude.exe',()=>{
+ const dir=folder();
+ try{
+  mkdirSync(join(dir,...NATIVE_REL.slice(0,-1)),{recursive:true});
+  writeFileSync(join(dir,...NATIVE_REL),'');
+  mkdirSync(join(dir,'node_modules','other','bin'),{recursive:true});
+  writeFileSync(join(dir,'node_modules','other','bin','claude.exe'),'');
+  const write=(name:string,text:string)=>{const shim=join(dir,name);writeFileSync(shim,text);return shim;};
+  // Another package's exe, even named claude.exe.
+  assert.equal(windowsShimNative(write('a.cmd',nativeShim('node_modules\\other\\bin\\claude.exe')),'win32'),null);
+  // %dp0% without the shim setting dp0 from %~dp0.
+  assert.equal(windowsShimNative(write('b.cmd','@ECHO off\r\n"%dp0%\\'+NATIVE_REL.join('\\')+'" %*\r\n'),'win32'),null);
+  // Escaping the shim folder with .. to someone else's node_modules.
+  const nested=join(dir,'sub');mkdirSync(nested);
+  const away=join(nested,'claude.cmd');writeFileSync(away,nativeShim('..\\'+NATIVE_REL.join('\\')));
+  assert.equal(windowsShimNative(away,'win32'),null);
+  // Two targets, an environment variable, a control character, a missing file, a node launch.
+  assert.equal(windowsShimNative(write('c.cmd',nativeShim(NATIVE_REL.join('\\'))+'"%dp0%\\node_modules\\other\\bin\\claude.exe" %*\r\n'),'win32'),null);
+  assert.equal(windowsShimNative(write('d.cmd',nativeShim('%TEMP%\\'+NATIVE_REL.join('\\'))),'win32'),null);
+  assert.equal(windowsShimNative(write('e.cmd',nativeShim('node_modules\\@anthropic-ai\\claude-code\\bin\nx\\claude.exe')),'win32'),null);
+  rmSync(join(dir,...NATIVE_REL));
+  assert.equal(windowsShimNative(write('f.cmd',nativeShim(NATIVE_REL.join('\\'))),'win32'),null);
+  writeFileSync(join(dir,...NATIVE_REL),'');
+  assert.equal(windowsShimNative(write('g.cmd','@ECHO off\r\nSET dp0=%~dp0\r\nnode "%dp0%\\'+NATIVE_REL.join('\\')+'" %*\r\n'),'win32'),null);
+  // The sanity case in the same folder still resolves.
+  assert.equal(windowsShimNative(write('claude.cmd',nativeShim(NATIVE_REL.join('\\'))),'win32'),join(dir,...NATIVE_REL));
+ }finally{cleanup(dir);}
+});
+
+test('a current npm cmd-shim (%dp0%) for the JavaScript build resolves to its node script',()=>{
+ const dir=folder();
+ try{
+  const text='@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n';
+  const {shim,script}=npmFixture(dir,text);
+  writeFileSync(join(dir,'node.exe'),'');
+  const resolved=windowsShimScript(shim,'win32');
+  assert.equal(resolved?.script,script);
+  assert.equal(resolved?.node,join(dir,'node.exe'));
+  assert.equal(windowsShimNative(shim,'win32'),null,'a node shim is never unwrapped to an exe');
  }finally{cleanup(dir);}
 });
