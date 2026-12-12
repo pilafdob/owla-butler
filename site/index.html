@@ -259,7 +259,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
             <div><dt>Needs</dt><dd>macOS 27 with Apple's <code>fm</code> tool. Run <code>fm license</code> in Terminal once to accept Apple's terms, then choose <strong>Connect Siri AI</strong>.</dd></div>
             <div><dt>Connects by</dt><dd>A private <code>fm serve</code> on a socket only OWLA can write to. It has no file, shell or MCP access of its own, so the vault is reachable only through OWLA's tools.</dd></div>
             <div><dt>The model calls</dt><dd><code>propose_edit</code></dd></div>
-            <div><dt>Cost</dt><dd>Private Cloud Compute uses your Apple Account's usage limits. Apple's on-device model has none, but its context window is small, so it gets nine core tools instead of all of them. Siri AI does not read images.</dd></div>
+            <div><dt>Cost</dt><dd>Private Cloud Compute uses your Apple Account's usage limits. Apple's on-device model is offered too: no usage limits, but a small context window, so it gets nine core tools and shortened tool results. If Private Cloud Compute is unavailable, Siri AI connects with the on-device model only. Siri AI reads text only and does not search the web.</dd></div>
           </dl>
         </div>
       </div>
