@@ -1,6 +1,6 @@
 # Privacy notice
 
-Effective date: December 2, 2026
+Effective date: December 12, 2026
 
 OWLA Butler is a free, open-source Obsidian plugin. It runs entirely on your computer. **The developer of OWLA Butler does not collect, receive, store or sell any personal data from you.** There is no OWLA account, no OWLA server, no telemetry, no analytics and no advertising.
 

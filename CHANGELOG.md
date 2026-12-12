@@ -1,5 +1,48 @@
 # Changelog
 
+## 4.0.0
+
+Adds Google Gemini through the Antigravity CLI and brings each provider in line with the provider terms review of 2026-12-12. Settings migrate automatically.
+
+### Added
+
+- **Gemini provider** (`src/gemini.ts`, `src/mcp-loopback.ts`). OWLA runs `agy acp --sandbox --disable-telemetry --log-file <private log>` and switches it to Default mode; it refuses to run when Default mode cannot be set. OWLA's tools are served through a loopback Streamable-HTTP MCP server, guarded by a per-connect bearer token. Every `session/request_permission` is answered once, never "always".
+  - Allowed: OWLA's own tools, including agy 1.5.30's `call_mcp_tool` requests of kind `execute` for server `owla` and an offered tool; public URL reads when web search is on; reads of OWLA's cached tool schemas.
+  - Declined: everything else.
+  - OWLA refuses to start Antigravity when it would inherit rules or settings from the session folder or its parents.
+  - Models: agy's per-level model IDs (`gemini-4-hydrogen-high`) are offered as one model per family, with the levels as efforts. Saved per-level IDs migrate (`geminiSavedModel`).
+  - Usage: quota comes from `agy usage --json` (`decodeAgyUsage`), and an empty Gemini window marks Gemini exhausted.
+  - Privacy: after each session OWLA deletes its own conversation with `agy conversations clean`, only after a dry run names exactly that ID (`cleanAgyConversation`). It then removes that conversation's `brain/<id>` transcript folder, never through a link (`removeAgyTranscripts`). Pending IDs are retried at the next start.
+  - With web search off, Gemini is told not to search, and a web search it starts anyway stops the reply. A turn that ends silently after a refusal explains what was declined.
+- **General → Provider terms:** five notes with links to each provider's terms.
+- **Claude → Use sign-in from the environment** (`claudeEnvironmentSignIn`, off by default). It passes `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` through; base-URL, Bedrock and Vertex redirectors stay stripped.
+
+### Changed
+
+- **Hermes refuses Anthropic** (`hermesBlockedProvider`). OWLA refuses Hermes when its default provider in `~/.hermes/config.yaml` is Anthropic, removes `anthropic:`/`claude:` models, and refuses them in a turn.
+- **Automatic selection:**
+  - Gemini has its own family table: Flash and Hydrogen light, Neon and Argon mid, Carbon deepest. Hydrogen is weak at reasoning and research. Claude models offered through Antigravity keep Claude's ratings, and the Orchestrator is never an automatic choice.
+  - Codex task-fit notes match by family.
+  - Only the newest generation of each Codex family is offered.
+  - An unsupported effort never rounds up to max.
+- `defaultCliDirectories` builds POSIX paths with `posix.join` on every host.
+- New settings: `geminiConnected`, `geminiExecutable`, `claudeEnvironmentSignIn`, `enabledProviders.gemini`, `models.gemini`.
+
+### Fixed
+
+- README: Siri AI offers Apple's on-device model and falls back to it when Private Cloud Compute is unavailable.
+
+### Known limits
+
+- Antigravity's web search and its reads of OWLA's cached tool schemas run without a permission request.
+- Antigravity's shared summary index can keep a title or summary of an OWLA conversation.
+- At a 240 px settings width, the Disconnect button on the Gemini and Codex tabs and a switch on the Automatic tab overflow. The Codex overflow predates 4.0.
+
+### Verification
+
+- The Windows 11 and macOS 27.3 live checks are recorded in `TESTING.md` ("4.0 (unreleased)"). They cover the gates, Gemini tool turns with Accept and Decline, stop, efforts, migration, the usage meter, conversation and transcript cleanup, web search off, the refusal message, and automatic selection with and without Thorough.
+- Not run live, on request: Hermes with an Anthropic default and the Claude environment sign-in switch.
+
 ## 3.9.1
 
 A security and bug-fix patch: an updated `cross-spawn` for Windows, npm-installed Claude Code chatting again on Windows, and fixes for three of the four limits left documented in 3.8.0. No settings change or migration.
