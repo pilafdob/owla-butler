@@ -18,6 +18,17 @@
   - the usage meter in the Gemini tab;
   - the web-search stop when the switch is off.
 
+## 4.0 (unreleased) — Gemini re-check on Windows at `707c249` (2026-12-12, Windows 11)
+
+- **Tree:** PR #41 branch at `707c249` (conversation cleanup, ACP log file, one model per family, refusal explanation, web search disclosure). Same PC, user, Obsidian profile and disposable vault as the check below.
+- **Windows gates** (normal user, not elevated): `npm test` (**966 tests / 959 pass / 0 fail / 7 skipped**), `npm run check`, `npm run lint`, `npm run guard:test`, `npm run build` (`main.js` 1,162,190 bytes, SHA-256 `e1c6f54d…04d63`) and `npm run check:release` pass.
+- **Conversation cleanup:** before the run, `agy conversations list --limit 0` showed 26 conversations (25 from the earlier check, which OWLA never tracked, and one from `agy -p`). After a turn rested, the turn's two sessions (`db868cb7…`, `2b9a072d…`) were gone, and the list was again exactly the same 26. The same held after eight more sessions (a marker turn and the four effort turns): none of them is listed, and the 26 others are unchanged. `gemini-conversations.json` was gone from the vault storage folder after each rest. `agy conversations clean` removes `conversations\<id>.db` (and with it OWLA's loopback `Bearer` header: no new hit for those IDs), **but it leaves `brain\<id>\` in place for every cleaned session**: after reading `Marker2.md`, the marker word was still in `brain\0eb43910…\.system_generated\logs\transcript.jsonl`, `transcript_full.jsonl`, `logs\chunks\transcript*\00000000.jsonl` and `steps\4\output.txt`, and in `conversation_summaries.db`. So the note text Antigravity stored outlives OWLA's cleanup.
+- **Logs:** no new `acp-server-*.log` in `~\.gemini\antigravity-cli\log` during this run (the newest is from the earlier check, 17:53). `gemini-acp.log` beside the session folder was gone after each rest. One `cli-*.log` was added, with no note title or marker in it.
+- **Model selection:** OWLA now offers `gemini-4-hydrogen` with efforts low, medium, high and xhigh. A model saved before this change (`gemini-4-hydrogen-high`) gives "Your selected model is unavailable. Choose another model." with no migration; choosing the family fixes it. Each effort ran: OWLA sent `session/set_model` with `gemini-4-hydrogen-low`, `-medium`, `-high` and `-xhigh` (`default` picks `-high`), and each turn ended `end_turn` with "ok". The toolbar shows the effort as `xhigh`, not "Extra".
+- **Refusal explanation:** asking Gemini to run `whoami` with its own terminal → OWLA declined; the reply is now "Gemini stopped without an answer after OWLA declined: Antigravity terminal commands are not available in OWLA." instead of no answer.
+- **Web search switch:** the General description now says Gemini is not fully covered and that a search has already gone to Google when OWLA stops the reply; the Gemini connection text says the same. With the switch off, Gemini refused an explicit "you must call search_web" request, so the stop-on-search path was not triggered live.
+- **Usage:** the Gemini usage section now shows "Gemini Models · 7-day window, 27.9 % used · 72.1 % remaining, Resets 19/12/2026, 13:24:38", read from `agy usage --json`.
+
 ## 4.0 (unreleased) — Gemini live check on Windows (2026-12-12, Windows 11)
 
 - **Tree:** PR #41 branch `claude/project-thread-04wihh`, fetched at `fe275ad` and merged up to `1dedf2c`, plus this check's fix `af21fa1`. The live vault ran the build of `4af780c` + the fix (`1dedf2c` changes only automatic routing).
