@@ -48,7 +48,7 @@ export const GEMINI_NO_EFFORT='default';
 const GEMINI_LIMIT_RETRY_SECONDS=15*60;
 /** Documented `agy acp` flags only (antigravity.google/docs/ide/extensions/acp). */
 export const GEMINI_ACP_ARGS=['acp','--sandbox','--disable-telemetry'] as const;
-const SIGN_IN_MESSAGE='Sign in to Antigravity first: run agy in your terminal and sign in (or run agy acp --login), then reconnect.';
+const SIGN_IN_MESSAGE='Sign in to Antigravity first: run agy login in your terminal, then reconnect.';
 
 /** Where Google's installers put `agy`: ~/.local/bin on macOS and Linux, %LOCALAPPDATA%\agy\bin on Windows. */
 export function agyDefaultDirectories(platform:NodeJS.Platform=process.platform,home=homedir(),env:NodeJS.ProcessEnv=process.env):string[]{
