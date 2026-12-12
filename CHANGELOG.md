@@ -4,6 +4,16 @@ Dev builds from `Developer-Prerelease` are GitHub prereleases (never â€œlatestâ€
 
 ## Dev builds
 
+### 4.0.0-dev
+
+A dev prerelease of OWLA Butler 4.0.0 from `main` (pull request #41), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. It is not a stable release: `main` stays at 3.9.1 until the stable 4.0.0 release commit. See the "4.0.0 (unreleased)" section below for the full list:
+
+- **Gemini through the Antigravity CLI (`agy`):** a new Gemini tab, OWLA's vault tools over a loopback MCP server, Default mode with every file edit, terminal command and outside read declined, the Antigravity quota meter, and Low/Medium/High/Extra efforts. OWLA deletes its own Antigravity conversations and their transcript folders when Gemini rests.
+- **Provider terms:** a Provider terms section in General; Hermes refuses an Anthropic default provider; Claude Code can opt in to sign-in from the environment.
+- **Automatic selection:** the newest Codex generation per family, Gemini Hydrogen not offered for deep reasoning, and max effort only for difficulty 5 reasoning or research.
+
+Developer mode diagnostics list Gemini with the other providers. The macOS 27.3 and Windows 11 checks are recorded in `TESTING.md` ("4.0 (unreleased)"). Known issue: below 280 px the Disconnect button and the Automatic check switch overflow in settings.
+
 ### 3.9.1-dev
 
 The stable OWLA Butler 3.9.1 release from `main` (tag `3.9.1`), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. Changes since `3.9.0-dev`, all from `main` (pull request #38):
