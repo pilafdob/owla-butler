@@ -8,6 +8,23 @@ The 1.0.0 release and initial listing instructions below are historical. The com
 
 The 1.0.0 review’s filesystem/process/vault enumeration/clipboard notices reflect the features documented in the README. The patch removes shell-based discovery and uses the review’s source checks as a lint gate. These checks do not substitute for a new automated review of the published patch.
 
+## 4.0.0 — release status
+
+4.0.0 adds Gemini through the Antigravity CLI and applies the provider terms
+review (Hermes refuses Anthropic; Claude Code can opt in to environment
+sign-in). It was merged into `main` through PR 41 and shipped first as the
+`4.0.0-dev` prerelease. The owner's Community scan of `main` then reported the
+print rules' `break-inside` / `break-after` as only partly supported; they are
+replaced by `page-break-inside` / `page-break-after`, which compute to the same
+values in Obsidian's Chromium. The release pull request bumps the version; its
+merge commit gets the plain `4.0.0` tag, then the tag workflow, the asset hash
+comparison against a local build and `gh attestation verify`.
+
+Verified: the Windows 11 and macOS 27.3 local suites and live checks recorded
+in `TESTING.md` ("4.0 (unreleased)"). Not run live, at the owner's request:
+Hermes with an Anthropic default and the Claude environment sign-in switch.
+Known open item: the settings overflow below 280 px listed in `TESTING.md`.
+
 ## 3.9.0 — release status
 
 3.9.0 adds the composer **+** menu and slash commands (first shipped in the
