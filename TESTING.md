@@ -1,5 +1,21 @@
 # OWLA Butler verification
 
+## 4.0 (unreleased) — Gemini live check on macOS (2026-12-12, macOS 27.3)
+
+- **Tree:** PR #41 branch `claude/project-thread-04wihh` at `707c249`, then `da6e041` (`main.js` 1,162,544 bytes, SHA-256 `4bed42d2…5f8f36d`). Normal user, Node 24.15.0, agy 1.5.30 signed in.
+- **Gates at `da6e041`:** `npm ci` (0 vulnerabilities), `npm test` (**967 tests / 961 pass / 0 fail / 6 skipped**), `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build`, `check:release` pass. At `707c249`: 966 / 960 / 0 / 6.
+- **Live setup:** Obsidian 1.15.0 in a separate profile with only a disposable vault of invented notes, driven over the DevTools protocol with a logger on the Gemini bridge's ACP traffic.
+- **Tool turn:** `read_note` and `propose_edit` arrive as `kind:"execute"` and are allowed. **Decline** restored the note on disk; a follow-up turn proposed the line again and **Accept** kept it.
+- **Cleanup at `707c249`:** after each turn OWLA's conversation is gone from `agy conversations list` and the pre-existing conversation is untouched, but `brain/<id>/.system_generated/logs/transcript*.jsonl` and `steps/*/output.txt` kept the note text, and `conversation_summaries.db`, `jetbox_summaries_proto.pb` and `cache/conversation_metadata.json` kept note titles. No `Bearer ` token was found outside agy's own built-in skill docs.
+- **Cleanup at `da6e041`:** after a `read_note` turn and a refusal turn, the new `brain/<id>` folders were removed and every other brain folder was untouched; the marker word read in those turns was not found anywhere under `~/.gemini`. The summary index can still hold titles, as the settings now say.
+- **Logs:** `gemini-acp.log` is not left beside the session folder after the rest. Each agy start still writes a `log/cli-*.log` under `~/.gemini/antigravity-cli`; none of them contains note titles or prompt words.
+- **Efforts:** low, medium, high and xhigh each sent `session/set_model` with `gemini-4-hydrogen-<level>` and answered. A saved `gemini-4-hydrogen-high` migrated to `gemini-4-hydrogen` + `high` and ran without "unavailable". While Gemini rests, the effort picker shows only the saved level; the Low/Medium/High/Extra labels were not checked with a live model list.
+- **Usage meter:** the Gemini tab shows "Gemini Models · 7-day window" with used/remaining percentages and the reset time.
+- **Web search off:** two current-fact prompts (one naming `search_web`) answered that web search is off, with no web tool call. The stop path did not trigger. The note under the switch says Gemini is not fully covered.
+- **Refusal:** asking for `whoami` produced one `execute` permission request, which OWLA declined, and the turn ended with "Gemini stopped without an answer after OWLA declined: Antigravity terminal commands are not available in OWLA."
+- **Automatic selection (Codex, Claude Code, Gemini on):** heuristics: lookup → Codex `gpt-6-luna` low; hard proof → Claude Code `opus` high (difficulty 5). With **Thorough** (on-device classifier): lookup → Codex `gpt-5.6-luna` low. The hard proof with Thorough ran 284 s and ended "Stopped." with no notice; cause not found yet. **Open.**
+- **Not verified here:** Hermes with an Anthropic default; settings at 240/280/360/600 px; the Extra effort label; the web-search stop message.
+
 ## 4.0 (unreleased) — after the Windows re-check, cloud checks only (2026-12-12)
 
 - **Changes:** OWLA also removes `~/.gemini/antigravity-cli/brain/<id>` (the transcripts `clean` leaves behind) for its own cleaned conversation IDs, never through a link; saved per-level Gemini IDs (`gemini-4-hydrogen-high`) migrate to the family with that effort; the effort picker shows Antigravity's level names (Extra) for Gemini. `conversation_summaries.db` keeps a title or summary, which OWLA does not edit; this is disclosed.
