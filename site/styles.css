@@ -441,4 +441,5 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 }
 .tools-more { margin-top: 20px; }
 .tools-more .btn { width: 100%; }
-@media (max-width: 559px) { .auto-more .seg { grid-template-columns: repeat(3, 1fr); } }
+.auto-more .seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+.auto-more .seg [role="tab"]:last-child { grid-column: auto; }
