@@ -1,5 +1,10 @@
 # OWLA Butler verification
 
+## 4.0 (unreleased) — after the Windows re-check, cloud checks only (2026-12-12)
+
+- **Changes:** OWLA also removes `~/.gemini/antigravity-cli/brain/<id>` (the transcripts `clean` leaves behind) for its own cleaned conversation IDs, never through a link; saved per-level Gemini IDs (`gemini-4-hydrogen-high`) migrate to the family with that effort; the effort picker shows Antigravity's level names (Extra) for Gemini. `conversation_summaries.db` keeps a title or summary, which OWLA does not edit; this is disclosed.
+- **Not verified live:** the transcript-folder removal and the migration in Obsidian.
+
 ## 4.0 (unreleased) — fixes after the Windows live check, cloud checks only (2026-12-12)
 
 - **Changes, from the live data in `docs/agy-live-data.md`:**

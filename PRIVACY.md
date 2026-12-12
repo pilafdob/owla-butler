@@ -24,7 +24,7 @@ The assistant you choose sends your data to its own service, under your account 
 
 - **Codex:** OpenAI. See [OpenAI's Codex data guidance](https://developers.openai.com/codex/security).
 - **Claude Code:** Anthropic.
-- **Gemini:** Google, through the Antigravity CLI, under the [Antigravity terms](https://antigravity.google/terms). Unless you turn it off in Antigravity, Google may use these conversations, including the note content you send, to improve its products and models. Antigravity also saves each conversation on your computer; OWLA deletes its own Gemini conversations from that history when Gemini rests. Gemini's web search is not covered by OWLA's web search switch.
+- **Gemini:** Google, through the Antigravity CLI, under the [Antigravity terms](https://antigravity.google/terms). Unless you turn it off in Antigravity, Google may use these conversations, including the note content you send, to improve its products and models. Antigravity also saves each conversation on your computer; OWLA deletes its own Gemini conversations and their transcripts from that history when Gemini rests; a short title or summary can remain in Antigravity's summary index. Gemini's web search is not covered by OWLA's web search switch.
 - **OpenCode:** the model providers you connected in OpenCode.
 - **Hermes Agent:** the providers you connected in Hermes Agent.
 - **Siri AI:** Apple, through Private Cloud Compute.

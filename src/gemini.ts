@@ -26,7 +26,7 @@
  */
 
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
-import {existsSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
@@ -354,6 +354,23 @@ export async function cleanAgyConversation(file:string,id:string,env:NodeJS.Proc
  if(!matched||matched[1]!=='1'||!preview.includes(id))return /not found/i.test(preview)?'missing':'kept';
  await run(file,['conversations','clean','--yes',id],{env,timeout:30000,maxBuffer:256*1024});
  return 'deleted';
+}
+
+/**
+ * `conversations clean` (agy 1.5.30) removes the conversation record but
+ * leaves its transcript folder, `~/.gemini/antigravity-cli/brain/<id>`, with
+ * the note text in it (checked live on Windows). OWLA removes that folder too,
+ * only for a conversation ID it created and agy has just removed, and only
+ * when it is a real folder rather than a link.
+ */
+export function removeAgyTranscripts(id:string,home=homedir()):boolean{
+ if(!CONVERSATION_ID.test(id))return false;
+ const folder=join(home,'.gemini','antigravity-cli','brain',id);
+ try{
+  if(!lstatSync(folder).isDirectory())return false;
+  rmSync(folder,{recursive:true,force:true});
+  return true;
+ }catch{return false;}
 }
 
 type Pending={resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer?:ReturnType<typeof setTimeout>};
@@ -691,6 +708,7 @@ export class GeminiBridge implements ProviderBridge{
   for(const item of items){
    let result:'deleted'|'missing'|'kept'='kept';
    try{result=await cleanAgyConversation(file,item.id,env);}catch{/* Kept for a retry. */}
+   if(result!=='kept')removeAgyTranscripts(item.id);
    if(result==='kept'&&item.tries<2)left.push({id:item.id,tries:item.tries+1});
   }
   const current=this.readConversations().filter(item=>!items.some(old=>old.id===item.id));

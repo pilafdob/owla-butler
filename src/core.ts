@@ -124,7 +124,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
    opencode:{model:typeof opencode.model==='string'?opencode.model:'',reasoning:typeof opencode.reasoning==='string'?opencode.reasoning:''},
    claude:{model:typeof claude.model==='string'?claude.model:'',reasoning:typeof claude.reasoning==='string'?claude.reasoning:''},
    hermes:{model:typeof hermes.model==='string'?hermes.model:'',reasoning:typeof hermes.reasoning==='string'?hermes.reasoning:''},
-   gemini:{model:typeof gemini.model==='string'?gemini.model:'',reasoning:typeof gemini.reasoning==='string'?gemini.reasoning:''},
+   gemini:geminiSavedModel(typeof gemini.model==='string'?gemini.model:'',typeof gemini.reasoning==='string'?gemini.reasoning:''),
    siri:{model:typeof siri.model==='string'?siri.model:'',reasoning:typeof siri.reasoning==='string'?siri.reasoning:''}
   },
   ...(modern?{
@@ -164,6 +164,17 @@ export function disableAutomaticSelectionOutsideMac(settings:ButlerSettings,plat
  * and a Windows PC keeps each machine's provider, models and modes apart. The
  * remaining settings (vault folders, review view) stay shared.
  */
+/**
+ * Builds before 4.0 saved Antigravity's per-level model IDs
+ * (gemini-4-hydrogen-high); 4.0 offers one model per family with the level as
+ * its reasoning effort, so the saved ID becomes the family and its level.
+ */
+export function geminiSavedModel(model:string,reasoning:string):{model:string;reasoning:string}{
+ const match=/^(gemini-.+)-(low|medium|high|xhigh|max)$/i.exec(model);
+ if(!match)return {model,reasoning};
+ return {model:match[1],reasoning:!reasoning||reasoning==='default'||reasoning===match[2]?match[2].toLowerCase():reasoning};
+}
+
 export const PLATFORM_SETTINGS=['provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','geminiConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','geminiExecutable','claudeEnvironmentSignIn','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
 export const platformKey=():string=>process.platform==='darwin'?'mac':process.platform==='win32'?'windows':process.platform;
 /** Settings for this platform: its own AI settings, seeded from the shared top level until it has saved once. */

@@ -1,11 +1,11 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,cleanAgyConversation,decodeAgyUsage,geminiUsageExhaustion,geminiWebToolCall,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
+import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,cleanAgyConversation,removeAgyTranscripts,decodeAgyUsage,geminiUsageExhaustion,geminiWebToolCall,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
 import {LoopbackMcpServer} from '../src/mcp-loopback';
 import {PROVIDER_NAMES,prefixToolNames,toolName,type ToolSpec} from '../src/provider';
-import {migrateSettings} from '../src/core';
+import {geminiSavedModel,migrateSettings} from '../src/core';
 
 const tools=new Set(['read_note','propose_edit','search_vault']);
 const schemaDirectory='/home/u/.gemini/antigravity-cli/mcp/owla';
@@ -299,4 +299,27 @@ test('Gemini: thinking-level model ids collapse into one model, usage and conver
  assert.equal(geminiWebToolCall({kind:'search',title:'"x" on Web'}),true);
  assert.equal(geminiWebToolCall({kind:'execute',title:'MCP Tool search_vault'}),false);
  assert.equal(geminiWebToolCall({kind:'search',title:'grep TODO'}),false);
+});
+
+test('Gemini: saved per-level model IDs migrate, and only OWLA\'s own transcript folder is removed',{skip:process.platform==='win32'&&'symlink creation needs Developer Mode on Windows'},()=>{
+ assert.deepEqual(geminiSavedModel('gemini-4-hydrogen-high',''),{model:'gemini-4-hydrogen',reasoning:'high'});
+ assert.deepEqual(geminiSavedModel('gemini-4-hydrogen-xhigh','default'),{model:'gemini-4-hydrogen',reasoning:'xhigh'});
+ assert.deepEqual(geminiSavedModel('gemini-4-hydrogen','medium'),{model:'gemini-4-hydrogen',reasoning:'medium'});
+ assert.deepEqual(migrateSettings({models:{gemini:{model:'gemini-4-hydrogen-low',reasoning:''}}}).models.gemini,{model:'gemini-4-hydrogen',reasoning:'low'});
+ const home=mkdtempSync(join(tmpdir(),'owla-agy-home-'));
+ try{
+  const brain=join(home,'.gemini','antigravity-cli','brain');
+  const id='002cf4fc-9741-4078-909d-229d032583b2',other='5e3ba2f0-1111-4222-8333-444455556666';
+  mkdirSync(join(brain,id,'logs'),{recursive:true});writeFileSync(join(brain,id,'logs','transcript.jsonl'),'note text');
+  mkdirSync(join(brain,other),{recursive:true});
+  assert.equal(removeAgyTranscripts('../'+other,home),false);
+  assert.equal(removeAgyTranscripts(id,home),true);
+  assert.equal(existsSync(join(brain,id)),false);
+  assert.equal(existsSync(join(brain,other)),true,'another conversation is untouched');
+  // A link in place of the folder is never followed.
+  const outside=join(home,'keep');mkdirSync(outside);writeFileSync(join(outside,'f'),'x');
+  symlinkSync(outside,join(brain,id));
+  assert.equal(removeAgyTranscripts(id,home),false);
+  assert.equal(existsSync(join(outside,'f')),true);
+ }finally{rmSync(home,{recursive:true,force:true});}
 });
