@@ -191,7 +191,10 @@ test('Gemini bridge: runs agy acp in Default mode, serves OWLA tools over MCP an
   assert.ok(spawns.some(argv=>argv.join(' ')==='conversations clean --dry-run 0a1b2c3d-1111-4222-8333-444455556666'));
   assert.deepEqual(fake.lines('cleaned.jsonl'),['0a1b2c3d-1111-4222-8333-444455556666']);
   assert.equal(existsSync(join(fake.folder,'gemini-conversations.json')),false,'nothing is left to clean');
-  assert.equal(fake.bridge.usage?.rateLimitsByLimitId?.['gemini-weekly']?.primary?.usedPercent,25);
+  // The quota is read in the background after the turn (`void this.readUsage()`); wait for it.
+ const usedPercent=()=>fake.bridge.usage?.rateLimitsByLimitId?.['gemini-weekly']?.primary?.usedPercent;
+ for(const until=Date.now()+10000;usedPercent()===undefined&&Date.now()<until;)await new Promise(done=>setTimeout(done,20));
+ assert.equal(usedPercent(),25);
   const requests=fake.lines('requests.jsonl') as {method:string;params:Record<string,unknown>}[];
   const methods=requests.map(item=>item.method);
   assert.ok(methods.indexOf('session/set_mode')>methods.indexOf('session/new'));
