@@ -66,6 +66,12 @@
   - the usage meter in the Gemini tab;
   - the web-search stop when the switch is off.
 
+## 4.0 (unreleased) — Gemini re-check on Windows at `6e44355` (2026-12-12, Windows 11)
+
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm ci`, `npm test` (**970 tests / 962 pass / 0 fail / 8 skipped**, the same eight as at `da6e041`), `npm run check`, `npm run lint`, `npm run guard:test`, `npm run build` (`main.js` 1,163,402 bytes, SHA-256 `d8a39c18…630a66`) and `npm run check:release` pass.
+- **Live, same disposable vault and isolated Obsidian 1.15.1 profile, Gemini chosen manually (no automatic selection, Claude Code not used):** a chat turn answered from the open note (connect 2.0 s, turn 6.1 s). A tool turn appended a line through `read_note` and `propose_edit` (each allowed once); **Decline** restored the note byte for byte. A follow-up proposed the same line again and **Accept** kept it. A refusal turn (Antigravity's own `whoami`) ended with "Gemini stopped without an answer after OWLA declined: Antigravity terminal commands are not available in OWLA." **Stop** 6 s into a long reply took 0.1 s, showed "Stopped." with the draft restored, and left no `agy` process; the next turn read `Marker2.md` and answered correctly. Each effort ran with its model ID (`gemini-4-hydrogen-low`, `-medium`, `-high`, `-xhigh`), all `end_turn`.
+- **Cleanup:** after Obsidian closed, `agy conversations list` showed the same 26 conversations as before the run and `~\.gemini\antigravity-cli\brain` the same 42 folders: none of this run's sessions remained and nothing else was removed.
+
 ## 4.0 (unreleased) — Gemini re-check on Windows at `da6e041` (2026-12-12, Windows 11)
 
 - **Gates** (normal user, not elevated): `npm test` (**967 tests / 959 pass / 0 fail / 8 skipped**: the six Gemini bridge tests that use the POSIX fake agent, the new transcript-folder test, which needs symlinks and so Developer Mode, and the hardlink test), `npm run check`, `npm run lint`, `npm run guard:test`, `npm run build` (`main.js` 1,162,851 bytes, SHA-256 `9a11c0fc…8897c4`) and `npm run check:release` pass.
