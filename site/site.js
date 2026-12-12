@@ -19,6 +19,7 @@
     var raw = $('[data-raw-diff]'), diffBtn = $('[data-act="diff"]');
     var hint = $('[data-hint]'), status = demo.querySelector('[data-status]'), reset = demo.querySelector('[data-reset]');
     var tab = $('[data-path-tab]');
+    var typed = $('[data-typed]'), ph = $('[data-ph]');
 
     var S = {
       budget: {
@@ -70,6 +71,7 @@
       });
       hint.textContent = pending ? 'Accept or decline pending changes to continue…'
         : Object.keys(done).length === asks.length ? 'All three changes are in the note.' : 'Pick a request for OWLA.';
+      ph.textContent = pending ? 'Accept or decline pending changes to continue…' : 'Ask about this note…';
       reset.hidden = !Object.keys(done).length && pending === 'budget';
     };
     var renderDiff = function (key) {
@@ -97,6 +99,20 @@
       pending = key;
       asks.forEach(function (a) { a.setAttribute('aria-pressed', String(a.dataset.ask === key)); });
       setAsks();
+      // Type the request into the composer, then send it.
+      typed.textContent = '';
+      ph.hidden = true;
+      if (!reduce.matches) {
+        for (var c = 1; c <= S[key].prompt.length; c += 2) {
+          typed.textContent = S[key].prompt.slice(0, c);
+          await wait(14);
+          if (my !== run) return;
+        }
+        typed.textContent = S[key].prompt;
+        await wait(220);
+      }
+      typed.textContent = '';
+      ph.hidden = false;
       user.textContent = S[key].prompt;
       reply.textContent = '';
       reply.classList.add('caret');
@@ -208,9 +224,15 @@
       if (focus) t.focus();
       t.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
     };
+    // A cross-fade between panels where View Transitions exist; an instant swap elsewhere.
+    var change = function (t) {
+      if (t.getAttribute('aria-selected') === 'true') return;
+      if (document.startViewTransition && !reduce.matches) document.startViewTransition(function () { select(t, false); });
+      else select(t, false);
+    };
     list.addEventListener('click', function (e) {
       var t = e.target.closest('[role="tab"]');
-      if (t) select(t, false);
+      if (t) change(t);
     });
     list.addEventListener('keydown', function (e) {
       var i = tabs.indexOf(document.activeElement);
@@ -222,7 +244,8 @@
       if (m === undefined) return;
       e.preventDefault();
       var j = m === 'first' ? 0 : m === 'last' ? tabs.length - 1 : (i + m + tabs.length) % tabs.length;
-      select(tabs[j], true);
+      tabs[j].focus();
+      change(tabs[j]);
     });
   });
 
@@ -240,7 +263,57 @@
       groups.forEach(function (g) { g.hidden = !g.querySelector('.tool:not([hidden])'); });
       fstatus.textContent = 'Showing ' + count(k) + ' tools.';
     };
-    filters.forEach(function (f) { f.addEventListener('click', function () { apply(f.dataset.filter); }); });
+    filters.forEach(function (f) { f.addEventListener('click', function () { apply(f.dataset.filter); expand(); }); });
+    // Phones see the first group and a button for the rest; a filter shows everything it matches.
+    var wrap = document.querySelector('[data-tools-wrap]'), more = document.querySelector('[data-tools-more]');
+    var expand = function () { if (wrap.classList.contains('is-collapsed')) { wrap.classList.remove('is-collapsed'); } };
+    if (wrap && more) {
+      wrap.classList.add('is-collapsed');
+      more.addEventListener('click', function () {
+        expand();
+        var next = wrap.querySelectorAll('[data-group]')[1];
+        var h = next && next.querySelector('h3');
+        if (h) { h.tabIndex = -1; h.focus(); }
+      });
+    }
+  }
+
+  /* ---------- Section menu: close it once a section is chosen ---------- */
+  var menu = document.getElementById('site-menu');
+  if (menu) menu.addEventListener('click', function (e) {
+    if (e.target.closest('a') && menu.matches(':popover-open')) menu.hidePopover();
+  });
+
+  /* ---------- Theme ----------
+     Two states: dark (the default, nothing stored) and light (stored as 'light'). */
+  var meta = document.querySelector('meta[name="color-scheme"]');
+  var themeBtn = document.querySelector('[data-theme-toggle]');
+  var applyTheme = function (light) {
+    meta.content = light ? 'light' : 'dark';
+    document.querySelector('meta[name="theme-color"]').content = light ? '#f6f6f6' : '#1b1b1b';
+  };
+  if (themeBtn) {
+    applyTheme(meta.content === 'light');
+    themeBtn.addEventListener('click', function () {
+      var light = meta.content !== 'light';
+      var go = function () { applyTheme(light); };
+      if (document.startViewTransition && !reduce.matches) document.startViewTransition(go); else go();
+      try { if (light) localStorage.setItem('owla-theme', 'light'); else localStorage.removeItem('owla-theme'); } catch (e) {}
+    });
+    window.addEventListener('storage', function (e) { if (e.key === 'owla-theme') applyTheme(e.newValue === 'light'); });
+  }
+
+  /* ---------- The drawing runs one reply when it first comes into view ---------- */
+  var sheet = document.querySelector('.sheet');
+  var runBtn = document.querySelector('[data-run-sheet]');
+  if (sheet && runBtn && 'IntersectionObserver' in window && !reduce.matches) {
+    var anims = sheet.querySelectorAll('[data-anim]');
+    var runSheet = function () { anims.forEach(function (a) { try { a.beginElement(); } catch (e) {} }); };
+    runBtn.hidden = false;
+    runBtn.addEventListener('click', runSheet);
+    new IntersectionObserver(function (entries, obs) {
+      if (entries[0].isIntersecting) { runSheet(); obs.disconnect(); }
+    }, { threshold: 0.6 }).observe(sheet);
   }
 
   /* ---------- Copy button ---------- */

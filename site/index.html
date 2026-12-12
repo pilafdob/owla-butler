@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OWLA Butler: AI assistant sidebar for Obsidian</title>
 <meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f6f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<script>
+// Dark by default. Only a choice made with the theme button is stored, in this browser.
+try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector('meta[name="color-scheme"]').content = 'light'; } catch (e) {}
+</script>
+<meta name="theme-color" content="#1b1b1b">
 <link rel="canonical" href="https://pilafdob.github.io/owla-butler/">
 <link rel="icon" href="media/bird.svg" type="image/svg+xml">
 
@@ -38,6 +41,10 @@
   <symbol id="i-plus" viewBox="0 0 256 256"><path fill="currentColor" d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></symbol>
   <symbol id="i-caret" viewBox="0 0 256 256"><path fill="currentColor" d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></symbol>
   <symbol id="i-copy" viewBox="0 0 256 256"><path fill="currentColor" d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 256 256"><path fill="currentColor" d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 256 256"><path fill="currentColor" d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 256 256"><path fill="currentColor" d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 256 256"><path fill="currentColor" d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 256 256"><path fill="currentColor" d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol>
 </svg>
 
@@ -48,15 +55,27 @@
       <span>OWLA Butler</span>
     </a>
     <nav aria-label="Sections" class="nav">
-      <a href="#try">Try it</a>
-      <a href="#providers">Providers</a>
-      <a href="#tour">Features</a>
-      <a href="#tools">Tools</a>
-      <a href="#anatomy">How it works</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#faq">FAQ</a>
+      <ul id="site-menu" class="nav-list" popover="auto">
+        <li><a href="#try">Try it</a></li>
+        <li><a href="#providers">Providers</a></li>
+        <li><a href="#tour">Screenshots</a></li>
+        <li><a href="#tools">Tools</a></li>
+        <li><a href="#anatomy">How it works</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="#faq">FAQ</a></li>
+      </ul>
     </nav>
-    <a class="btn btn-primary btn-small bar-cta" href="#install">Install</a>
+    <div class="bar-actions">
+      <button type="button" class="icon-btn theme-btn" data-theme-toggle>
+        <svg class="i-sun" width="18" height="18" aria-hidden="true"><use href="#i-sun"/></svg>
+        <svg class="i-moon" width="18" height="18" aria-hidden="true"><use href="#i-moon"/></svg>
+        <span class="sr-only t-light">Switch to light theme</span><span class="sr-only t-dark">Switch to dark theme</span>
+      </button>
+      <a class="btn btn-primary btn-small" href="#install">Install</a>
+      <button type="button" class="icon-btn menu-btn" popovertarget="site-menu" aria-controls="site-menu">
+        <svg width="18" height="18" aria-hidden="true"><use href="#i-list"/></svg><span class="sr-only">Sections</span>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -65,13 +84,15 @@
 <!-- Hero: one sentence, then the product you can press -->
 <section class="hero" id="top">
   <div class="wrap">
-    <p class="eyebrow">Obsidian plugin · macOS and Windows · v3.9.0</p>
-    <h1 class="display">An AI assistant in your Obsidian sidebar that <em>asks before it writes.</em></h1>
-    <div class="hero-row">
-      <p class="lede">OWLA Butler runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have signed in. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
-      <div class="cta">
-        <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
-        <a class="btn btn-ghost" href="https://github.com/pilafdob/owla-butler/releases/latest">Download from GitHub</a>
+    <div class="hero-top">
+      <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
+      <div class="hero-side">
+        <p class="lede">OWLA Butler runs on the Codex, OpenCode, Claude Code or Hermes Agent CLI you already have signed in. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
+          <a class="btn btn-ghost" href="https://github.com/pilafdob/owla-butler/releases/latest">Download from GitHub</a>
+        </div>
+        <p class="fine">Free, MIT licence. Desktop Obsidian 1.14.5 or newer, macOS or Windows.</p>
       </div>
     </div>
   </div>
@@ -158,6 +179,7 @@
               </div>
             </div>
             <div class="composer">
+              <div class="composer-input" data-input aria-hidden="true"><span data-typed></span><span class="ph" data-ph>Accept or decline pending changes to continue…</span></div>
               <p class="composer-hint" data-hint>Accept or decline pending changes to continue…</p>
               <div class="asks" role="group" aria-label="Ask OWLA">
                 <button type="button" class="ask" data-ask="budget" aria-pressed="true">Turn the budget into a table</button>
@@ -179,7 +201,7 @@
 <section id="providers" class="section">
   <div class="wrap split">
     <div class="split-copy">
-      <h2>Uses the AI you already pay for.</h2>
+      <h2>Runs on the CLI you already have</h2>
       <p class="section-lede">If the CLI works in your terminal, OWLA can use it. It reuses that login, its models and its plan limits. Pick a primary provider and an optional fallback for when one runs out of usage; OWLA switches back when the limit resets.</p>
     </div>
     <div class="prov">
@@ -231,8 +253,8 @@
 <!-- Feature tour: real captures -->
 <section id="tour" class="section alt">
   <div class="wrap">
-    <h2>The real thing, screen by screen.</h2>
-    <p class="section-lede">Captures from a demo vault in Obsidian. Pick a feature.</p>
+    <h2>Screenshots from a real vault</h2>
+    <p class="section-lede">Captured in Obsidian with a demo vault. The video is the same flow as the demo above, recorded for real.</p>
     <div class="tour">
       <div class="tour-tabs" role="tablist" aria-label="Features">
         <button type="button" role="tab" id="tt-video" aria-selected="true" tabindex="0"><b>Watch it</b><span>Ask, see the change highlighted, Accept. 21 s.</span></button>
@@ -292,7 +314,7 @@
 <!-- Tools -->
 <section id="tools" class="section">
   <div class="wrap">
-    <h2>Twenty-four tools. No shell.</h2>
+    <h2>The 24 tools the assistant gets</h2>
     <p class="section-lede">The provider CLI gets no shell and no file access of its own. Everything it does in your vault goes through the tools below, which OWLA defines and runs inside Obsidian. Tools that change something only stage the change.</p>
 
     <div class="filters" role="group" aria-label="Show tools">
@@ -302,6 +324,7 @@
       <button type="button" class="filter" data-filter="confirm" aria-pressed="false"><span class="tag-dot confirm" aria-hidden="true"></span>Confirmed in chat <span class="n" data-count="confirm"></span></button>
     </div>
     <p class="sr-only" role="status" data-filter-status></p>
+    <div class="tools-wrap" data-tools-wrap>
 
     <div class="tool-group" data-group>
       <h3>Reading the vault <span class="avail">Always offered</span></h3>
@@ -350,6 +373,8 @@
         <article class="tool" data-kind="stage"><h4><code>propose_pilafdob_plugin_change</code></h4><span class="tag tag-stage">Staged</span><p>Stages a change to one of those options, such as a note's icon, a pin or a graph colour.</p></article>
       </div>
     </div>
+    </div>
+    <div class="tools-more"><button type="button" class="btn btn-ghost" data-tools-more>Show all 24 tools</button></div>
     <p class="muted small">Web search is provided by the provider CLI, not by OWLA. It is on by default and can be turned off in settings; its queries can include context from your note. Names and behaviour come from the tool definitions in <code>src/main.ts</code>, <code>src/vault-graph.ts</code> and <code>src/plugin-api.ts</code>.</p>
   </div>
 </section>
@@ -357,8 +382,8 @@
 <!-- Anatomy: a technical drawing of one reply -->
 <section id="anatomy" class="section alt">
   <div class="wrap">
-    <h2>Anatomy of one reply.</h2>
-    <p class="section-lede">What happens between Send and the diff in your note, drawn as a spec sheet. Every value is a constant in the source code.</p>
+    <h2>What happens when you press Send</h2>
+    <p class="section-lede">One reply, from your message to the diff in your note. The values in the table are constants in the source code.</p>
     <div class="sheet-scroll" tabindex="0" role="region" aria-label="Technical drawing, scrolls sideways on small screens">
       <svg class="sheet" viewBox="0 0 1200 600" role="img" aria-labelledby="sheet-t sheet-d">
         <title id="sheet-t">Exploded drawing of one OWLA Butler reply</title>
@@ -407,6 +432,13 @@
         <text class="ann" x="610" y="196">ANSWER</text>
         <text class="ann" x="610" y="416">PROPOSAL</text>
 
+        <!-- One message travelling up and the proposal coming back down. Hidden until it runs. -->
+        <path id="route" d="M300,476 L300,145 L600,145 L600,476" fill="none" stroke="none"/>
+        <circle class="packet" r="6" fill="#111" opacity="0">
+          <animate data-anim attributeName="opacity" values="0;1;1;0" keyTimes="0;.06;.94;1" dur="3.4s" begin="indefinite"/>
+          <animateMotion data-anim dur="3.4s" begin="indefinite" calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines=".45 0 .55 1"><mpath href="#route"/></animateMotion>
+        </circle>
+
         <!-- Leaders with note numbers, left side -->
         <g class="lead">
           <circle cx="296" cy="476" r="2.5"/><polyline points="296,476 140,476"/>
@@ -430,6 +462,7 @@
         <text class="vs" x="790" y="136">SCALE 1 DIV = 5 CALLS</text>
         <g class="strip">
           <rect x="790" y="170" width="320" height="26" fill="#fff" stroke="#111" stroke-width="1.4"/>
+          <rect class="fill" x="790.7" y="170.7" width="255" height="24.6" fill="#e6e6e6"><animate data-anim attributeName="width" from="0" to="255" dur="1.6s" begin="indefinite" fill="freeze" calcMode="spline" keySplines=".3 0 .2 1" keyTimes="0;1"/></rect>
           <rect x="1046" y="170" width="64" height="26" fill="url(#hatch)" stroke="#111" stroke-width="1.4"/>
           <g class="ticks"><line x1="822" y1="196" x2="822" y2="190"/><line x1="854" y1="196" x2="854" y2="184"/><line x1="886" y1="196" x2="886" y2="190"/><line x1="918" y1="196" x2="918" y2="184"/><line x1="950" y1="196" x2="950" y2="190"/><line x1="982" y1="196" x2="982" y2="184"/><line x1="1014" y1="196" x2="1014" y2="190"/><line x1="1046" y1="196" x2="1046" y2="184"/><line x1="1078" y1="196" x2="1078" y2="190"/></g>
         </g>
@@ -481,6 +514,7 @@
       </svg>
     </div>
 
+    <p class="sheet-run"><button type="button" class="linkish" data-run-sheet hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-replay"/></svg> Run one reply through the drawing</button></p>
     <div class="sheet-tables">
       <div>
         <h3 class="tbl-title">Notes</h3>
@@ -524,7 +558,7 @@
 <!-- Privacy -->
 <section id="privacy" class="section">
   <div class="wrap">
-    <h2>A cloud assistant, said plainly.</h2>
+    <h2>What leaves your computer</h2>
     <p class="section-lede">When you send a message, your note snapshot (including unsaved text), selections, images, attachment references and recent chat go to the provider you chose, under that provider's terms. Web search is on by default and its queries can include that context; you can turn it off.</p>
     <div class="two-col">
       <div>
@@ -551,7 +585,7 @@
 <!-- Compare -->
 <section id="compare" class="section alt">
   <div class="wrap">
-    <h2>Other Obsidian AI plugins, in their own words.</h2>
+    <h2>How other Obsidian AI plugins describe themselves</h2>
     <p class="section-lede">Different plugins make different trade-offs, and some also work on mobile. Short quotes from each project's README, checked on 25 November 2026. Anything not listed is not covered by their README, not a claim that it is missing.</p>
     <div class="compare">
       <article class="cmp">
@@ -593,7 +627,7 @@
 <section id="install" class="section">
   <div class="wrap two-col install">
     <div>
-      <h2>Install in four steps.</h2>
+      <h2>Install</h2>
       <ol class="steps">
         <li><b>Install a provider CLI and sign in.</b> If it works in your terminal, OWLA can use it.</li>
         <li><b>In Obsidian, open Settings → Community plugins,</b> search for OWLA Butler, install and enable it.</li>
@@ -630,7 +664,7 @@
 <!-- FAQ -->
 <section id="faq" class="section alt">
   <div class="wrap narrow">
-    <h2>Questions people ask first.</h2>
+    <h2>FAQ</h2>
     <details><summary>Do I need an API key?</summary><p>No. OWLA uses the login of the CLI you already have. It removes <code>ANTHROPIC_API_KEY</code> and similar variables from the Claude Code process so replies always use your Claude login.</p></details>
     <details><summary>Does it work offline or with local models?</summary><p>No. Answers come from your provider's service, so you need an internet connection. OWLA does not run Ollama or downloaded models. OpenCode and Hermes Agent can route to the providers you connected in them.</p></details>
     <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
@@ -647,7 +681,7 @@
   <div class="wrap footer-inner">
     <div>
       <a class="brand" href="#top"><span class="brand-mark"><svg width="18" height="18" aria-hidden="true"><use href="#bird"/></svg></span><span>OWLA Butler</span></a>
-      <p class="muted small">MIT licence. An independent project, not affiliated with Obsidian, OpenAI, Anthropic, OpenCode or the makers of Hermes Agent. Product names belong to their owners. This site has no cookies, analytics or third-party requests.</p>
+      <p class="muted small">MIT licence. An independent project, not affiliated with Obsidian, OpenAI, Anthropic, OpenCode or the makers of Hermes Agent. Product names belong to their owners. This site has no cookies, analytics or third-party requests. A light-theme choice is kept in your browser only.</p>
     </div>
     <nav aria-label="Project links" class="footer-links">
       <a href="https://github.com/pilafdob/owla-butler">GitHub</a>
