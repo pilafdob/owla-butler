@@ -9,13 +9,13 @@
 
 import type { UsageSnapshot } from './usage';
 
-export type ProviderId = 'codex' | 'opencode' | 'claude' | 'hermes' | 'siri';
+export type ProviderId = 'codex' | 'opencode' | 'claude' | 'hermes' | 'gemini' | 'siri';
 
 /** Every provider. Siri AI is listed last: it exists only on macOS 27. */
-export const PROVIDER_IDS: readonly ProviderId[] = ['codex', 'opencode', 'claude', 'hermes', 'siri'];
+export const PROVIDER_IDS: readonly ProviderId[] = ['codex', 'opencode', 'claude', 'hermes', 'gemini', 'siri'];
 
 /** The order of the provider tabs in settings. */
-export const PROVIDER_TAB_ORDER: readonly ProviderId[] = ['codex', 'claude', 'opencode', 'hermes', 'siri'];
+export const PROVIDER_TAB_ORDER: readonly ProviderId[] = ['codex', 'claude', 'gemini', 'opencode', 'hermes', 'siri'];
 
 /** The provider to use when the selected one runs out of usage. */
 export type FallbackChoice = ProviderId | 'none';
@@ -108,6 +108,7 @@ export const PROVIDER_NAMES: Record<ProviderId, string> = {
   opencode: 'OpenCode',
   claude: 'Claude Code',
   hermes: 'Hermes Agent',
+  gemini: 'Gemini',
   siri: 'Siri AI',
 };
 
@@ -132,8 +133,10 @@ const OWLA_TOOL_NAMES = [
  * names the active provider actually exposes.
  */
 export function prefixToolNames(text: string, provider: ProviderId): string {
-  // Codex and Siri AI receive OWLA's tools under their own names.
-  if (provider === 'codex' || provider === 'siri') return text;
+  // Codex and Siri AI receive OWLA's tools under their own names. Gemini's
+  // Antigravity names MCP tools itself (mcp_owla_<name> or call_mcp_tool), so
+  // its instructions keep the plain names and the prompt names the server.
+  if (provider === 'codex' || provider === 'siri' || provider === 'gemini') return text;
   let result = text;
   for (const name of OWLA_TOOL_NAMES) {
     result = result.replace(new RegExp('(?<![A-Za-z0-9_])' + name + '(?![A-Za-z0-9_])', 'g'), toolName(provider, name));

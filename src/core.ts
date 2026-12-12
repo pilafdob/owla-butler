@@ -17,11 +17,15 @@ export interface ButlerSettings {
  opencodeConnected:boolean;
  claudeConnected:boolean;
  hermesConnected:boolean;
+ geminiConnected:boolean;
  siriConnected:boolean;
  /** The per-provider switch at the top of each provider tab. A switched-off provider is never started, warmed up, offered to Automatic selection or used as a fallback. */
  enabledProviders:Record<ProviderId,boolean>;
  codexExecutable:string;
  hermesExecutable:string;
+ geminiExecutable:string;
+ /** Claude Code keeps ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN from the environment instead of OWLA removing them. */
+ claudeEnvironmentSignIn:boolean;
  /** Provider that serves messages while the selected one is out of usage (the first of `fallbacks`). */
  fallback:FallbackChoice;
  /** Second, third, … providers, tried in order while the ones before them are out of usage. */
@@ -53,8 +57,9 @@ export const DEFAULTS:ButlerSettings={
  opencodeConnected:false,
  claudeConnected:false,
  hermesConnected:false,
+ geminiConnected:false,
  siriConnected:false,
- enabledProviders:{codex:true,opencode:true,claude:true,hermes:true,siri:false},
+ enabledProviders:{codex:true,opencode:true,claude:true,hermes:true,gemini:true,siri:false},
  codexExecutable:'',
  fallback:'none',
  fallbacks:[],
@@ -62,7 +67,9 @@ export const DEFAULTS:ButlerSettings={
  opencodeExecutable:'',
  claudeExecutable:'',
  hermesExecutable:'',
- models:{codex:{model:'',reasoning:''},opencode:{model:'',reasoning:''},claude:{model:'',reasoning:''},hermes:{model:'',reasoning:''},siri:{model:'',reasoning:''}},
+ geminiExecutable:'',
+ claudeEnvironmentSignIn:false,
+ models:{codex:{model:'',reasoning:''},opencode:{model:'',reasoning:''},claude:{model:'',reasoning:''},hermes:{model:'',reasoning:''},gemini:{model:'',reasoning:''},siri:{model:'',reasoning:''}},
  modelUnavailability:[],
  automaticRouting:false,
  routingMode:'balance',
@@ -87,8 +94,8 @@ export function migrateSettings(value:unknown):ButlerSettings{
  // settings (no schema version) named models OWLA no longer serves, so they stay
  // out of the Codex record (tests/codex.test.ts migration contract).
  const legacyModel=modern?string('model'):'',legacyReasoning=modern?string('reasoning'):'';
- const models=record(data.models),codex=record(models.codex),opencode=record(models.opencode),claude=record(models.claude),hermes=record(models.hermes),siri=record(models.siri);
- const providers:ProviderId[]=['codex','opencode','claude','hermes','siri'];
+ const models=record(data.models),codex=record(models.codex),opencode=record(models.opencode),claude=record(models.claude),hermes=record(models.hermes),gemini=record(models.gemini),siri=record(models.siri);
+ const providers:ProviderId[]=['codex','opencode','claude','hermes','gemini','siri'];
  const provider:ProviderId=providers.find(id=>id===data.provider)??'codex';
  // The fallback replaces the earlier Codex-only "switch to OpenCode" toggle.
  const storedFallback=['none',...providers].find(id=>id===data.fallback) as FallbackChoice|undefined;
@@ -117,6 +124,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
    opencode:{model:typeof opencode.model==='string'?opencode.model:'',reasoning:typeof opencode.reasoning==='string'?opencode.reasoning:''},
    claude:{model:typeof claude.model==='string'?claude.model:'',reasoning:typeof claude.reasoning==='string'?claude.reasoning:''},
    hermes:{model:typeof hermes.model==='string'?hermes.model:'',reasoning:typeof hermes.reasoning==='string'?hermes.reasoning:''},
+   gemini:{model:typeof gemini.model==='string'?gemini.model:'',reasoning:typeof gemini.reasoning==='string'?gemini.reasoning:''},
    siri:{model:typeof siri.model==='string'?siri.model:'',reasoning:typeof siri.reasoning==='string'?siri.reasoning:''}
   },
   ...(modern?{
@@ -124,6 +132,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
    opencodeConnected:data.opencodeConnected===true,
    claudeConnected:data.claudeConnected===true,
    hermesConnected:data.hermesConnected===true,
+   geminiConnected:data.geminiConnected===true,
    siriConnected:data.siriConnected===true,
    enabledProviders,
    fallbacks,
@@ -133,6 +142,8 @@ export function migrateSettings(value:unknown):ButlerSettings{
    opencodeExecutable:string('opencodeExecutable'),
    claudeExecutable:string('claudeExecutable'),
    hermesExecutable:string('hermesExecutable'),
+   geminiExecutable:string('geminiExecutable'),
+   claudeEnvironmentSignIn:data.claudeEnvironmentSignIn===true,
    automaticProvider:automatic,
    automaticRouting:automatic,
    webSearch:data.webSearch!==false,
@@ -153,7 +164,7 @@ export function disableAutomaticSelectionOutsideMac(settings:ButlerSettings,plat
  * and a Windows PC keeps each machine's provider, models and modes apart. The
  * remaining settings (vault folders, review view) stay shared.
  */
-export const PLATFORM_SETTINGS=['provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
+export const PLATFORM_SETTINGS=['provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','geminiConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','geminiExecutable','claudeEnvironmentSignIn','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
 export const platformKey=():string=>process.platform==='darwin'?'mac':process.platform==='win32'?'windows':process.platform;
 /** Settings for this platform: its own AI settings, seeded from the shared top level until it has saved once. */
 export function readSettings(value:unknown,platform=platformKey()):ButlerSettings{
