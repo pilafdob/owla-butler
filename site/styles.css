@@ -81,7 +81,7 @@ p { margin: 0 0 1em; }
 }
 
 /* Narrow: the section list is a popover under the menu button. */
-@media (max-width: 999px) {
+@media (max-width: 1099px) {
   .nav { margin: 0; }
   .nav-list[popover] { position: fixed; inset: auto; top: calc(var(--topbar-h) + 4px); right: 12px; left: auto; min-width: 220px; margin: 0; padding: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 18px 40px -12px rgb(0 0 0 / .5); }
   .nav-list a { color: var(--text); font-size: 1rem; }
@@ -92,7 +92,7 @@ p { margin: 0 0 1em; }
   }
 }
 /* Wide: the same list sits inline in the bar. */
-@media (min-width: 1000px) {
+@media (min-width: 1100px) {
   .menu-btn { display: none; }
   .nav-list[popover] { display: flex; position: static; inset: auto; gap: 2px; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; width: auto; height: auto; }
   .bar-actions { margin-left: 8px; }
