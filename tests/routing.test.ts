@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
  attachmentSizeBucket,
+ codexTaskFit,
+ geminiTaskFit,
  buildRoutingContext,
  computeComplexityFeatures,
  decodeRoute,
@@ -240,4 +242,13 @@ test('buildRoutingContext carries the active-drawing needsImage flag for vision 
  assert.equal(buildRoutingContext({...base,needsImage:true}).needsImage,true);
  assert.equal(buildRoutingContext({...base,needsImage:false}).needsImage,undefined);
  assert.equal(buildRoutingContext(base).needsImage,undefined);
+});
+
+test('task-fit notes follow model families, so new versions keep their guidance',()=>{
+ const m=(id:string,displayName:string,efforts:string[]=['medium']):CodexModel=>({id,model:id,displayName,isDefault:false,defaultReasoningEffort:efforts[0],supportedReasoningEfforts:efforts.map(reasoningEffort=>({reasoningEffort,description:''}))} as CodexModel);
+ assert.match(codexTaskFit(m('gpt-6.2-sol','GPT-6.2-Sol'))??'',/Balanced cost/);
+ assert.match(codexTaskFit(m('gpt-6-astra','GPT-6-Astra'))??'',/Most capable/);
+ assert.match(geminiTaskFit(m('gemini-4-hydrogen','Gemini 4 Hydrogen',['default','low','medium','high','xhigh'])),/everyday.*Reasoning effort options: low, medium, high, xhigh\./);
+ assert.match(geminiTaskFit(m('gemini-4-carbon','Gemini 4 Carbon')),/Deepest/);
+ assert.match(geminiTaskFit(m('claude-sonnet-5-5','Claude Sonnet 5.5 (thinking)')),/Balanced cost and capability.*separate quota/);
 });

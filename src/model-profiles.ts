@@ -39,6 +39,27 @@ const CLAUDE:Rule[]=[
  {match:/fable/i,profile:{cost:5,capability:5,strong:['reasoning','research'],weak:[]}},
 ];
 
+// Gemini through Google's Antigravity CLI. Tiers follow Antigravity's model
+// docs and launch posts (antigravity.google/docs/models, Nov 2026): Flash and
+// Hydrogen are the fast everyday models on every plan, Neon the balanced
+// default for paid plans, Argon a frontier model for knowledge work, and
+// Carbon the deepest and most quota-hungry. All Gemini models share one weekly
+// and five-hour quota; Claude models offered through Antigravity draw on a
+// separate group and keep Claude's own family ratings.
+const GEMINI:Rule[]=[
+ {match:/flash/i,profile:{cost:1,capability:2,strong:['lookup','edit','transcription','vision'],weak:['reasoning','synthesis','research']}},
+ {match:/hydrogen/i,profile:{cost:1,capability:3,strong:['lookup','edit','writing','transcription','vision'],weak:[]}},
+ {match:/neon/i,profile:{cost:3,capability:4,strong:['coding','reasoning','synthesis','organisation','edit'],weak:[]}},
+ {match:/argon/i,profile:{cost:3,capability:4,strong:['research','writing','synthesis','coding'],weak:[]}},
+ {match:/carbon/i,profile:{cost:5,capability:5,strong:['reasoning','research','coding'],weak:[]}},
+ {match:/\bpro\b/i,profile:{cost:2,capability:3,strong:['synthesis','writing'],weak:[]}},
+];
+
+/** Antigravity's Orchestrator pairs two models per turn and its effort cannot be set: never an automatic choice. */
+export function isGeminiOrchestrator(model:ProviderModel):boolean{
+ return /orchestrator/i.test(model.id+' '+model.displayName);
+}
+
 // Known open-model families behind OpenCode's free tier.
 //
 // ADDING A NEW MODEL FAMILY: OpenCode adds models often, and every other
@@ -123,7 +144,8 @@ function opencodeProfile(model:ProviderModel):ModelProfile{
 export function modelProfile(provider:ProviderId,model:ProviderModel):ModelProfile{
  if(provider==='opencode'||provider==='hermes')return opencodeProfile(model);
  const text=model.id+' '+model.displayName;
- return (provider==='claude'?CLAUDE:CODEX).find(rule=>rule.match.test(text))?.profile
+ const rules=provider==='claude'||(provider==='gemini'&&/claude/i.test(text))?CLAUDE:provider==='gemini'?GEMINI:CODEX;
+ return rules.find(rule=>rule.match.test(text))?.profile
   ??{cost:3,capability:3,strong:[],weak:[]};
 }
 
@@ -143,6 +165,8 @@ export function currentModels(provider:ProviderId,models:ProviderModel[],limit=p
   // Aliases such as "opus" always point at the newest model of the family.
   const aliases=eligible.filter(model=>!model.id.startsWith('claude-'));
   if(aliases.length)result=aliases;
+ }else if(provider==='gemini'){
+  result=eligible.filter(model=>!isGeminiOrchestrator(model));
  }else{
   const dedupe=(list:ProviderModel[]):ProviderModel[]=>{
    const seen=new Map<string,ProviderModel>();

@@ -1,6 +1,6 @@
 # Security policy
 
-OWLA Butler runs AI providers (Codex, OpenCode, Claude Code, Hermes Agent) against your Obsidian vault. It confines them to OWLA's own tools, which check every path against the vault and your excluded folders, and every edit is a proposal you review before it is applied. A weakness in that confinement, or anything that lets data leave the vault unexpectedly, is a security issue.
+OWLA Butler runs AI providers (Codex, Claude Code, Gemini through the Antigravity CLI, OpenCode, Hermes Agent) against your Obsidian vault. It confines them to OWLA's own tools (for Antigravity, by declining every edit, command and outside read it asks permission for), which check every path against the vault and your excluded folders, and every edit is a proposal you review before it is applied. A weakness in that confinement, or anything that lets data leave the vault unexpectedly, is a security issue.
 
 ## Supported versions
 
@@ -34,6 +34,6 @@ You can expect an acknowledgement within a week. Fixes are released as a patch v
 
 ## Out of scope
 
-- Vulnerabilities in Obsidian, Codex, OpenCode, Claude Code, Hermes Agent or the model services themselves. Report those to their maintainers.
+- Vulnerabilities in Obsidian, Codex, Claude Code, Antigravity, OpenCode, Hermes Agent or the model services themselves. Report those to their maintainers.
 - Issues that need an attacker who already controls your computer or your user account.
 - Content a model produces that is wrong but stays inside a reviewed proposal.
