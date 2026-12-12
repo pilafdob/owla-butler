@@ -678,3 +678,60 @@ test('an active drawing makes a visual request vision/edit work, not a cheap tex
  const unrelated=heuristicTaskClass('What is the capital of France?',{attachments:[],needsImage:true} as never,true);
  assert.ok(unrelated);assert.equal(unrelated!.kind,'lookup');
 });
+
+test('Gemini through Antigravity: family profiles, no Orchestrator, Claude models keep Claude ratings',()=>{
+ const gemini:ProviderOffer={provider:'gemini',plan:'',usage:usage(80),models:[
+  model('gemini-4-hydrogen','Gemini 4 Hydrogen','default/low/medium/high/xhigh'),
+  model('gemini-4-neon','Gemini 4 Neon','default/low/medium/high/xhigh'),
+  model('gemini-4-carbon','Gemini 4 Carbon','default/low/medium/high'),
+  model('orchestrator-carbon','Orchestrator (Carbon)','default'),
+  model('claude-opus-5-5','Claude Opus 5.5 (thinking)','default/low/medium/high'),
+ ]};
+ const profile=(id:string)=>modelProfile('gemini',gemini.models.find(m=>m.id===id)!);
+ assert.ok(profile('gemini-4-hydrogen').cost<profile('gemini-4-neon').cost);
+ assert.ok(profile('gemini-4-neon').cost<profile('gemini-4-carbon').cost);
+ assert.equal(profile('gemini-4-carbon').capability,5);
+ assert.deepEqual(profile('claude-opus-5-5'),modelProfile('claude',model('opus','Opus 5.5')));
+ assert.equal(currentModels('gemini',gemini.models).some(m=>/orchestrator/i.test(m.id)),false);
+ const only=[gemini];
+ const pick=(t:TaskClass)=>pickRoute(autoEntries(only,false),only,t,'gemini',now);
+ assert.equal(pick(task(1,'lookup')).model,'gemini-4-hydrogen');
+ assert.ok(['gemini-4-carbon','claude-opus-5-5'].includes(pick(task(5,'reasoning',false,'high')).model));
+ assert.equal(nearestEffort(gemini.models[0],'high'),'high');
+ // A Gemini model never borrows Codex's family ratings (the old fallback).
+ assert.notDeepEqual(modelProfile('gemini',model('gemini-x-sol','Solstice')),modelProfile('codex',model('gpt-6.1-sol','GPT-6.1-Sol')));
+});
+
+test('automatic selection keeps only the newest generation of each Codex family',()=>{
+ const models=[model('gpt-6-luna','GPT-6-Luna'),model('gpt-5.6-luna','GPT-5.6-Luna'),model('gpt-6.1-sol','GPT-6.1-Sol'),model('gpt-5.6-sol','GPT-5.6-Sol'),model('gpt-6-astra','GPT-6-Astra'),model('codex-auto','Codex Auto')];
+ assert.deepEqual(currentModels('codex',models).map(m=>m.id),['gpt-6-luna','gpt-6.1-sol','gpt-6-astra','codex-auto']);
+});
+
+test('Automatic picks max effort only for the hardest tasks (difficulty 5 reasoning or research)',async()=>{
+ const {pickEscalationRoute}=await import('../src/auto-route');
+ // Apple's model sometimes answers max; below the top tier, or for other kinds, it is capped.
+ assert.equal(calibrateTask({difficulty:5,kind:'reasoning',tools:false,effort:'max'},'prove that there are infinitely many primes').effort,'max');
+ assert.equal(calibrateTask({difficulty:5,kind:'research',tools:false,effort:'max'},'research the evidence on this question in depth').effort,'max');
+ for(const difficulty of [1,2,3,4])assert.notEqual(calibrateTask({difficulty,kind:'reasoning',tools:false,effort:'max'},'prove that there are infinitely many primes').effort,'max',`difficulty ${difficulty}`);
+ assert.notEqual(calibrateTask({difficulty:5,kind:'coding',tools:false,effort:'max'},'debug this race condition').effort,'max');
+ assert.notEqual(calibrateTask({difficulty:5,kind:'writing',tools:false,effort:'max'},'write an essay').effort,'max');
+ // Claude Code's Opus at max only when the task itself asked for max.
+ const list=offers(80,80).filter(offer=>offer.provider==='claude');
+ const entries=autoEntries(list,false);
+ assert.equal(pickRoute(entries,list,task(5,'reasoning',false,'max'),'codex',now).effort,'max');
+ for(const effort of ['low','medium','high','xhigh'])assert.notEqual(pickRoute(entries,list,task(5,'reasoning',false,effort),'codex',now).effort,'max',effort);
+ for(const difficulty of [1,2,3,4])assert.notEqual(pickRoute(entries,list,task(difficulty,'reasoning',false,'high'),'codex',now).effort,'max');
+ // A quality escalation raises the difficulty but never the effort to max.
+ const escalated=pickEscalationRoute({entries,offers:list,task:task(4,'reasoning',false,'high'),exclude:[],home:'codex',now});
+ assert.ok(escalated);
+ assert.notEqual(escalated.effort,'max');
+});
+
+test('an unsupported effort never rounds up to max',()=>{
+ const free=model('f','F','low/high/max',{cost:{input:0,output:0}});
+ assert.equal(nearestEffort(free,'xhigh'),'high');
+ assert.equal(nearestEffort(model('a','A','medium/max',{defaultReasoningEffort:'max'}),'high'),'medium');
+ assert.equal(nearestEffort(model('a','A','medium/max',{defaultReasoningEffort:'max'}),'max'),'max');
+ // A model that offers only max still runs at max.
+ assert.equal(nearestEffort(model('a','A','max',{defaultReasoningEffort:'max'}),'high'),'max');
+});

@@ -697,3 +697,17 @@ test('instruction refusal handles drive-relative and mixed-separator spellings',
   }
  }finally{rmSync(scratch,{recursive:true,force:true});}
 });
+
+test('Hermes: Anthropic and Claude provider ids are refused, other providers of Claude models are not',async()=>{
+ const {hermesBlockedProvider,HERMES_ANTHROPIC_REFUSED}=await import('../src/hermes');
+ for(const id of ['anthropic','Anthropic','anthropic-oauth','claude','claude-code','claude_subscription','claude.max'])assert.equal(hermesBlockedProvider(id),true,id);
+ for(const id of ['nous','openrouter','openai-codex','google','claudette','anthropicx','','hermes'])assert.equal(hermesBlockedProvider(id),false,id);
+ assert.match(HERMES_ANTHROPIC_REFUSED,/Claude tab/);
+});
+
+test('Hermes: a user config whose default provider is Anthropic stops the connection before Hermes starts',async()=>{
+ const {hermesBlockedProvider}=await import('../src/hermes');
+ const config='model:\n  default: claude-sonnet-5\n  provider: anthropic\n';
+ assert.equal(hermesBlockedProvider(hermesDefaultModel(config).provider),true);
+ assert.equal(hermesBlockedProvider(hermesDefaultModel('model:\n  default: anthropic/claude-sonnet-5\n  provider: nous\n').provider),false);
+});

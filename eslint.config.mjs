@@ -33,7 +33,7 @@ export default [
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
       '@typescript-eslint/no-this-alias': 'error',
       'obsidianmd/ui/sentence-case': ['warn', {
-        brands: ['OWLA', 'OWLA Butler', 'Codex', 'ChatGPT', 'OpenAI', 'OpenCode', 'Claude', 'Claude Code', 'Hermes', 'Hermes Agent', 'Obsidian', 'Markdown', 'LaTeX', 'MathJax'],
+        brands: ['OWLA', 'OWLA Butler', 'Codex', 'ChatGPT', 'OpenAI', 'OpenCode', 'Claude', 'Claude Code', 'Hermes', 'Hermes Agent', 'Gemini', 'Antigravity', 'Google', 'Obsidian', 'Markdown', 'LaTeX', 'MathJax'],
         acronyms: ['PDF', 'PDFs', 'OCR', 'YAML', 'API', 'MB', 'PNG', 'JPEG', 'WebP']
       }]
     }

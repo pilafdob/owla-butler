@@ -1,5 +1,17 @@
 <!-- Release log: one "# OWLA Butler <version>" section per release, newest first. Each GitHub release shows only its own section (scripts/release-notes.mjs), followed by a link to CHANGELOG.md. Add the new version's section at the top. -->
 
+# OWLA Butler 4.0.0
+
+- **Gemini through Antigravity:** OWLA can now use Google's Antigravity CLI (`agy`). Install it, run `agy login` once, then choose **Connect Gemini** in the new **Gemini** tab. OWLA runs Antigravity in its Default mode and offers your vault through OWLA's own tools. It declines every file edit, terminal command and outside read that Antigravity asks for, so every change still goes through your review. The Gemini tab shows your Antigravity quota, and each Gemini model offers its thinking levels (Low, Medium, High, Extra) as the reasoning effort.
+- **Your notes and Google:** unless you turn it off in Antigravity, Google may use your Antigravity conversations, including the note content you send, to improve its products. Antigravity saves every conversation on your computer. OWLA deletes its own Gemini conversations and their transcripts when Gemini rests, and never touches your other conversations. A short title or summary can remain in Antigravity's summary index.
+- **Web search and Gemini:** Antigravity runs its web search without asking, so OWLA's web search switch cannot block it. With the switch off, OWLA tells Gemini not to search and stops the reply if it searches anyway.
+- **Provider terms in General:** a new section explains each provider's rules that apply to using it through OWLA, with links to the terms.
+- **Hermes and Anthropic:** OWLA no longer uses Hermes when its provider is Anthropic, and hides the Anthropic models Hermes offers, because signing in to Claude through another app breaks Anthropic's terms. Use the **Claude** tab for Claude models. If your Hermes default provider is Anthropic, Hermes shows an error until you change it.
+- **Claude Code with an API key or token:** a new **Use sign-in from the environment** switch in the Claude tab lets Claude Code use `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`. An API key is billed by Anthropic at API rates. The switch is off by default.
+- **Automatic selection:** Gemini models are weighed by family. Only the newest generation of each Codex family is offered. An unsupported effort never rounds up to max.
+
+Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.
+
 # OWLA Butler 3.9.1
 
 - **Safer start of assistants on Windows:** the bundled `cross-spawn` library is updated to 7.1.2, which fixes three Windows advisories in how arguments are passed to `.cmd` and `.bat` launchers, such as the ones npm installs for Codex and Claude Code. OWLA passed no chat text through these launchers, so no exploit through OWLA is known.
