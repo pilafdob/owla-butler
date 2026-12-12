@@ -195,3 +195,15 @@ test('moving the last section keeps one blank line around it and one line break 
  assert.equal(editOutline(crlf,{op:'move',heading:'Beta',position:'up'}).text,'# T\n\nIntro.\n\n## Beta\n\nB text.\n\n## Alpha\n\nA text.\n\n### Alpha child\n\nChild text.\n'.replace(/\n/g,'\r\n'));
  assert.equal(editOutline(text,{op:'move',heading:'Alpha',position:'down'}).text,'# T\n\nIntro.\n\n## Beta\n\nB text.\n\n## Alpha\n\nA text.\n\n### Alpha child\n\nChild text.\n');
 });
+
+test('the note context block can leave the outline to the note text',()=>{
+ const block=noteContextBlock({properties:null,text:'# A\n## A1',outgoing:[],unresolved:[],backlinks:[],outlineElsewhere:true});
+ assert.ok(!block.includes('Outline'));
+ assert.match(block,/properties and links of the active note[\s\S]*Backlinks: none/);
+ assert.match(noteContextBlock({properties:null,text:'# A',outgoing:[],unresolved:[],backlinks:[]}),/properties, outline and links[\s\S]*Outline:\n# A/);
+});
+
+test('a section becomes the first subsection by moving before the first child',()=>{
+ const first=editOutline(outline,{op:'move',heading:'A1',position:'before',target:'C#Notes'});
+ assert.ok(first.text.includes('# C\n\n## A1\na1\n\n### A1x\nx\n\n## Notes\nc notes'),first.text);
+});

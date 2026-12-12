@@ -167,7 +167,11 @@ test('the active-note context block is bounded, cache-fed and excluded-folder sa
  const block=view.noteContext('Notes/A.md',initial['Notes/A.md'].replace(/\r\n/g,'\n'));
  assert.ok(block.length<=NOTE_CONTEXT_LIMIT);
  assert.match(block,/Properties: status: draft; tags: \[a\]/);
- assert.match(block,/Outline:\n# Head\n  ## Sub\n# Other/);
+ assert.ok(!block.includes('Outline'),'a short note is sent whole, so its outline is not repeated');
+ assert.match(block,/^\[Note context — properties and links of the active note\./);
+ const long='# Head\n'+'x'.repeat(25_000)+'\n## Late\n';
+ assert.ok(!view.noteContext('Notes/A.md',long).includes('Outline'),'a long note carries its full heading list already');
+ assert.match(view.noteContext('Notes/A.md','y'.repeat(25_000)),/Outline: \(no headings\)/);
  assert.match(block,/Unresolved links \(1, no such note\): Missing note/);
  assert.match(block,/Backlinks \(1\): Notes\/B\.md/);
  assert.ok(!block.includes('Private'),'excluded backlinks are left out');

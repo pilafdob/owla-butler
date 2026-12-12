@@ -1,5 +1,15 @@
 <!-- Release log: one "# OWLA Butler <version>" section per release, newest first. Each GitHub release shows only its own section (scripts/release-notes.mjs), followed by a link to CHANGELOG.md. Add the new version's section at the top. -->
 
+# OWLA Butler 3.9.1
+
+- **Safer start of assistants on Windows:** the bundled `cross-spawn` library is updated to 7.1.2, which fixes three Windows advisories in how arguments are passed to `.cmd` and `.bat` launchers, such as the ones npm installs for Codex and Claude Code. OWLA passed no chat text through these launchers, so no exploit through OWLA is known.
+- **Claude Code on Windows:** if you installed Claude Code with npm, chat turns failed with a "Windows command shim" error since Claude Code switched to a native program. OWLA now starts that program directly.
+- **PDF selections:** when a selection has to be left out to fit the model's context window, its page image is left out too.
+- **German formatting requests:** "Wie sieht das besser aus?" and similar questions now get OWLA's formatting guide.
+- **Shorter messages:** OWLA no longer sends the outline of your note twice.
+
+Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.
+
 # OWLA Butler 3.9.0
 
 - **One + button:** the composer toolbar is a single row with **+**, the model, the reasoning effort and Send. **+** attaches a file, adds a note, a folder or the text selected in your last note, and opens the command list.

@@ -109,6 +109,32 @@ Second prerelease of 3.8.0 from `OWLA-RC`. Changes since `3.8.0-dev`:
 - **Siri AI (macOS 27):** new provider for Apple Foundation Models through `fm`, optionally the global fallback once every other provider is out of usage. Tested: the on-device model answers and calls OWLA's vault tools. Not yet tested: Private Cloud Compute from inside Obsidian (Apple refused it outside Terminal during testing), its quota report and its context size. If Private Cloud Compute is refused, OWLA uses the on-device model and shows Apple's reason in the Siri AI tab.
 - **Developer mode diagnostics** list Siri AI with the other providers.
 
+## 3.9.1
+
+A security and bug-fix patch: an updated `cross-spawn` for Windows, npm-installed Claude Code chatting again on Windows, and fixes for three of the four limits left documented in 3.8.0. No settings change or migration.
+
+### Fixed
+
+- **Claude Code installed with npm on Windows can chat again:** since Claude Code ships a native `claude.exe`, npm's `claude.cmd` wraps that `.exe` instead of `node cli.js`. OWLA did not recognise the new shim, so every chat turn was refused with "cannot run this Windows command shim… control character" (connecting still worked). OWLA now launches that `claude.exe` directly (`windowsShimNative`), only when the shim's single target is an existing `node_modules\@anthropic-ai\claude-code\bin\claude.exe` next to the shim or above its `node_modules\.bin`. Current npm shims that write `%dp0%` instead of `%~dp0` are also recognised for the JavaScript build. Found in the 3.9.1 Windows check with Claude Code 2.1.346; it predates 3.9.1.
+
+### Fixed (known limits from 3.8.0)
+
+- **PDF selection page images follow their selection:** when a selection is trimmed away to fit the model's context window, its page images are no longer sent for that turn (`pdfSelectionImagesFor`). If that removes the last page image, the turn no longer requires an image-capable model for it.
+- **German visual-improvement requests:** "Wie sieht das besser aus?" and other split forms of *aussehen* with *besser*, *schöner*, *übersichtlicher* and similar now load the formatting guide (`owla-obsidian-guide`), as does *gestalten*/*Gestaltung* together with an improvement word. "Wie sieht das Ergebnis aus?" still does not.
+- **No repeated outline in the note context:** the properties and links block for the active note leaves out the outline when the note text already carries it: a short note is sent whole, and a long note's shortened text ends with its full heading list. A long note without headings still says so. This saves up to about 900 characters per message.
+- **`move under` stays the last subsection,** as documented. The `propose_outline` tool description now tells the model how to make a section the first subsection (move it before the target's first subsection, e.g. `Parent#Child`), and a test covers that path.
+
+### Security
+
+- **cross-spawn 7.0.6 → 7.1.2** (bundled in `main.js`). 7.0.6 is affected by three Windows-only advisories in how it escapes arguments for batch files run through `cmd.exe`: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (command injection when spawning batch files outside `node_modules/.bin`, such as npm's global `codex.cmd` or `claude.cmd` shims), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) (argument injection via backslashes before a double quote) and [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f) (command injection when the command is not a plain program name or path). OWLA reaches cross-spawn's batch-file path when it starts an npm-installed assistant through its `.cmd` shim on Windows. The arguments OWLA passes there are fixed flags, configuration values and OWLA's own multi-line instructions (which spawnCli already refuses for shims), never chat or note text, so no exploit path through OWLA is known; the update removes the class of bug.
+- cross-spawn 7.1 changes how `cmd.exe` is started for batch files (`/d /e:on /v:off /s /c`, batch arguments escaped with `""` for inner quotes, the batch file run by its resolved path). OWLA's own ComSpec pinning still applies: 7.1.2 still reads `process.env.comspec` in `lib/parse.js`.
+- Development only: `minimatch` 11.0.9 → 11.0.12 ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)). It is used by ESLint and is not in `main.js`.
+
+### Verification
+
+- Linux cloud container (root, not a release verification): `check`, `lint`, `npm test`, `guard:test`, `build`, `check:release`; `npm audit` reports 0 vulnerabilities. The fixes above are covered by unit and wiring tests against the Obsidian stub only.
+- **Required before tagging:** on Windows as a non-root user, `npm test` and a live connect, tool turn, cancellation and reconnect with an npm-installed Codex (`codex.cmd`) and Claude Code (`claude.cmd`), since those launch through the changed batch-file path; `npm test` on macOS; and in a disposable vault on either system, a PDF selection that is trimmed for a small context window, a German "Wie sieht das besser aus?" request, and a short and a long active note to confirm the model still uses their headings. Record the results in `TESTING.md`.
+
 ## 3.9.0
 
 A minor release: the composer gets a single **+** menu and slash commands. Saved chats gain an optional field and stay readable by 3.8.x (which ignores it). No settings change or migration.

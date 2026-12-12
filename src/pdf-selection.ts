@@ -53,6 +53,14 @@ export function pdfSelectionTextOnlyContext(context:string):string{
  return context.split(PDF_SELECTION_IMAGE_NOTE).join(PDF_SELECTION_TEXT_ONLY_NOTE);
 }
 
+/** The rendered page images whose selection is still sent. When the context
+ *  window trims selections away, their page images go with them, so a dropped
+ *  selection never leaves an unexplained page image in the turn. */
+export function pdfSelectionImagesFor<T extends PdfSelectionPage>(images:readonly T[],selections:readonly SelectionItem[]):T[]{
+ const keep=new Set(pdfSelectionRenderPages(selections).map(target=>target.path+'\u0000'+target.page));
+ return images.filter(image=>keep.has(image.path+'\u0000'+image.page));
+}
+
 /** Every page a PDF selection should render, deduplicated across selections and
  *  capped per selection. Falls back to the cited page when the span was not
  *  recorded (the context menu knows only the page under the cursor). */

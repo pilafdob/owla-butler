@@ -1,0 +1,55 @@
+# Privacy notice
+
+Effective date: December 2, 2026
+
+OWLA Butler is a free, open-source Obsidian plugin. It runs entirely on your computer. **The developer of OWLA Butler does not collect, receive, store or sell any personal data from you.** There is no OWLA account, no OWLA server, no telemetry, no analytics and no advertising.
+
+This notice explains where your data does go when you use OWLA, so you can decide what to share. The technical details, including exactly what is sent with each message, are in the README section [Privacy, network access and files outside the vault](README.md#privacy-network-access-and-files-outside-the-vault).
+
+## What leaves your computer
+
+OWLA is a cloud-backed assistant. When you press **Send**, OWLA passes the following to the assistant you selected (Codex, OpenCode, Claude Code or Hermes Agent, or Siri AI on macOS 27):
+
+- your message;
+- the note you are looking at, including unsaved text and your selection, and a short summary of it (properties, outline and links);
+- the images, PDFs, notes and folders you attached;
+- the last exchanges of the current chat;
+- note text, document excerpts and PDF pages the assistant asks for through OWLA's tools while answering, never from excluded folders.
+
+OWLA does not upload your whole vault, and nothing is sent until you press **Send**. If web search is on (it is by default), the assistant's search queries can include that context. You can turn web search off in settings.
+
+## Who receives it
+
+The assistant you choose sends your data to its own service, under your account with that service and under its terms and privacy policy, not OWLA's:
+
+- **Codex:** OpenAI. See [OpenAI's Codex data guidance](https://developers.openai.com/codex/security).
+- **Claude Code:** Anthropic.
+- **OpenCode:** the model providers you connected in OpenCode.
+- **Hermes Agent:** the providers you connected in Hermes Agent.
+- **Siri AI:** Apple, through Private Cloud Compute.
+
+These services may process data outside your country, including in the United States. What they keep, for how long, and whether it is used for training depends on your account and plan with them. Check their settings and policies before sending sensitive notes.
+
+## What stays on your computer
+
+- **Automatic model selection** (macOS) runs on your Mac with Apple's on-device model. Its request is not sent to the cloud.
+- **Saved chats, pending review records, recovery snapshots and working folders** are stored outside your vault, under `~/Library/Application Support/OWLA Butler/vaults/<vault-id>/` on macOS and `%LOCALAPPDATA%\OWLA Butler\vaults\<vault-id>\` on Windows. **Settings** are stored in the vault's `.obsidian/plugins/owla-butler/data.json`. These files can contain note text; review them before sharing or syncing them, and delete them to remove the data.
+- **Credentials.** OWLA never reads or copies the sign-ins of your assistants.
+
+## Your choices and rights
+
+Because the developer holds no data about you, there is nothing for the developer to access, correct or delete. To control the data a provider holds, use that provider's account settings or contact the provider. If you are in the EU or EEA, you can exercise your GDPR rights with each provider directly.
+
+You can limit what OWLA shares by excluding folders in settings, turning off web search, turning on **Automatic selection privacy mode**, and not attaching sensitive files.
+
+## Children
+
+OWLA is a developer and productivity tool and is not directed at children. The assistant services have their own minimum age requirements.
+
+## Changes
+
+If OWLA's data handling changes, this notice and the README are updated in the same release, and the effective date above changes.
+
+## Contact
+
+Questions about this notice: open an issue at [github.com/pilafdob/owla-butler/issues](https://github.com/pilafdob/owla-butler/issues). Report security problems privately as described in [SECURITY.md](SECURITY.md).

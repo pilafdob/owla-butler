@@ -1,6 +1,6 @@
 {
   "name": "owla-butler",
-  "version": "3.9.0",
+  "version": "3.9.1",
   "private": true,
   "keywords": ["obsidian-plugin","obsidian","ai","ai-assistant","ai-chat","chatbot","sidebar","copilot","llm","agent","codex","opencode","claude-code","hermes-agent","writing-assistant"],
   "description": "Obsidian sidebar assistant for Codex, OpenCode, Claude Code and Hermes Agent: current note context, attachments, vault search and reviewed edits",
@@ -27,7 +27,7 @@
     "typescript-eslint": "^8.73.0"
   },
   "dependencies": {
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "diff": "^9.0.0",
     "fflate": "^0.8.3",
     "pdf-lib": "^1.17.1"
