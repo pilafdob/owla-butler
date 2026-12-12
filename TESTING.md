@@ -1,5 +1,14 @@
 # OWLA Butler verification
 
+## 4.0 (unreleased) — automatic selection re-check on macOS (2026-12-12, macOS 27.3)
+
+- **Tree:** `dc4404e` (`main.js` SHA-256 `65875fb8…0b303`). Full `npm test`: 968 tests, 957 pass, 5 fail, 6 skipped. All five failures were timeouts (two ran over 500 s) while the Mac was overloaded (load average 19) or asleep. Their five files rerun on their own: **93 / 93 pass**. `check` and `build` pass.
+- **Setup:** Automatic selection on (Apple on-device classifier, macOS 27.3), Codex, Claude Code and Gemini connected.
+- **Simple lookup, Thorough on** ("What is the capital of Austria?"): Codex `gpt-6-luna`, low, difficulty 1 lookup. Candidates: Codex GPT-6-Luna 1.10, Claude Code Haiku 5.5 1.60, Gemini 4 Hydrogen 2.30. Answer "Vienna." in 14.5 s. Not `gpt-5.6-*`: **pass**.
+- **Hard proof, Thorough on, Claude Code on:** Claude Code `opus`, **max**, difficulty 5 reasoning. First activity after 0.5 s. Both runs ended "Stopped." after 8–33 s: a hook on the view's `stop()` showed the call came from a click on the send/stop button, not from OWLA. The earlier "Stopped." after 284 s at `da6e041` is most likely the same. The user asked not to run Opus at max effort in tests (usage), so Claude Code was switched off for the rest.
+- **Hard proof, Codex and Gemini only:** Thorough on → Codex `gpt-6.2-sol`, max, difficulty 5 reasoning. First activity after 0.5 s; it consulted `owla-math` and answered in 36.7 s. Thorough off → Codex `gpt-6.2-sol`, high, difficulty 5 reasoning. First activity after 0.5 s; it answered in 22.6 s. Gemini Hydrogen was not offered for deep reasoning. No notices: **pass**.
+- **Open for the release:** routing a hard request to Claude Code Opus at **max** effort is costly for a Pro plan. Consider whether Automatic should cap Claude Code below max.
+
 ## 4.0 (unreleased) — Gemini live check on macOS (2026-12-12, macOS 27.3)
 
 - **Tree:** PR #41 branch `claude/project-thread-04wihh` at `707c249`, then `da6e041` (`main.js` 1,162,544 bytes, SHA-256 `4bed42d2…5f8f36d`). Normal user, Node 24.15.0, agy 1.5.30 signed in.
