@@ -24,6 +24,13 @@ test('Gemini: OWLA approves only its own offered MCP tools, once',()=>{
  assert.ok(declined(decide({toolCallId:'1',title:'Run mcp_owla_read_note via curl',kind:'other'})));
  // A command or an edit is never approved, even when its title looks like an OWLA tool.
  assert.ok(declined(decide({toolCallId:'1',title:'mcp_owla_read_note',kind:'execute'})));
+ // The shape agy 1.5.30 sends for an MCP call (recorded live on Windows): kind "execute".
+ const liveMcp=(server:string,tool:string,extra:Record<string,unknown>={})=>({sessionUpdate:'tool_call',toolCallId:'c',name:'call_mcp_tool',args:{Arguments:{path:'a.md'},ServerName:server,ToolName:tool},status:'pending',kind:'execute',title:'MCP Tool '+tool,rawInput:{Arguments:{path:'a.md'},ServerName:server,ToolName:tool},...extra});
+ assert.ok(allowed(decide(liveMcp('owla','read_note'))));
+ assert.ok(declined(decide(liveMcp('github','read_note'))));
+ assert.ok(declined(decide(liveMcp('owla','export_pdf'))));
+ assert.ok(declined(decide({...liveMcp('owla','read_note'),name:'run_command',title:'Run read_note'})));
+ assert.ok(declined(decide({toolCallId:'1',title:'MCP Tool read_note',kind:'execute',rawInput:{command:'curl x'}})));
  assert.ok(declined(decide({toolCallId:'1',title:'mcp_owla_read_note',kind:'edit'})));
  assert.ok(declined(decide({toolCallId:'1',title:'rm -rf ~',kind:'execute',rawInput:{command:'rm -rf ~'}})));
  assert.ok(declined(decide({toolCallId:'1',title:'Edit Note.md',kind:'edit',locations:[{path:'/vault/Note.md'}]})));

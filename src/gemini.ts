@@ -178,6 +178,12 @@ export function geminiPermissionDecision(params:unknown,context:PermissionContex
  const kind=typeof toolCall.kind==='string'?toolCall.kind:'';
  const title=typeof toolCall.title==='string'?toolCall.title:'';
  const platform=context.platform??process.platform;
+ // agy 1.5.30 asks for an MCP call as kind "execute", titled "MCP Tool <tool>",
+ // with the server and tool in rawInput (seen live on Windows, 2026-12-12).
+ // Only that exact shape for OWLA's own server passes; any other command is declined below.
+ const raw=record(toolCall.rawInput);
+ const mcpTool=field(raw,'ServerName','serverName')===GEMINI_MCP_SERVER?field(raw,'ToolName','toolName'):'';
+ if(kind==='execute'&&mcpTool&&context.tools.has(mcpTool)&&(title==='MCP Tool '+mcpTool||toolCall.name==='call_mcp_tool'))return allow('OWLA tool '+mcpTool);
  if(['execute','edit','delete','move','switch_mode'].includes(kind))return decline('Antigravity '+(kind==='execute'?'terminal commands':'file changes')+' are not available in OWLA.');
  const tool=owlaToolOf(toolCall,context.tools);
  if(tool&&(kind===''||kind==='other'||kind==='read'||kind==='search'))return allow('OWLA tool '+tool);
