@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.9.1
+
+A security patch. Nothing changes in how OWLA works for you.
+
+### Security
+
+- **cross-spawn 7.0.6 → 7.1.2** (bundled in `main.js`). 7.0.6 is affected by three Windows-only advisories in how it escapes arguments for batch files run through `cmd.exe`: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (command injection when spawning batch files outside `node_modules/.bin`, such as npm's global `codex.cmd` or `claude.cmd` shims), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) (argument injection via backslashes before a double quote) and [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f) (command injection when the command is not a plain program name or path). OWLA reaches cross-spawn's batch-file path when it starts an npm-installed assistant through its `.cmd` shim on Windows. The arguments OWLA passes there are fixed flags, configuration values and OWLA's own multi-line instructions (which spawnCli already refuses for shims), never chat or note text, so no exploit path through OWLA is known; the update removes the class of bug.
+- cross-spawn 7.1 changes how `cmd.exe` is started for batch files (`/d /e:on /v:off /s /c`, batch arguments escaped with `""` for inner quotes, the batch file run by its resolved path). OWLA's own ComSpec pinning still applies: 7.1.2 still reads `process.env.comspec` in `lib/parse.js`.
+- Development only: `minimatch` 11.0.9 → 11.0.12 ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)). It is used by ESLint and is not in `main.js`.
+
+### Verification
+
+- Linux cloud container (root, not a release verification): `check`, `lint`, `npm test`, `guard:test`, `build`, `check:release`; `npm audit` reports 0 vulnerabilities.
+- **Required before tagging:** on Windows as a non-root user, `npm test` and a live connect, tool turn, cancellation and reconnect with an npm-installed Codex (`codex.cmd`) and Claude Code (`claude.cmd`), since those launch through the changed batch-file path; `npm test` on macOS. Record the results in `TESTING.md`.
+
 ## 3.9.0
 
 A minor release: the composer gets a single **+** menu and slash commands. Saved chats gain an optional field and stay readable by 3.8.x (which ignores it). No settings change or migration.
