@@ -34,7 +34,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--topbar-h) + 12px); }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--topbar-h); }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 var(--font); }
 img, video { max-width: 100%; height: auto; display: block; }
@@ -58,7 +58,7 @@ p { margin: 0 0 1em; }
 .skip:focus { left: 8px; }
 
 /* Top bar: the one floating layer, so the only place with a blur. */
-.topbar { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
+.topbar { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line); }
 @supports (backdrop-filter: blur(1px)) { .topbar { backdrop-filter: saturate(1.4) blur(14px); } }
 @media (prefers-reduced-transparency: reduce) { .topbar { background: var(--bg); backdrop-filter: none; } }
 .topbar-inner { display: flex; align-items: center; gap: 8px 16px; min-height: var(--topbar-h); }
@@ -114,7 +114,7 @@ p { margin: 0 0 1em; }
 @media (min-width: 980px) { .hero { padding-top: 72px; } }
 .hero-top { display: grid; gap: 24px; margin-bottom: 40px; }
 @media (min-width: 1000px) { .hero-top { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 56px; align-items: end; margin-bottom: 56px; } }
-.display { font-size: clamp(2.3rem, 1.1rem + 4.2vw, 4.4rem); line-height: 1.02; letter-spacing: -.045em; font-weight: 750; margin: 0; text-wrap: balance; }
+.display { font-size: clamp(2.3rem, 1.1rem + 4.2vw, 4.4rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 700; margin: 0; text-wrap: balance; }
 .lede { font-size: 1.1rem; color: var(--muted); margin: 0 0 22px; }
 .fine { font-size: .88rem; color: var(--muted); margin: 14px 0 0; }
 
@@ -253,6 +253,13 @@ p { margin: 0 0 1em; }
 @media (min-width: 980px) { .tour { grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: start; } }
 .tour-tabs { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: inline proximity; scrollbar-width: none; padding: 2px; }
 .tour-tabs::-webkit-scrollbar { display: none; }
+/* While the tab strip scrolls sideways, fade its right edge until the end is reached. */
+@supports (animation-timeline: scroll(self inline)) {
+  @media (max-width: 979px) {
+    .tour-tabs { animation: tabs-fade linear both; animation-timeline: scroll(self inline); }
+    @keyframes tabs-fade { from { mask-image: linear-gradient(to right, #000 80%, transparent); } 99% { mask-image: linear-gradient(to right, #000 80%, transparent); } to { mask-image: none; } }
+  }
+}
 .tour-tabs [role="tab"] { flex: none; scroll-snap-align: start; display: grid; gap: 2px; text-align: left; position: relative; padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .tour-tabs [role="tab"] b { font-size: .95rem; }
 .tour-tabs [role="tab"] span { display: none; font-size: .85rem; color: var(--muted); }
@@ -408,6 +415,8 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 
 /* Drawing replay */
 .sheet-run { margin: 12px 0 0; }
+.sheet-hint { display: none; margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
+@media (max-width: 799px) { .sheet-hint { display: block; } }
 .sheet-run .linkish { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 
 /* View transitions: tab panels cross-fade in place; the theme switch fades the page. */
