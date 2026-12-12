@@ -4,6 +4,18 @@ Dev builds from `Developer-Prerelease` are GitHub prereleases (never “latest�
 
 ## Dev builds
 
+### 3.9.1-dev
+
+The stable OWLA Butler 3.9.1 release from `main` (tag `3.9.1`), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. Changes since `3.9.0-dev`, all from `main` (pull request #38):
+
+- **Security:** `cross-spawn` 7.0.6 → 7.1.2, for three Windows-only advisories in how it escapes arguments for batch files.
+- **Claude Code installed with npm on Windows chats again:** the native `claude.cmd` shim that wraps `claude.exe` is recognised and the `.exe` is launched directly.
+- **PDF selection page images** are dropped together with a selection that is trimmed away to fit the context window.
+- **German "Wie sieht das besser aus?"** and similar requests load the formatting guide.
+- **The outline is no longer repeated** in the note context when the note text already carries it.
+
+Plugin code is identical to 3.9.1 apart from the dev features. The macOS (`npm test`) and Windows (`npm test` and live Claude Code turns) checks are recorded in `TESTING.md`; Codex turns were not run (sign-in expired).
+
 ### 3.9.0-dev
 
 The stable OWLA Butler 3.9.0 release from `main` (tag `3.9.0`), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. Changes since `3.8.1-dev.5`, all from `main`:
