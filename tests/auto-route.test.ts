@@ -706,3 +706,32 @@ test('automatic selection keeps only the newest generation of each Codex family'
  const models=[model('gpt-6-luna','GPT-6-Luna'),model('gpt-5.6-luna','GPT-5.6-Luna'),model('gpt-6.1-sol','GPT-6.1-Sol'),model('gpt-5.6-sol','GPT-5.6-Sol'),model('gpt-6-astra','GPT-6-Astra'),model('codex-auto','Codex Auto')];
  assert.deepEqual(currentModels('codex',models).map(m=>m.id),['gpt-6-luna','gpt-6.1-sol','gpt-6-astra','codex-auto']);
 });
+
+test('Automatic picks max effort only for the hardest tasks (difficulty 5 reasoning or research)',async()=>{
+ const {pickEscalationRoute}=await import('../src/auto-route');
+ // Apple's model sometimes answers max; below the top tier, or for other kinds, it is capped.
+ assert.equal(calibrateTask({difficulty:5,kind:'reasoning',tools:false,effort:'max'},'prove that there are infinitely many primes').effort,'max');
+ assert.equal(calibrateTask({difficulty:5,kind:'research',tools:false,effort:'max'},'research the evidence on this question in depth').effort,'max');
+ for(const difficulty of [1,2,3,4])assert.notEqual(calibrateTask({difficulty,kind:'reasoning',tools:false,effort:'max'},'prove that there are infinitely many primes').effort,'max',`difficulty ${difficulty}`);
+ assert.notEqual(calibrateTask({difficulty:5,kind:'coding',tools:false,effort:'max'},'debug this race condition').effort,'max');
+ assert.notEqual(calibrateTask({difficulty:5,kind:'writing',tools:false,effort:'max'},'write an essay').effort,'max');
+ // Claude Code's Opus at max only when the task itself asked for max.
+ const list=offers(80,80).filter(offer=>offer.provider==='claude');
+ const entries=autoEntries(list,false);
+ assert.equal(pickRoute(entries,list,task(5,'reasoning',false,'max'),'codex',now).effort,'max');
+ for(const effort of ['low','medium','high','xhigh'])assert.notEqual(pickRoute(entries,list,task(5,'reasoning',false,effort),'codex',now).effort,'max',effort);
+ for(const difficulty of [1,2,3,4])assert.notEqual(pickRoute(entries,list,task(difficulty,'reasoning',false,'high'),'codex',now).effort,'max');
+ // A quality escalation raises the difficulty but never the effort to max.
+ const escalated=pickEscalationRoute({entries,offers:list,task:task(4,'reasoning',false,'high'),exclude:[],home:'codex',now});
+ assert.ok(escalated);
+ assert.notEqual(escalated.effort,'max');
+});
+
+test('an unsupported effort never rounds up to max',()=>{
+ const free=model('f','F','low/high/max',{cost:{input:0,output:0}});
+ assert.equal(nearestEffort(free,'xhigh'),'high');
+ assert.equal(nearestEffort(model('a','A','medium/max',{defaultReasoningEffort:'max'}),'high'),'medium');
+ assert.equal(nearestEffort(model('a','A','medium/max',{defaultReasoningEffort:'max'}),'max'),'max');
+ // A model that offers only max still runs at max.
+ assert.equal(nearestEffort(model('a','A','max',{defaultReasoningEffort:'max'}),'high'),'max');
+});
