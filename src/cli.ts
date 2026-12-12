@@ -1,7 +1,7 @@
 import {ChildProcessWithoutNullStreams, spawn as nativeSpawn} from 'node:child_process';
 import {accessSync,constants,existsSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,delimiter,extname,isAbsolute,join,win32} from 'node:path';
+import {basename,delimiter,extname,isAbsolute,join,posix,win32} from 'node:path';
 import {clearTimeout as cancelTimeout,setTimeout as scheduleTimeout} from 'node:timers';
 import spawn from 'cross-spawn';
 
@@ -52,7 +52,7 @@ export function defaultCliDirectories(extra:string[]=[],platform:NodeJS.Platform
   dirs.push(win32.join(home,'scoop','shims'),win32.join(home,'.volta','bin'),win32.join(home,'.bun','bin'));
   return [...dirs,...extra];
  }
- return ['/usr/local/bin','/opt/homebrew/bin',join(home,'.local','bin'),...extra];
+ return ['/usr/local/bin','/opt/homebrew/bin',posix.join(home,'.local','bin'),...extra];
 }
 
 export function defaultStorageDirectory(platform=process.platform,home=homedir(),env:NodeJS.ProcessEnv=process.env):string{

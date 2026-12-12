@@ -6,18 +6,19 @@ import {OpencodeBridge} from '../src/opencode';
 import {ClaudeBridge} from '../src/claude';
 import {HermesBridge} from '../src/hermes';
 import {SiriBridge} from '../src/siri';
+import {GeminiBridge} from '../src/gemini';
 import {codexExhaustion,claudeExhaustion,opencodeExhaustion} from '../src/exhaustion';
 
-const bridges:Record<ProviderId,ProviderBridge>={codex:new CodexBridge(),opencode:new OpencodeBridge(),claude:new ClaudeBridge(),hermes:new HermesBridge(),siri:new SiriBridge()};
+const bridges:Record<ProviderId,ProviderBridge>={codex:new CodexBridge(),opencode:new OpencodeBridge(),claude:new ClaudeBridge(),hermes:new HermesBridge(),gemini:new GeminiBridge(),siri:new SiriBridge()};
 
 test('every provider id has a name, a bridge and the shared tool-name shape',()=>{
- assert.deepEqual([...PROVIDER_IDS],['codex','opencode','claude','hermes','siri']);
+ assert.deepEqual([...PROVIDER_IDS],['codex','opencode','claude','hermes','gemini','siri']);
  for(const id of PROVIDER_IDS){
   assert.ok(PROVIDER_NAMES[id],id);
   const bridge=bridges[id];
   assert.equal(bridge.id,id);
   for(const method of ['connect','resolveModel','run','signIn','readUsage','hold','disconnect'] as const)assert.equal(typeof bridge[method],'function',id+'.'+method);
-  assert.equal(toolName(id,'read_note'),id==='opencode'?'owla_read_note':id==='codex'||id==='siri'?'read_note':'mcp__owla__read_note');
+  assert.equal(toolName(id,'read_note'),id==='opencode'?'owla_read_note':id==='codex'||id==='siri'||id==='gemini'?'read_note':'mcp__owla__read_note');
  }
 });
 

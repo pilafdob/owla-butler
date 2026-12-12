@@ -148,3 +148,24 @@ test('Claude MCP tools/call refuses a tool that was not offered for this turn',a
   }
  }finally{rmSync(folder,{recursive:true,force:true});}
 });
+
+test('Claude: environment sign-in keeps only Claude Code\'s own sign-in variables, in any spelling',async()=>{
+ const {claudeEnvironmentSignIn,ClaudeBridge}=await import('../src/claude');
+ assert.deepEqual(claudeEnvironmentSignIn({ANTHROPIC_API_KEY:'k',claude_code_oauth_token:'t',ANTHROPIC_BASE_URL:'https://proxy',OPENAI_API_KEY:'o',EMPTY:''}),{ANTHROPIC_API_KEY:'k',claude_code_oauth_token:'t'});
+ const bridge=new ClaudeBridge() as unknown as {env():NodeJS.ProcessEnv;environmentSignIn:boolean};
+ const saved={key:process.env.ANTHROPIC_API_KEY,token:process.env.CLAUDE_CODE_OAUTH_TOKEN,base:process.env.ANTHROPIC_BASE_URL};
+ process.env.ANTHROPIC_API_KEY='sk-test';process.env.CLAUDE_CODE_OAUTH_TOKEN='oat-test';process.env.ANTHROPIC_BASE_URL='https://proxy.example';
+ try{
+  assert.equal(bridge.environmentSignIn,false,'off by default');
+  let env=bridge.env();
+  assert.equal(env.ANTHROPIC_API_KEY,undefined);
+  assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN,undefined);
+  bridge.environmentSignIn=true;
+  env=bridge.env();
+  assert.equal(env.ANTHROPIC_API_KEY,'sk-test');
+  assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN,'oat-test');
+  assert.equal(env.ANTHROPIC_BASE_URL,undefined,'redirectors stay removed');
+ }finally{
+  for(const [key,value] of [['ANTHROPIC_API_KEY',saved.key],['CLAUDE_CODE_OAUTH_TOKEN',saved.token],['ANTHROPIC_BASE_URL',saved.base]] as const){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+ }
+});

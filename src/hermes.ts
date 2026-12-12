@@ -290,6 +290,24 @@ export function hermesDefaultModel(userConfig:string):{model:string;provider:str
 }
 
 /**
+ * Hermes providers OWLA refuses: Anthropic's own sign-in. Hermes's Anthropic
+ * provider reads Claude Code's credential store ("Hermes prefers Claude Code's
+ * own credential store", hermesagent.com/docs/integrations/providers), and
+ * Anthropic does not permit third-party apps to "collect, store, or
+ * intermediate Claude.ai credentials or session tokens" or to route requests
+ * through Free, Pro, Max or Ultra plan credentials
+ * (code.claude.com/docs/en/legal-and-compliance). OWLA cannot tell an API key
+ * from a borrowed login over ACP, so every Anthropic and Claude provider id is
+ * refused; Claude models served by another provider (`nous:anthropic/…`,
+ * OpenRouter) are billed by that provider and stay available. OWLA's Claude
+ * tab runs the official Claude Code instead.
+ */
+export function hermesBlockedProvider(provider:string):boolean{
+ return /^(?:anthropic|claude)(?:$|[-_.])/i.test(provider.trim());
+}
+export const HERMES_ANTHROPIC_REFUSED='OWLA does not run Hermes with its Anthropic provider: Hermes signs in to Claude with your Claude Code login, which Anthropic\'s terms do not allow for other apps. Choose another provider with hermes model, or use the Claude tab in OWLA, which runs the official Claude Code.';
+
+/**
  * models.dev catalog, the SAME capability source Hermes itself uses for image
  * routing (agent/models_dev.py), cached per private home until the file changes. The file is
  * mirrored from the user's Hermes home, so OWLA and Hermes agree on which
@@ -836,6 +854,9 @@ export class HermesBridge implements ProviderBridge{
   this.ensurePrivateHome(file,web,{url:'http://127.0.0.1:'+this.callbackPort+'/mcp',token:this.mcpToken});
   this.cwd=cwd||home;
   mkdirSync(this.cwd,{recursive:true,mode:0o700});
+  let userConfig='';
+  try{userConfig=readFileSync(join(hermesUserHome(),'config.yaml'),'utf8');}catch{/* No user config. */}
+  if(hermesBlockedProvider(hermesDefaultModel(userConfig).provider))throw Error(HERMES_ANTHROPIC_REFUSED);
   const inheritedFiles=hermesInheritedInstructions(this.cwd);
   if(inheritedFiles.length)throw Error('Hermes would read project instructions from '+inheritedFiles.slice(0,3).join(', ')+'. Remove those files or move the OWLA storage folder, then reconnect.');
   // spawn
@@ -886,7 +907,12 @@ export class HermesBridge implements ProviderBridge{
     context:hermesModelContextWindow(providerID,modelID,home),
    });
   }
-  this.models=models;
+  // Anthropic-provider models are never offered (hermesBlockedProvider).
+  const allowed=models.filter(model=>!hermesBlockedProvider(model.providerID??''));
+  if(models.length&&!allowed.length)throw Error(HERMES_ANTHROPIC_REFUSED);
+  for(const model of allowed)model.isDefault=model.isDefault&&!hermesBlockedProvider(model.providerID??'');
+  if(allowed.length&&!allowed.some(model=>model.isDefault))allowed[0].isDefault=true;
+  this.models=allowed;
   if(!this.models.length)throw Error('Hermes returned no usable models.');
   this.accountType='hermes';
   this.setStatus('Connected to Hermes Agent');
@@ -902,6 +928,7 @@ export class HermesBridge implements ProviderBridge{
   // After connect: a reconnect clears the handler and specs.
   this.setToolSpecs(options.tools);
   this.toolHandler=options.tool;
+  if(options.model.includes(':')&&hermesBlockedProvider(options.model.slice(0,options.model.indexOf(':'))))throw Error(HERMES_ANTHROPIC_REFUSED);
   const model=this.models.find(item=>item.id===options.model);
   if(!model)throw Error('The selected Hermes model is unavailable. Choose a model and retry.');
   const controller=new AbortController();

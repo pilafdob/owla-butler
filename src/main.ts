@@ -6,6 +6,7 @@ import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,readSettings,writeSettings,
 import {CodexBridge,ToolOutput,ChatMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
+import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
@@ -76,7 +77,7 @@ type TextAttachment={name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 export default class Butler extends Plugin {
- private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
+ private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly geminiBridge=new GeminiBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
  /** Composer slash commands. Register further commands here. */
  readonly slashCommands=new SlashRegistry(BUILTIN_SLASH_COMMANDS);
  organization!:Organization;
@@ -102,7 +103,7 @@ export default class Butler extends Plugin {
  /** The provider the user selected in settings. */
  get selectedProvider():ProviderId{return this.prefs.provider;}
  get bridge():ProviderBridge{return this.bridgeFor(this.activeProvider);}
- bridgeFor(provider:ProviderId):ProviderBridge{return provider==='opencode'?this.opencodeBridge:provider==='claude'?this.claudeBridge:provider==='hermes'?this.hermesBridge:provider==='siri'?this.siriBridge:this.codexBridge;}
+ bridgeFor(provider:ProviderId):ProviderBridge{return provider==='opencode'?this.opencodeBridge:provider==='claude'?this.claudeBridge:provider==='hermes'?this.hermesBridge:provider==='gemini'?this.geminiBridge:provider==='siri'?this.siriBridge:this.codexBridge;}
  get siriBridgeRef():SiriBridge{return this.siriBridge;}
  /** Providers this machine can run: Siri AI only on macOS 27 with Apple's fm tool. */
  availableProviders():ProviderId[]{return PROVIDER_TAB_ORDER.filter(id=>id!=='siri'||siriSupported());}
@@ -114,12 +115,13 @@ export default class Butler extends Plugin {
  get opencodeBridgeRef():OpencodeBridge{return this.opencodeBridge;}
  get claudeBridgeRef():ClaudeBridge{return this.claudeBridge;}
  get hermesBridgeRef():HermesBridge{return this.hermesBridge;}
+ get geminiBridgeRef():GeminiBridge{return this.geminiBridge;}
  /** Model and reasoning effort of the provider that serves the next turn. */
  get modelPrefs():ProviderPrefs{return this.prefs.models[this.activeProvider];}
  /** Model and reasoning effort of the provider the user selected. */
  get selectedModelPrefs():ProviderPrefs{return this.prefs.models[this.prefs.provider];}
  providerName(provider:ProviderId=this.activeProvider):string{return PROVIDER_NAMES[provider];}
- providerExecutable(provider:ProviderId=this.prefs.provider):string{return provider==='siri'?FM_EXECUTABLE:provider==='opencode'?this.prefs.opencodeExecutable:provider==='claude'?this.prefs.claudeExecutable:provider==='hermes'?this.prefs.hermesExecutable:this.prefs.codexExecutable;}
+ providerExecutable(provider:ProviderId=this.prefs.provider):string{return provider==='siri'?FM_EXECUTABLE:provider==='opencode'?this.prefs.opencodeExecutable:provider==='claude'?this.prefs.claudeExecutable:provider==='hermes'?this.prefs.hermesExecutable:provider==='gemini'?this.prefs.geminiExecutable:this.prefs.codexExecutable;}
  providerSessionDirectory(provider:ProviderId=this.activeProvider):string{return join(this.vaultStorage(),provider+'-session');}
 
  get pendingEdits():readonly EditBatch[] { return this.pending; }
@@ -127,7 +129,7 @@ export default class Butler extends Plugin {
 
  async onload(){
   addIcon('owla-bird',BIRD_ICON);
-  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
+  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
   try {
    this.pending = loadPendingEdits(this.vaultStorage(), this.prefs.excludedFolders);
   } catch (e) {
@@ -165,6 +167,11 @@ export default class Butler extends Plugin {
   this.addCommand({id:'connect-hermes',name:'Connect Hermes Agent',checkCallback:checking=>{
    if(this.activeProvider!=='hermes')return false;
    if(!checking)void this.connect({explicit:true,provider:'hermes'}).catch(e=>new Notice(friendlyError(e)));
+   return true;
+  }});
+  this.addCommand({id:'connect-gemini',name:'Connect Gemini',checkCallback:checking=>{
+   if(this.activeProvider!=='gemini')return false;
+   if(!checking)void this.connect({explicit:true,provider:'gemini'}).catch(e=>new Notice(friendlyError(e)));
    return true;
   }});
   this.addCommand({id:'connect-claude',name:'Connect Claude',checkCallback:checking=>{
@@ -321,6 +328,7 @@ export default class Butler extends Plugin {
   codex:{provider:'codex',exhausted:false,resetsAt:null,reason:'',scope:'provider'},
   opencode:{provider:'opencode',exhausted:false,resetsAt:null,reason:'',scope:'provider'},
   hermes:{provider:'hermes',exhausted:false,resetsAt:null,reason:'',scope:'provider'},
+  gemini:{provider:'gemini',exhausted:false,resetsAt:null,reason:'',scope:'provider'},
   claude:{provider:'claude',exhausted:false,resetsAt:null,reason:'',scope:'provider'},
   siri:{provider:'siri',exhausted:false,resetsAt:null,reason:'',scope:'provider'}
  };
@@ -354,7 +362,7 @@ export default class Butler extends Plugin {
    // A limit error records exhaustion on the bridge even when the meters read
    // below 100%; prefer that record while it is live (providers audit U1).
    ?(this.codexBridge.exhaustion?.exhausted?this.codexBridge.exhaustion:codexExhaustion(this.codexBridge.usage))
-   :(provider==='opencode'?this.opencodeBridge.exhaustion:provider==='hermes'?this.hermesBridge.exhaustion:provider==='siri'?this.siriBridge.exhaustion:this.claudeBridge.exhaustion)??fresh;
+   :(provider==='opencode'?this.opencodeBridge.exhaustion:provider==='hermes'?this.hermesBridge.exhaustion:provider==='gemini'?this.geminiBridge.exhaustion:provider==='siri'?this.siriBridge.exhaustion:this.claudeBridge.exhaustion)??fresh;
   // A reported reset time lets any provider be tried again once it passes;
   // Codex's error-based record carries a bounded retry reset, and its meter
   // windows are already reset-filtered (providers audit P1/U1).
@@ -415,6 +423,7 @@ export default class Butler extends Plugin {
    if((provider==='siri'&&!manual)||!this.isProviderEnabled(provider)||!this.isProviderConnected(provider))return false;
    if(provider==='opencode'&&!(this.prefs.opencodeExecutable||findOpencodeExecutable(process.env.PATH??'')))return false;
    if(provider==='hermes'&&!(this.prefs.hermesExecutable||findHermesExecutable(process.env.PATH??'')))return false;
+   if(provider==='gemini'&&!(this.prefs.geminiExecutable||findAgyExecutable(process.env.PATH??'')))return false;
    if(provider==='claude'&&!(this.prefs.claudeExecutable||findClaudeExecutable(process.env.PATH??'')))return false;
    // OpenCode counts as exhausted only once every one of its models is blocked.
    return !this.recordExhaustion(provider).exhausted;
@@ -1597,7 +1606,7 @@ export class ButlerView extends ItemView {
   this.effortSelect?.toggleClass('owla-hidden',automaticModels);
   this.automaticLabel?.toggleClass('owla-hidden',!automaticModels);
   if(this.automaticLabel)this.automaticLabel.disabled=this.isBusy();
-  if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';this.modelLabel?.setText(modelPrefs.model||modelLabel);if(this.modelLabel)setTooltip(this.modelLabel,modelPrefs.model?modelLabel+' · '+modelPrefs.model:modelLabel);if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
+  if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';this.modelLabel?.setText(modelPrefs.model||modelLabel);if(this.modelLabel)setTooltip(this.modelLabel,modelPrefs.model?modelLabel+' · '+modelPrefs.model:modelLabel);if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:this.butler.activeProvider==='gemini'&&e.description&&e.description.length<=24?e.description:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
  isBusy(){return !!this.controller;}
  pickImage(){this.imageInput.click();}
  /** The unified [+] menu: everything that adds context, then the command list. */
@@ -3747,9 +3756,17 @@ function imageForCodex(canvas:HTMLCanvasElement,preferPng:boolean):string{
 async function resizedImage(file:File):Promise<string>{
  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Use a PNG, JPEG or WebP screenshot.');
  const url=URL.createObjectURL(file);try{const im=new Image();im.src=url;await im.decode();const scale=Math.min(1,2048/Math.max(im.width,im.height));const canvas=createEl('canvas');canvas.width=Math.max(1,Math.round(im.width*scale));canvas.height=Math.max(1,Math.round(im.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw Error('Could not read this image.');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);return imageForCodex(canvas,true);}finally{URL.revokeObjectURL(url);}}
+/** General → Provider terms: one line per point, with the provider page it rests on. */
+const PROVIDER_TERMS_NOTES:[string,string,string][]=[
+ ['Use only your own account. Do not share, pool or switch accounts to get around usage limits.','https://code.claude.com/docs/en/legal-and-compliance','Anthropic'],
+ ['Hermes and OpenCode use whatever sign-in you connected there. OWLA refuses Hermes when it is set to Anthropic, because signing in to Claude through another app breaks Anthropic’s terms; use the Claude tab instead. OpenCode plugins that reuse another app’s sign-in can break Anthropic’s or Google’s terms.','https://code.claude.com/docs/en/legal-and-compliance','Anthropic’s terms'],
+ ['Gemini through Antigravity: Google may use your conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. Breaking the Antigravity terms can suspend your Antigravity access.','https://antigravity.google/terms','Antigravity terms'],
+ ['Codex: OWLA uses Codex as a free, local, open-source app, which is how OpenAI permits Codex sign-in in other apps.','https://learn.chatgpt.com/docs/app-server','OpenAI'],
+ ['OWLA is free and runs locally. It does not resell, host or pay for anyone’s usage.','https://github.com/pilafdob/owla-butler','OWLA source'],
+];
 type SettingsTabId='general'|ProviderId|'automatic';
-const TAB_LABELS:Record<SettingsTabId,string>={general:'General',codex:'Codex',claude:'Claude',opencode:'OpenCode',hermes:'Hermes',siri:'Siri AI',automatic:'Automatic'};
-const ORDER_LABELS=['Primary provider','Secondary provider','Third provider','Fourth provider','Fifth provider'];
+const TAB_LABELS:Record<SettingsTabId,string>={general:'General',codex:'Codex',claude:'Claude',opencode:'OpenCode',hermes:'Hermes',gemini:'Gemini',siri:'Siri AI',automatic:'Automatic'};
+const ORDER_LABELS=['Primary provider','Secondary provider','Third provider','Fourth provider','Fifth provider','Sixth provider'];
 class ButlerSettingsTab extends PluginSettingTab {
  private usageEls=new Map<ProviderId,HTMLElement>();
  private connectionUpdaters=new Set<()=>void>();
@@ -3779,7 +3796,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   if(tab!=='general'&&tab!=='automatic')this.usageRefreshers.get(tab)?.();
  }
  private privacyText(){
-  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, the providers you connected in OpenCode or Hermes, or Anthropic through Claude Code. Apple’s on-device model chooses which, on this Mac. Suggested edits are applied provisionally for you to accept or decline.';
+  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, or Anthropic through Claude Code. Apple’s on-device model chooses which, on this Mac. Suggested edits are applied provisionally for you to accept or decline.';
   const provider=this.butler.prefs.provider;
   return provider==='claude'
   ?'Use your existing Claude Code login. Selected note context and attachments are processed by Anthropic under your Claude plan. Suggested edits are applied provisionally for you to accept or decline.'
@@ -3787,6 +3804,8 @@ class ButlerSettingsTab extends PluginSettingTab {
   ?'Selected note context and attachments are processed by the providers you connected in OpenCode. Suggested edits are applied provisionally for you to accept or decline.'
   :provider==='hermes'
   ?'Selected note context and attachments are processed by the providers you connected in Hermes Agent. Suggested edits are applied provisionally for you to accept or decline.'
+  :provider==='gemini'
+  ?'Use your existing Antigravity CLI sign-in. Selected note context and attachments are processed by Google under the Antigravity terms. Unless you turned it off in Antigravity, Google may use these conversations to improve its products and models. Suggested edits are applied provisionally for you to accept or decline.'
   :provider==='siri'
   ?'Selected note context is processed by Apple Foundation Models: on Apple’s Private Cloud Compute, or on this Mac with the on-device model. Suggested edits are applied provisionally for you to accept or decline.'
   :'Use your existing Codex ChatGPT login. Selected note context and attachments are processed by OpenAI. Suggested edits are applied provisionally for you to accept or decline.';
@@ -3853,6 +3872,7 @@ class ButlerSettingsTab extends PluginSettingTab {
        if(provider==='opencode')this.butler.prefs.opencodeExecutable=webUtils.getPathForFile(file);
        else if(provider==='claude')this.butler.prefs.claudeExecutable=webUtils.getPathForFile(file);
        else if(provider==='hermes')this.butler.prefs.hermesExecutable=webUtils.getPathForFile(file);
+       else if(provider==='gemini')this.butler.prefs.geminiExecutable=webUtils.getPathForFile(file);
        else this.butler.prefs.codexExecutable=webUtils.getPathForFile(file);
        await this.butler.save();
        this.update();
@@ -3968,10 +3988,20 @@ class ButlerSettingsTab extends PluginSettingTab {
     this.update();
    }));
   }},
+  {name:'Provider terms',visible:general(),render:setting=>{
+   setting.settingEl.addClass('owla-provider-terms');
+   const intro=setting.descEl.createEl('p',{text:'OWLA runs each assistant’s own app on this computer with your own sign-in. It never reads or shares your sign-in tokens. Each provider’s terms still apply to how you use your account, and providers can restrict accounts that break them.'});
+   intro.setAttr('role','note');
+   const items=setting.descEl.createEl('ul');
+   for(const [text,url,label] of PROVIDER_TERMS_NOTES){
+    const item=items.createEl('li',{text:text+' '});
+    item.createEl('a',{text:label,href:url});
+   }
+  }},
   {name:'Account and privacy',visible:general(),render:setting=>{
    setting.descEl.createEl('p',{text:this.privacyText()});
   }},
-  {name:'Allow web search',desc:'The assistant can search the web when needed. Search queries may be based on the context you provide. Siri AI does not search the web.',visible:general(),render:setting=>{setting.addToggle(t=>t.setValue(this.butler.prefs.webSearch).onChange(async value=>{this.butler.view?.clearWarmup();this.butler.prefs.webSearch=value;await this.butler.save();}));}},
+  {name:'Allow web search',desc:'The assistant can search the web when needed. Search queries may be based on the context you provide. Siri AI does not search the web. Gemini is not fully covered by this switch: Antigravity runs its own web search without asking, so OWLA cannot block it. With the switch off, OWLA tells Gemini not to search and stops the reply if it searches anyway, but that search has already been sent to Google.',visible:general(),render:setting=>{setting.addToggle(t=>t.setValue(this.butler.prefs.webSearch).onChange(async value=>{this.butler.view?.clearWarmup();this.butler.prefs.webSearch=value;await this.butler.save();}));}},
   {name:'Plugin Interconnectivity',desc:'Let OWLA work with other plugins enabled in this vault. With Canvas, Bases and Excalidraw it can read, see and propose changes to canvases, bases and drawings, and create new ones. With the Pilafdob plugins it can look up and propose changes to Nicons icons, Pinup pins, and Folder and Graphs Plus graph options. You review each change before it is applied.',visible:general(),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.pluginInterconnectivity).onChange(async enabled=>{
     try{await this.butler.setPluginInterconnectivity(enabled);}
@@ -4041,6 +4071,15 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.enableSection('claude'),
   this.connectionSection('claude','Claude Code connection','Claude Code 2.1.322 or newer must be installed and signed in with your Claude account. OWLA starts it on demand with your CLAUDE.md, skills, plugins and built-in tools turned off. No API key is needed.',()=>this.butler.prefs.claudeExecutable||findClaudeExecutable(process.env.PATH??''),'Connect Claude Code'),
   this.executableSection('claude','Claude Code executable'),
+  {name:'Use sign-in from the environment',desc:'Off: OWLA removes ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN from Claude Code’s environment, so replies always use your Claude account login. On: Claude Code uses them as it would in your terminal. An API key is billed by Anthropic at API rates, separately from your Claude plan.',visible:this.onProvider('claude'),render:setting=>{
+   setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.claudeEnvironmentSignIn).onChange(async value=>{
+    this.butler.view?.clearWarmup();
+    this.butler.prefs.claudeEnvironmentSignIn=value;
+    this.butler.claudeBridgeRef.environmentSignIn=value;
+    this.butler.claudeBridgeRef.disconnect('Sign-in setting changed · reconnects on demand');
+    await this.butler.save();
+   }));
+  }},
   this.usageSection('claude','Claude usage limits','Plan limits reported by Claude Code. They are read without sending a message and update after each reply.'),
   // OpenCode
   this.enableSection('opencode'),
@@ -4052,6 +4091,16 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.connectionSection('hermes','Hermes Agent connection','Hermes Agent must be installed and connected to at least one provider (run hermes setup or hermes model in your terminal). OWLA starts it on demand with your vault tools only.',()=>this.butler.prefs.hermesExecutable||findHermesExecutable(process.env.PATH??''),'Connect Hermes'),
   this.executableSection('hermes','Hermes executable'),
   this.usageSection('hermes','Hermes usage limits','Hermes does not report its connected providers\' limits over its control interface, so no percentages are shown here.'),
+  // Gemini (Antigravity CLI)
+  this.enableSection('gemini'),
+  this.connectionSection('gemini','Gemini connection','The Antigravity CLI (agy) must be installed and signed in: run agy login in your terminal once and sign in. OWLA starts agy acp on demand in Default mode, offers your vault tools as an MCP server, and declines every file edit, terminal command and outside-file read the agent asks for. Antigravity saves every conversation in its own history; OWLA deletes its own Gemini conversations with agy conversations clean when Gemini rests, plus their transcript folders, and never touches your other conversations. Antigravity’s shared summary index can still hold a title or summary of an OWLA conversation, which OWLA cannot remove. Web search is not covered by OWLA’s web search switch: Antigravity runs it without asking.',()=>this.butler.prefs.geminiExecutable||findAgyExecutable(process.env.PATH??''),'Connect Gemini',setting=>{
+   const note=setting.descEl.createDiv({cls:'owla-setting-note'});
+   note.appendText('Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. Breaking the ');
+   note.createEl('a',{text:'Antigravity terms',href:'https://antigravity.google/terms'});
+   note.appendText(' can suspend your Antigravity access.');
+  }),
+  this.executableSection('gemini','Antigravity CLI executable'),
+  this.usageSection('gemini','Gemini usage limits','Read from agy usage: the share of each Antigravity quota window that is left and when it resets. Not available when Antigravity uses a Gemini API key.'),
   // Siri AI
   this.enableSection('siri'),
   this.connectionSection('siri','Siri AI connection','Apple Foundation Models through the fm tool in macOS 27, with Apple Intelligence turned on. OWLA starts a private fm server on demand that can reach your vault only through OWLA’s tools. Siri AI reads text only: images are not sent, and it does not search the web.',()=>siriSupported()?FM_EXECUTABLE:'','Connect Siri AI',setting=>{

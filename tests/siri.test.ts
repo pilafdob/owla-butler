@@ -69,12 +69,12 @@ test('the private fm socket path stays under the macOS socket length limit',()=>
 });
 
 test('settings: tab order, ordered fallbacks and provider switches migrate from 3.7',()=>{
- assert.deepEqual([...PROVIDER_TAB_ORDER],['codex','claude','opencode','hermes','siri']);
+ assert.deepEqual([...PROVIDER_TAB_ORDER],['codex','claude','gemini','opencode','hermes','siri']);
  const old=migrateSettings({schemaVersion:3,provider:'claude',fallback:'codex'});
  assert.deepEqual(old.fallbacks,['codex']);
  assert.equal(old.fallback,'codex');
  // Existing providers stay on; Siri AI is opt-in.
- assert.deepEqual(old.enabledProviders,{codex:true,opencode:true,claude:true,hermes:true,siri:false});
+ assert.deepEqual(old.enabledProviders,{codex:true,opencode:true,claude:true,hermes:true,gemini:true,siri:false});
  const list=migrateSettings({schemaVersion:3,provider:'claude',fallbacks:['codex','claude','codex','nope','hermes'],enabledProviders:{opencode:false,siri:true},siriFallback:true});
  assert.deepEqual(list.fallbacks,['codex','hermes']);
  assert.equal(list.fallback,'codex');
@@ -115,19 +115,19 @@ test('fallback chain: secondary, then third, skipping switched-off providers, th
  back.fallbackProvider='claude';
  assert.equal(back.applyFallback(),'codex');
  // A switched-off fallback is skipped.
- const off=await fakeButler({provider:'codex',fallbacks:['claude','opencode'],enabledProviders:{codex:true,claude:false,opencode:true,hermes:true,siri:false}},['codex']);
+ const off=await fakeButler({provider:'codex',fallbacks:['claude','opencode'],enabledProviders:{codex:true,claude:false,opencode:true,hermes:true,gemini:true,siri:false}},['codex']);
  assert.equal(off.applyFallback(),'opencode');
  // With Automatic on there is no fallback switch.
  const auto=await fakeButler({provider:'codex',fallbacks:['claude'],automaticProvider:true},['codex']);
  assert.equal(auto.applyFallback(),null);
  if(siriSupported()){
-  const siri=await fakeButler({provider:'codex',fallbacks:['claude'],siriFallback:true,enabledProviders:{codex:true,claude:true,opencode:true,hermes:true,siri:true}},['codex','claude']);
+  const siri=await fakeButler({provider:'codex',fallbacks:['claude'],siriFallback:true,enabledProviders:{codex:true,claude:true,opencode:true,hermes:true,gemini:true,siri:true}},['codex','claude']);
   assert.equal(siri.applyFallback(),'siri');
  }
 });
 
 test('provider order keeps only switched-on providers and never repeats one',async()=>{
- const butler=await fakeButler({provider:'claude',fallbacks:['codex','hermes'],enabledProviders:{codex:true,claude:true,opencode:true,hermes:false,siri:false}},[]);
+ const butler=await fakeButler({provider:'claude',fallbacks:['codex','hermes'],enabledProviders:{codex:true,claude:true,opencode:true,hermes:false,gemini:true,siri:false}},[]);
  assert.deepEqual(butler.providerOrder(),['claude','codex']);
  assert.equal(butler.isProviderEnabled('hermes'),false);
  assert.ok(!butler.availableProviders().includes('siri')||siriSupported());
@@ -174,7 +174,7 @@ test('a stop still ends the reply',async()=>{
 });
 
 test('the one-message override lists Siri AI when it is on and connected; Automatic does not pick it',async()=>{
- const butler=await fakeButler({enabledProviders:{codex:true,opencode:true,claude:true,hermes:true,siri:true}},[]);
+ const butler=await fakeButler({enabledProviders:{codex:true,opencode:true,claude:true,hermes:true,gemini:true,siri:true}},[]);
  const supported=butler.availableProviders().includes('siri');
  assert.equal(butler.automaticCandidates().includes('siri'),false);
  assert.equal(butler.automaticCandidates(true).includes('siri'),supported);

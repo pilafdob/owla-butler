@@ -486,8 +486,12 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
  * directly supported and the default is within one step and at least as close.
  */
 export function nearestEffort(model:ProviderModel,effort:string):string{
- const supported=model.supportedReasoningEfforts.map(option=>option.reasoningEffort);
- if(supported.includes(effort))return effort;
+ const all=model.supportedReasoningEfforts.map(option=>option.reasoningEffort);
+ if(all.includes(effort))return effort;
+ // Max effort is costly on paid plans, so it is chosen only when the task asked
+ // for it (difficulty 5 reasoning or research, see calibrateTask): an
+ // unsupported lower effort never rounds up to max.
+ const supported=effort!=='max'&&all.some(value=>value!=='max')?all.filter(value=>value!=='max'):all;
  const target=EFFORT_SCALE.indexOf(effort);
  const ranked=supported.filter(value=>EFFORT_SCALE.includes(value));
  if(!ranked.length||target<0)return model.defaultReasoningEffort;

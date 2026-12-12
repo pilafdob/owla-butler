@@ -138,13 +138,13 @@ macOS-only. Security and data-integrity scope is in [`AUDIT.md`](AUDIT.md) and
 
 Description (matches manifest):
 
-> Chat with an AI assistant in your sidebar using Codex, OpenCode, Claude Code or Hermes Agent: ask about your open note, attach images and PDFs, search your vault and the web, and review every edit.
+> Chat with an AI assistant in your sidebar using Codex, Claude Code, Gemini, OpenCode or Hermes Agent: ask about your open note, attach images and PDFs, search your vault and the web, and review every edit.
 
 Suggested repository description:
 
-> AI assistant sidebar for Obsidian, powered by Codex, OpenCode, Claude Code or Hermes Agent: current note context, attachments, vault search and reviewed edits.
+> AI assistant sidebar for Obsidian, powered by Codex, Claude Code, Gemini, OpenCode or Hermes Agent: current note context, attachments, vault search and reviewed edits.
 
-Suggested topics: `obsidian-plugin`, `obsidian`, `ai`, `ai-assistant`, `ai-chat`, `chatbot`, `sidebar`, `copilot`, `llm`, `agent`, `codex`, `opencode`, `claude-code`, `hermes-agent`, `markdown`.
+Suggested topics: `obsidian-plugin`, `obsidian`, `ai`, `ai-assistant`, `ai-chat`, `chatbot`, `sidebar`, `copilot`, `llm`, `agent`, `codex`, `opencode`, `claude-code`, `gemini`, `antigravity`, `hermes-agent`, `markdown`.
 
 Listing screenshots (1200×800 window captured at 2x, so 2400×1600 files; light theme, disposable demo vault): `assets/screenshots/01-chat.png` to `07-slash-commands.png`; README demo: `assets/demo.gif`.
 
