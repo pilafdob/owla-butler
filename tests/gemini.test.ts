@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
@@ -77,7 +77,8 @@ test('Gemini: session parsing reads models, modes and thinking levels in both AC
 });
 
 test('Gemini: refuses session folders that would inherit Antigravity rules or settings',()=>{
- const home=mkdtempSync(join(tmpdir(),'owla-gemini-home-'));
+ // The function compares canonical paths; macOS's tmpdir is a symlink into /private.
+ const home=realpathSync.native(mkdtempSync(join(tmpdir(),'owla-gemini-home-')));
  try{
   const session=join(home,'shared','vault','.obsidian','plugins','owla','gemini-session');
   mkdirSync(session,{recursive:true});
