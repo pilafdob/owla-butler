@@ -2,7 +2,11 @@
 
 ## 3.9.1
 
-A security and bug-fix patch: an updated `cross-spawn` for Windows, and fixes for three of the four limits left documented in 3.8.0. No settings change or migration.
+A security and bug-fix patch: an updated `cross-spawn` for Windows, npm-installed Claude Code chatting again on Windows, and fixes for three of the four limits left documented in 3.8.0. No settings change or migration.
+
+### Fixed
+
+- **Claude Code installed with npm on Windows can chat again:** since Claude Code ships a native `claude.exe`, npm's `claude.cmd` wraps that `.exe` instead of `node cli.js`. OWLA did not recognise the new shim, so every chat turn was refused with "cannot run this Windows command shim… control character" (connecting still worked). OWLA now launches that `claude.exe` directly (`windowsShimNative`), only when the shim's single target is an existing `node_modules\@anthropic-ai\claude-code\bin\claude.exe` next to the shim or above its `node_modules\.bin`. Current npm shims that write `%dp0%` instead of `%~dp0` are also recognised for the JavaScript build. Found in the 3.9.1 Windows check with Claude Code 2.1.346; it predates 3.9.1.
 
 ### Fixed (known limits from 3.8.0)
 

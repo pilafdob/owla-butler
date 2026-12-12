@@ -21,7 +21,7 @@
 import {ChildProcessWithoutNullStreams} from 'node:child_process';
 import {mkdirSync,readFileSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,delimiter,dirname,join} from 'node:path';
+import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
@@ -57,7 +57,7 @@ export function windowsShimScript(shim:string,platform:NodeJS.Platform=process.p
  let text:string;try{text=readFileSync(shim,'utf8');}catch{return null;}
  if(!/\bnode(?:\.exe)?\b/i.test(text))return null;
  const dir=dirname(shim),scripts=new Map<string,string>();
- for(const match of text.matchAll(/"%~dp0([^"]+\.js)"/gi)){
+ for(const match of text.matchAll(shimTargets(text,'js'))){
   const rel=match[1].replace(/^[\\/]+/,'').replace(/\\/g,'/');
   // Fail closed on anything but a plain relative path inside the shim folder.
   for(const ch of rel)if(ch.charCodeAt(0)<32)return null;
@@ -80,10 +80,60 @@ export function windowsShimScript(shim:string,platform:NodeJS.Platform=process.p
  return node?{node,script}:null;
 }
 
-/** The launch command for a probe/turn: node + script when the shim resolves, else the file itself. */
+/**
+ * Quoted shim targets with the given extension, relative to the shim folder.
+ * Older npm cmd-shims write `"%~dp0\…"`; current ones set `dp0=%~dp0` and
+ * write `"%dp0%\…"`, which is accepted only when the shim sets it that way.
+ */
+function shimTargets(text:string,extension:'js'|'exe'):RegExp{
+ const dp0=/^\s*@?SET\s+"?dp0=%~dp0"?\s*$/im.test(text)?'(?:%~dp0|%dp0%)':'%~dp0';
+ return new RegExp('"'+dp0+'([^"]+\\.'+extension+')"','gi');
+}
+
+/** The only native binary an npm shim may be unwrapped to: Claude Code's own. */
+const CLAUDE_NATIVE_SUFFIX=['node_modules','@anthropic-ai','claude-code','bin','claude.exe'];
+
+/**
+ * Resolves the npm shim of Claude Code's native build (2.1.3xx and later:
+ * `"%dp0%\node_modules\@anthropic-ai\claude-code\bin\claude.exe" %*`, or
+ * `..\@anthropic-ai\…` from a local `node_modules\.bin`) to that claude.exe.
+ * Launching it directly passes a multi-line --system-prompt verbatim, as the
+ * node launch does for the JavaScript build. Fail closed: exactly one .exe
+ * target, no node launch in the shim, no control characters or `%` in the
+ * path, and the resolved file must be an existing claude.exe at the end of
+ * `node_modules\@anthropic-ai\claude-code\bin`, reached from the shim's own
+ * folder or from `node_modules\.bin` inside that same node_modules.
+ */
+export function windowsShimNative(shim:string,platform:NodeJS.Platform=process.platform):string|null{
+ if(platform!=='win32'||!/\.(?:cmd|bat)$/i.test(shim))return null;
+ let text:string;try{text=readFileSync(shim,'utf8');}catch{return null;}
+ if(/\bnode(?:\.exe)?\b/i.test(text.replace(/node_modules/gi,'')))return null;
+ const dir=dirname(shim),targets=new Map<string,string>();
+ for(const match of text.matchAll(shimTargets(text,'exe'))){
+  const rel=match[1].replace(/^[\\/]+/,'');
+  for(const ch of rel)if(ch.charCodeAt(0)<32)return null;
+  if(rel.includes('%')||/^[a-z]:/i.test(rel))return null;
+  const exe=resolve(dir,...rel.split(/[\\/]+/));
+  targets.set(exe.toLowerCase(),exe);
+ }
+ if(targets.size!==1)return null;
+ const exe=[...targets.values()][0];
+ const parts=exe.split(/[\\/]+/).map(part=>part.toLowerCase());
+ const tail=CLAUDE_NATIVE_SUFFIX.length;
+ if(parts.slice(-tail).join('/')!==CLAUDE_NATIVE_SUFFIX.join('/'))return null;
+ // The shim sits next to that node_modules (a global npm prefix) or in its .bin.
+ const owner=parts.slice(0,-tail).join('/');
+ const shimDir=dir.split(/[\\/]+/).map(part=>part.toLowerCase()).join('/');
+ if(shimDir!==owner&&shimDir!==owner+'/node_modules/.bin')return null;
+ try{return statSync(exe).isFile()?exe:null;}catch{return null;}
+}
+
+/** The launch command for a probe/turn: node + script, or Claude's own claude.exe, when the shim resolves; else the file itself. */
 export function shimLaunch(file:string,args:string[],platform:NodeJS.Platform=process.platform):{file:string;args:string[]}{
  const resolved=windowsShimScript(file,platform);
- return resolved?{file:resolved.node,args:[resolved.script,...args]}:{file,args};
+ if(resolved)return {file:resolved.node,args:[resolved.script,...args]};
+ const native=windowsShimNative(file,platform);
+ return native?{file:native,args}:{file,args};
 }
 
 /** OWLA needs the stream-json control protocol with in-process MCP servers and safe mode. */

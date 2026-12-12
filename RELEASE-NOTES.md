@@ -3,6 +3,7 @@
 # OWLA Butler 3.9.1
 
 - **Safer start of assistants on Windows:** the bundled `cross-spawn` library is updated to 7.1.2, which fixes three Windows advisories in how arguments are passed to `.cmd` and `.bat` launchers, such as the ones npm installs for Codex and Claude Code. OWLA passed no chat text through these launchers, so no exploit through OWLA is known.
+- **Claude Code on Windows:** if you installed Claude Code with npm, chat turns failed with a "Windows command shim" error since Claude Code switched to a native program. OWLA now starts that program directly.
 - **PDF selections:** when a selection has to be left out to fit the model's context window, its page image is left out too.
 - **German formatting requests:** "Wie sieht das besser aus?" and similar questions now get OWLA's formatting guide.
 - **Shorter messages:** OWLA no longer sends the outline of your note twice.
