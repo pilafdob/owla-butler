@@ -1,5 +1,13 @@
 # OWLA Butler verification
 
+## 4.0 (unreleased) — macOS checks at 8879446 (2026-12-12, macOS 27.3)
+
+- **Gates:** `npm test` **970 tests / 964 pass / 0 fail / 6 skipped** (normal user, Node 24.15.0), `check`, `lint` (0 errors, 4 warnings), `build`, `guard:test` and `check:release` pass. PR CI (check, macos-latest, windows-latest) is green.
+- **Effort picker:** with Gemini connected, the picker lists Low, Medium, High and Extra (`xhigh`), and Extra shows in the toolbar. While Gemini rests and no model list is loaded, it shows the saved raw value (`xhigh`).
+- **Chat pane at 240, 280, 360 and 600 px** (right sidebar): no element extends past the pane, and the toolbar (+, model, Extra, Send) stays on one row at 240 px (screenshot checked).
+- **Settings content at 240, 280, 360 and 600 px** (settings modal narrowed with its tab list hidden, which is narrower than Obsidian's desktop modal gets): General, Claude and OpenCode fit at every width. At 240 px the **Disconnect** button overflows by 42 px on both the Gemini and the existing Codex tab (2 px at 280), and on the Automatic tab the "Check automatic selection" row's switch overflows by up to 64 px (24 px at 280). Everything fits at 360 and 600 px. The Codex overflow predates 4.0.
+- **Not run:** Hermes with an Anthropic default (skipped on request).
+
 ## 4.0 (unreleased) — automatic selection re-check on macOS (2026-12-12, macOS 27.3)
 
 - **Tree:** `dc4404e` (`main.js` SHA-256 `65875fb8…0b303`). Full `npm test`: 968 tests, 957 pass, 5 fail, 6 skipped. All five failures were timeouts (two ran over 500 s) while the Mac was overloaded (load average 19) or asleep. Their five files rerun on their own: **93 / 93 pass**. `check` and `build` pass.
