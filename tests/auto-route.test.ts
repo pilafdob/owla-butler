@@ -678,3 +678,26 @@ test('an active drawing makes a visual request vision/edit work, not a cheap tex
  const unrelated=heuristicTaskClass('What is the capital of France?',{attachments:[],needsImage:true} as never,true);
  assert.ok(unrelated);assert.equal(unrelated!.kind,'lookup');
 });
+
+test('Gemini through Antigravity: family profiles, no Orchestrator, Claude models keep Claude ratings',()=>{
+ const gemini:ProviderOffer={provider:'gemini',plan:'',usage:usage(80),models:[
+  model('gemini-4-hydrogen','Gemini 4 Hydrogen','default/low/medium/high/xhigh'),
+  model('gemini-4-neon','Gemini 4 Neon','default/low/medium/high/xhigh'),
+  model('gemini-4-carbon','Gemini 4 Carbon','default/low/medium/high'),
+  model('orchestrator-carbon','Orchestrator (Carbon)','default'),
+  model('claude-opus-5-5','Claude Opus 5.5 (thinking)','default/low/medium/high'),
+ ]};
+ const profile=(id:string)=>modelProfile('gemini',gemini.models.find(m=>m.id===id)!);
+ assert.ok(profile('gemini-4-hydrogen').cost<profile('gemini-4-neon').cost);
+ assert.ok(profile('gemini-4-neon').cost<profile('gemini-4-carbon').cost);
+ assert.equal(profile('gemini-4-carbon').capability,5);
+ assert.deepEqual(profile('claude-opus-5-5'),modelProfile('claude',model('opus','Opus 5.5')));
+ assert.equal(currentModels('gemini',gemini.models).some(m=>/orchestrator/i.test(m.id)),false);
+ const only=[gemini];
+ const pick=(t:TaskClass)=>pickRoute(autoEntries(only,false),only,t,'gemini',now);
+ assert.equal(pick(task(1,'lookup')).model,'gemini-4-hydrogen');
+ assert.ok(['gemini-4-carbon','claude-opus-5-5'].includes(pick(task(5,'reasoning',false,'high')).model));
+ assert.equal(nearestEffort(gemini.models[0],'high'),'high');
+ // A Gemini model never borrows Codex's family ratings (the old fallback).
+ assert.notDeepEqual(modelProfile('gemini',model('gemini-x-sol','Solstice')),modelProfile('codex',model('gpt-6.1-sol','GPT-6.1-Sol')));
+});
