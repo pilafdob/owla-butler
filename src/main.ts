@@ -26,7 +26,7 @@ import {backupEdit,loadPendingEdits,readPendingRecord,removePendingRecord,savePe
 import {forgetExportCopy,recordExportCopy,sweepExportCopies} from './export-copies';
 import {readReference,taskReference} from './knowledge';
 import {pdfPageText,pdfPageNumber,pdfSource,pdfPageReference,PdfJs,PdfDocument,PdfPage,PdfDocumentCache,PdfDocumentKey,readPdfTextRange,searchPdfText} from './pdf';
-import {PDF_SELECTION_MAX_PAGES,PDF_SELECTION_IMAGE_CACHE_MAX,PDF_SELECTION_IMAGE_NOTE,PDF_SELECTION_TEXT_ONLY_NOTE,pdfSelectionCacheKey,pdfSelectionChipLabel,pdfSelectionRenderPages,pdfSelectionTextOnlyContext,pdfSelectionAttempt,selectionContextBlock,type PdfSelectionPage,type SelectionItem} from './pdf-selection';
+import {PDF_SELECTION_MAX_PAGES,PDF_SELECTION_IMAGE_CACHE_MAX,PDF_SELECTION_IMAGE_NOTE,PDF_SELECTION_TEXT_ONLY_NOTE,pdfSelectionCacheKey,pdfSelectionChipLabel,pdfSelectionImagesFor,pdfSelectionRenderPages,pdfSelectionTextOnlyContext,pdfSelectionAttempt,selectionContextBlock,type PdfSelectionPage,type SelectionItem} from './pdf-selection';
 import {record} from './validation';
 import {OWLA_PAGE_BREAK,PDF_FIX_ROUNDS,insertPageBreaks,issuesFromPdf,layoutReport,markdownBlocks,obsidianPrintOptions,pageBreakLines,pdfExportOptions,pdfLayoutIssues,pdfOutputPath,removePageBreaks,type LayoutIssue,type PdfExportOptions} from './pdf-export';
 import {imageDimensions,imageEmbeds,prepareExportCopy,type ExportCopy,type ImageSize} from './pdf-export-copy';
@@ -41,7 +41,7 @@ import {editorDiff,refreshEditorDiff} from './editor-diff';
 import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext,type SlashMatch} from './slash-commands';
 import {Organization,OrganizationReview,RemovalReview,decodeMoves} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
-import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
+import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -298,7 +298,7 @@ export default class Butler extends Plugin {
   const specs=[...this.baseToolSpecs()];
   specs.push(...pluginTurn.specs,VAULT_GRAPH_TOOL,
    {type:'function',name:'propose_properties',description:'Stage frontmatter property changes for review without rewriting the note body. set maps property names to values (text, number, true/false checkbox, YYYY-MM-DD date text, list or null); remove lists property names to delete; rename maps old names to new names, keeping the value. Names match case-insensitively. Untouched properties, comments and order are kept, and an existing checkbox, number or list keeps its type. Read the note first.',inputSchema:{type:'object',properties:{path:{type:'string'},set:{type:'object',additionalProperties:true},remove:{type:'array',items:{type:'string'}},rename:{type:'object',additionalProperties:{type:'string'}},reason:{type:'string'}},required:['path','reason'],additionalProperties:false}},
-   {type:'function',name:'propose_outline',description:'Stage one structural change to a note\'s headings for review. op rename: heading gets title. op level: set level (1-6) or shift (-1 promotes, 1 demotes); subsections move with it. op move: position up/down swaps with the neighbouring sibling; before/after target makes it a sibling of target; under target makes it target\'s last subsection; the whole section moves and is re-levelled. op insert: adds title (optional level and content) before/after/under target, or at the end without target. Name headings like read_note heading (nested Parent#Child); for duplicate titles add occurrence or targetOccurrence (1-based). Reports heading links a rename breaks. Read the note first.',inputSchema:{type:'object',properties:{path:{type:'string'},op:{type:'string',enum:['rename','level','move','insert']},heading:{type:'string'},title:{type:'string'},level:{type:'integer'},shift:{type:'integer'},position:{type:'string',enum:['up','down','before','after','under','end']},target:{type:'string'},content:{type:'string'},occurrence:{type:'integer'},targetOccurrence:{type:'integer'},reason:{type:'string'}},required:['path','op','reason'],additionalProperties:false}},
+   {type:'function',name:'propose_outline',description:'Stage one structural change to a note\'s headings for review. op rename: heading gets title. op level: set level (1-6) or shift (-1 promotes, 1 demotes); subsections move with it. op move: position up/down swaps with the neighbouring sibling; before/after target makes it a sibling of target; under target makes it target\'s last subsection (to make it the first, move before target\'s first subsection, e.g. target Parent#Child); the whole section moves and is re-levelled. op insert: adds title (optional level and content) before/after/under target, or at the end without target. Name headings like read_note heading (nested Parent#Child); for duplicate titles add occurrence or targetOccurrence (1-based). Reports heading links a rename breaks. Read the note first.',inputSchema:{type:'object',properties:{path:{type:'string'},op:{type:'string',enum:['rename','level','move','insert']},heading:{type:'string'},title:{type:'string'},level:{type:'integer'},shift:{type:'integer'},position:{type:'string',enum:['up','down','before','after','under','end']},target:{type:'string'},content:{type:'string'},occurrence:{type:'integer'},targetOccurrence:{type:'integer'},reason:{type:'string'}},required:['path','op','reason'],additionalProperties:false}},
    {type:'function',name:'propose_deletion',description:'Suggest moving an existing vault path to Trash. Use requires to list exact note or move destination paths that must be accepted first. Without it all note and move steps in this reply are required.',inputSchema:{type:'object',properties:{path:{type:'string'},reason:{type:'string'},requires:{type:'array',items:{type:'string'}}},required:['path','reason'],additionalProperties:false}},
    {type:'function',name:'read_attachment',description:'Read an attached document by its exact name. Follow the returned offset for more extracted text.',inputSchema:{type:'object',properties:{name:{type:'string'},offset:{type:'integer'}},required:['name'],additionalProperties:false}},
    {type:'function',name:'list_vault_paths',description:'List allowed files and folders directly inside a vault folder. Omit folder to list the root. Follow nextOffset for more entries.',inputSchema:{type:'object',properties:{folder:{type:'string'},offset:{type:'integer'}},required:['folder'],additionalProperties:false}},
@@ -2019,6 +2019,10 @@ export class ButlerView extends ItemView {
    properties,text,
    outgoing:graph?.outgoing??[],unresolved:graph?.unresolved??[],backlinks:graph?.backlinks.map(item=>item.path)??[],
    totals:graph?{outgoing:graph.outgoingCount,unresolved:graph.unresolvedCount,backlinks:graph.backlinkCount}:undefined,
+   // activeNoteContext sends the whole note, or for a long note its first part
+   // plus the full heading list, so a second outline here only costs tokens.
+   // A long note without headings keeps "Outline: (no headings)": its text is cut.
+   outlineElsewhere:text.length<=ACTIVE_NOTE_CHARS||noteHeadings(text).length>0,
   });
  }
  /**
@@ -3140,6 +3144,14 @@ export class ButlerView extends ItemView {
   activity.createDiv({text:'No image-capable model is available. The PDF selection is sent as text only.',cls:'owla-activity'});
   return true;
  };
+ // A selection trimmed away to fit the context window takes its page images
+ // with it. Returns true when that removed the last one, so the caller stops
+ // requiring an image-capable model for them.
+ const keepPdfSelectionImages=():boolean=>{
+  if(!pdfSelectionImages.length)return false;
+  pdfSelectionImages=pdfSelectionImagesFor(pdfSelectionImages,selected);
+  return !pdfSelectionImages.length;
+ };
  if(override){
   const targetProvider=override.provider??provider;
   const targetBridge=this.butler.bridgeFor(targetProvider);
@@ -3175,6 +3187,7 @@ export class ButlerView extends ItemView {
    if(entries.length)activity.createDiv({text:'No model window fits the estimated context; trying the largest offered windows.',cls:'owla-activity'});
   }
   context=this.trimSelectionsForWindow(selected,routingContext,entries.map(entry=>entry.model),context,activity,attachedStart);
+  if(keepPdfSelectionImages())needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
   entries=entries.filter(entry=>routingModels([entry.model],needsImg,routingContext.estimatedTokens).length>0);
   if(!entries.length&&dropPdfSelectionImages()){
    needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
@@ -3234,6 +3247,7 @@ export class ButlerView extends ItemView {
    if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
   }
   context=this.trimSelectionsForWindow(selected,routingContext,candidates,context,activity,attachedStart);
+  if(keepPdfSelectionImages())needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
   candidates=routingModels(candidates,needsImg,routingContext.estimatedTokens);
   if(!candidates.length&&dropPdfSelectionImages()){
    needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);

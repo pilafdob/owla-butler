@@ -30,7 +30,7 @@ test('OWLA Obsidian Guide is registered, readable and paged with the side-by-sid
 
 test('visual-improvement and layout requests load the Obsidian guide (EN and DE)',async()=>{
  const {taskReference}=await import('../src/knowledge');
- for(const request of ['make this look professional','improve the formatting','Can pictures sit side by side?','images next to each other','Improve the layout of this note','Formatierung verbessern','Mach das professioneller.','Bilder nebeneinander anordnen','Wie füge ich Bilder ein?','make it look better']){
+ for(const request of ['make this look professional','improve the formatting','Can pictures sit side by side?','images next to each other','Improve the layout of this note','Formatierung verbessern','Mach das professioneller.','Bilder nebeneinander anordnen','Wie füge ich Bilder ein?','make it look better','Wie sieht das besser aus?','Wie sehen meine Notizen schöner aus?','Kann man das besser gestalten?']){
   const ref=taskReference(request);
   assert.equal(ref?.name,'owla-obsidian-guide',request);
   assert.ok(ref.text.length>0);assert.ok(ref.text.includes('## Images'));
@@ -48,4 +48,6 @@ test('the guide does not swallow existing references or image-content questions'
  assert.equal(taskReference('transcribe this picture'),null);
  assert.equal(taskReference('read this image for me'),null);
  assert.equal(taskReference('summarize the note for me'),null);
+ assert.equal(taskReference('Wie sieht das Ergebnis aus?'),null);
+ assert.equal(taskReference('Was steht da besser? Sieh dir die Liste an.'),null);
 });

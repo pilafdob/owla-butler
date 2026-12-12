@@ -578,6 +578,9 @@ export type NoteContextInput={
  backlinks:string[];
  /** Totals when the lists are only the first page of a larger graph. */
  totals?:{outgoing?:number;unresolved?:number;backlinks?:number};
+ /** The headings already reach the model another way (the full note text, or
+  *  the heading list a shortened note carries), so the block leaves them out. */
+ outlineElsewhere?:boolean;
 };
 
 const clip=(text:string,max:number)=>text.length>max?text.slice(0,max-1)+'…':text;
@@ -619,7 +622,7 @@ export function noteContextBlock(input:NoteContextInput,limit=NOTE_CONTEXT_LIMIT
   }
   if(entries.length)parts.push('Properties: '+text+(entries.length>shown?' … '+(entries.length-shown)+' more':''));
  }
- const headings=noteHeadings(input.text);
+ const headings=input.outlineElsewhere?[]:noteHeadings(input.text);
  if(headings.length){
   const lines:string[]=[];let size=0;
   for(const item of headings){
@@ -629,12 +632,12 @@ export function noteContextBlock(input:NoteContextInput,limit=NOTE_CONTEXT_LIMIT
   }
   parts.push('Outline:\n'+lines.join('\n')+(headings.length>lines.length?'\n… '+(headings.length-lines.length)+' more headings (read_note lists them all)':''));
  }
- else parts.push('Outline: (no headings)');
+ else if(!input.outlineElsewhere)parts.push('Outline: (no headings)');
  const total=(name:'outgoing'|'unresolved'|'backlinks')=>Math.max(input[name].length,input.totals?.[name]??0);
  if(input.outgoing.length)parts.push('Outgoing links ('+total('outgoing')+'): '+capList(input.outgoing,40,400,total('outgoing')));
  if(input.unresolved.length)parts.push('Unresolved links ('+total('unresolved')+', no such note): '+capList(input.unresolved,20,200,total('unresolved')));
  parts.push(input.backlinks.length?'Backlinks ('+total('backlinks')+'): '+capList(input.backlinks,30,600,total('backlinks')):'Backlinks: none');
- const head='[Note context — properties, outline and links of the active note. Change properties with propose_properties and headings with propose_outline.\n';
+ const head='[Note context — properties'+(input.outlineElsewhere?'':', outline')+' and links of the active note. Change properties with propose_properties and headings with propose_outline.\n';
  let block=head+parts.join('\n')+']';
  if(block.length>limit)block=block.slice(0,limit-2)+'…]';
  return block;

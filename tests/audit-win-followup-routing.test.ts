@@ -31,6 +31,8 @@ test('heuristic routing refuses when even the largest window cannot fit the rema
 });
 test('both automatic send branches refilter after selection trimming before routing',()=>{
  const source=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
- assert.match(source,/context=this\.trimSelectionsForWindow\(selected,routingContext,entries\.map[^;]+;\s*entries=entries\.filter\(entry=>routingModels\(\[entry\.model\],needsImg,routingContext\.estimatedTokens\)/);
- assert.match(source,/context=this\.trimSelectionsForWindow\(selected,routingContext,candidates[^;]+;\s*candidates=routingModels\(candidates,needsImg,routingContext\.estimatedTokens\)/);
+ assert.match(source,/context=this\.trimSelectionsForWindow\(selected,routingContext,entries\.map[^;]+;\s*(?:if\(keepPdfSelectionImages\(\)\)needsImg=[^;]+;\s*)entries=entries\.filter\(entry=>routingModels\(\[entry\.model\],needsImg,routingContext\.estimatedTokens\)/);
+ // A trimmed-away PDF selection drops its page images before the refilter.
+ assert.equal(source.match(/trimSelectionsForWindow\([^;]+;\s*if\(keepPdfSelectionImages\(\)\)/g)?.length,2);
+ assert.match(source,/context=this\.trimSelectionsForWindow\(selected,routingContext,candidates[^;]+;\s*(?:if\(keepPdfSelectionImages\(\)\)needsImg=[^;]+;\s*)candidates=routingModels\(candidates,needsImg,routingContext\.estimatedTokens\)/);
 });

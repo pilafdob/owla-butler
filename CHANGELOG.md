@@ -2,7 +2,14 @@
 
 ## 3.9.1
 
-A security patch. Nothing changes in how OWLA works for you.
+A security and bug-fix patch: an updated `cross-spawn` for Windows, and fixes for three of the four limits left documented in 3.8.0. No settings change or migration.
+
+### Fixed (known limits from 3.8.0)
+
+- **PDF selection page images follow their selection:** when a selection is trimmed away to fit the model's context window, its page images are no longer sent for that turn (`pdfSelectionImagesFor`). If that removes the last page image, the turn no longer requires an image-capable model for it.
+- **German visual-improvement requests:** "Wie sieht das besser aus?" and other split forms of *aussehen* with *besser*, *schöner*, *übersichtlicher* and similar now load the formatting guide (`owla-obsidian-guide`), as does *gestalten*/*Gestaltung* together with an improvement word. "Wie sieht das Ergebnis aus?" still does not.
+- **No repeated outline in the note context:** the properties and links block for the active note leaves out the outline when the note text already carries it: a short note is sent whole, and a long note's shortened text ends with its full heading list. A long note without headings still says so. This saves up to about 900 characters per message.
+- **`move under` stays the last subsection,** as documented. The `propose_outline` tool description now tells the model how to make a section the first subsection (move it before the target's first subsection, e.g. `Parent#Child`), and a test covers that path.
 
 ### Security
 
@@ -12,8 +19,8 @@ A security patch. Nothing changes in how OWLA works for you.
 
 ### Verification
 
-- Linux cloud container (root, not a release verification): `check`, `lint`, `npm test`, `guard:test`, `build`, `check:release`; `npm audit` reports 0 vulnerabilities.
-- **Required before tagging:** on Windows as a non-root user, `npm test` and a live connect, tool turn, cancellation and reconnect with an npm-installed Codex (`codex.cmd`) and Claude Code (`claude.cmd`), since those launch through the changed batch-file path; `npm test` on macOS. Record the results in `TESTING.md`.
+- Linux cloud container (root, not a release verification): `check`, `lint`, `npm test`, `guard:test`, `build`, `check:release`; `npm audit` reports 0 vulnerabilities. The fixes above are covered by unit and wiring tests against the Obsidian stub only.
+- **Required before tagging:** on Windows as a non-root user, `npm test` and a live connect, tool turn, cancellation and reconnect with an npm-installed Codex (`codex.cmd`) and Claude Code (`claude.cmd`), since those launch through the changed batch-file path; `npm test` on macOS; and in a disposable vault on either system, a PDF selection that is trimmed for a small context window, a German "Wie sieht das besser aus?" request, and a short and a long active note to confirm the model still uses their headings. Record the results in `TESTING.md`.
 
 ## 3.9.0
 

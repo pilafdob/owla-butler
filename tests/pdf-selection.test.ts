@@ -5,6 +5,7 @@ import {
  PDF_SELECTION_MAX_PAGES,
  pdfSelectionCacheKey,
  pdfSelectionChipLabel,
+ pdfSelectionImagesFor,
  pdfSelectionRenderPages,
  pdfSelectionSpanNote,
  pdfSelectionTextOnlyContext,
@@ -98,4 +99,13 @@ test('text-only context swaps the image wording, and is a no-op without it',()=>
  const withNote='...'+PDF_SELECTION_IMAGE_NOTE+'...';
  assert.notEqual(pdfSelectionTextOnlyContext(withNote),withNote);
  assert.equal(pdfSelectionTextOnlyContext('plain context'),'plain context');
+});
+
+test('page images of a selection trimmed away are dropped with it',()=>{
+ const images=[{path:'A.pdf',page:3,url:'a3'},{path:'A.pdf',page:4,url:'a4'},{path:'B.pdf',page:1,url:'b1'}];
+ const kept:SelectionItem[]=[{path:'A.pdf',text:'kept',pdf:{page:3,pages:[3,4]}},{path:'Note.md',text:'markdown'}];
+ assert.deepEqual(pdfSelectionImagesFor(images,kept).map(image=>image.url),['a3','a4']);
+ assert.deepEqual(pdfSelectionImagesFor(images,[{path:'A.pdf',text:'one page',pdf:{page:4}}]).map(image=>image.url),['a4']);
+ assert.deepEqual(pdfSelectionImagesFor(images,[]),[]);
+ assert.deepEqual(pdfSelectionImagesFor(images,[{path:'B.pdf',text:'b',pdf:{page:1}},...kept]).map(image=>image.url),['a3','a4','b1']);
 });

@@ -2,9 +2,10 @@
 
 # OWLA Butler 3.9.1
 
-A security patch. Nothing changes in how OWLA works for you.
-
 - **Safer start of assistants on Windows:** the bundled `cross-spawn` library is updated to 7.1.2, which fixes three Windows advisories in how arguments are passed to `.cmd` and `.bat` launchers, such as the ones npm installs for Codex and Claude Code. OWLA passed no chat text through these launchers, so no exploit through OWLA is known.
+- **PDF selections:** when a selection has to be left out to fit the model's context window, its page image is left out too.
+- **German formatting requests:** "Wie sieht das besser aus?" and similar questions now get OWLA's formatting guide.
+- **Shorter messages:** OWLA no longer sends the outline of your note twice.
 
 Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.
 

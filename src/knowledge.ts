@@ -52,7 +52,9 @@ export function guideRequested(request:string):boolean{
  const r=request.toLowerCase();
  if(/professional|professionel/.test(r))return true;
  if(/\blayout\b|side by side|next to each other|beside each other|nebeneinander|\b(darstellung|aussehen|optik|erscheinungsbild)\b/.test(r))return true;
- if(/\b(improve|polish|better|nicer|prettier|besser|verbessern?|verschönern?|aufwerten|aufhübsch|schöner|hübscher)\b/.test(r)&&/\b(format|formatting|formatier(?:ung)?|layout|look|design|optik|darstellung|aussehen|stil)\b/.test(r))return true;
+ if(/\b(improve|polish|better|nicer|prettier|besser|verbessern?|verschönern?|aufwerten|aufhübsch|schöner|hübscher)\b/.test(r)&&/\b(format|formatting|formatier(?:ung)?|layout|look|design|optik|darstellung|aussehen|stil|gestalt(?:en|ung)?)\b/.test(r))return true;
+ // German "aussehen" splits around the subject: "Wie sieht das besser aus?".
+ if(/\b(sieht|sehen)\b[^.?!\n]*\baus\b/.test(r)&&/\b(besser|schöner|hübscher|professioneller|ordentlicher|übersichtlicher)\b/.test(r))return true;
  if(/\b(images?|pictures?|photos?|bilder|fotos)\b/.test(r)&&!/\b(describ|explain|summar|transcrib|ocr|erklär|beschreib)|\bread\s+(the\s+|this\s+)?images?\b/.test(r))return true;
  return false;
 }
