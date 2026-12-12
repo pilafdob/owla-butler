@@ -1,5 +1,13 @@
 # OWLA Butler verification
 
+## 4.0 (unreleased) — Gemini through the Antigravity CLI, cloud checks only (2026-12-12)
+
+- **Tree:** branch `claude/project-thread-04wihh`, on `main` at `123b3c9`. Version still 3.9.1; the bump belongs in the release commit.
+- **Linux cloud container (root, Node 22.23.5; not a release verification):** `npm run check`, `npm run lint` (0 errors, the same 4 warnings), `npm test` (961 tests, 950 pass, 0 fail, 11 skipped), `npm run guard:test`, `npm run build` and `npm run check:release` pass. The Gemini bridge tests run against `tests/fixtures/fake-agy.mjs`, a fake ACP agent, not against Antigravity.
+- **Real Antigravity CLI, without sign-in:** agy 1.5.30 (Linux) accepted OWLA's `initialize` (it reports HTTP MCP support) and answered `session/new` with "Authentication required", which OWLA shows as "Sign in to Antigravity first". No turn was run.
+- **Not verified:** any signed-in Antigravity session or Gemini turn; the real titles and inputs of Antigravity's permission requests (OWLA declines what it does not recognise, so a mismatch shows as declined OWLA tools, not as extra access); whether Antigravity asks permission before calling an MCP server from the user's own global Antigravity configuration; whether Antigravity's own read-only tools inside OWLA's private working folder run without asking; Default mode being kept across turns; cancellation, reconnect and usage-limit recovery; web search through Antigravity; the Hermes Anthropic refusal against a real Hermes; Claude Code with `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` and **Use sign-in from the environment**; the Gemini tab and the Provider terms section at 240/280/360/600 px; macOS and Windows.
+- **Required before tagging:** `npm test` on macOS and on Windows as a non-root user, and in a disposable vault on each system: Connect Gemini signed out and signed in, a tool turn (read, search, a proposed edit to review), a turn where Antigravity asks to edit a file or run a command (must be declined and shown as activity), web search on and off, Stop, reconnect, a usage-limit switch to the next provider, Hermes with an Anthropic default provider (must be refused) and with another provider, and Claude Code signed in only through `ANTHROPIC_API_KEY` with the new toggle on and off.
+
 ## 3.9.1 — Windows release check (2026-12-12, Windows 11)
 
 - **Tree:** PR #38 branch `claude/project-thread-wnwbz6` at `091523b` (cross-spawn `^7.1.2`, lockfile 7.1.2). No code change by this check.

@@ -8,7 +8,7 @@ This notice explains where your data does go when you use OWLA, so you can decid
 
 ## What leaves your computer
 
-OWLA is a cloud-backed assistant. When you press **Send**, OWLA passes the following to the assistant you selected (Codex, OpenCode, Claude Code or Hermes Agent, or Siri AI on macOS 27):
+OWLA is a cloud-backed assistant. When you press **Send**, OWLA passes the following to the assistant you selected (Codex, Claude Code, Gemini, OpenCode or Hermes Agent, or Siri AI on macOS 27):
 
 - your message;
 - the note you are looking at, including unsaved text and your selection, and a short summary of it (properties, outline and links);
@@ -24,6 +24,7 @@ The assistant you choose sends your data to its own service, under your account 
 
 - **Codex:** OpenAI. See [OpenAI's Codex data guidance](https://developers.openai.com/codex/security).
 - **Claude Code:** Anthropic.
+- **Gemini:** Google, through the Antigravity CLI, under the [Antigravity terms](https://antigravity.google/terms). Unless you turn it off in Antigravity, Google may use these conversations, including the note content you send, to improve its products and models.
 - **OpenCode:** the model providers you connected in OpenCode.
 - **Hermes Agent:** the providers you connected in Hermes Agent.
 - **Siri AI:** Apple, through Private Cloud Compute.

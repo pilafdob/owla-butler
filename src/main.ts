@@ -4093,7 +4093,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.usageSection('hermes','Hermes usage limits','Hermes does not report its connected providers\' limits over its control interface, so no percentages are shown here.'),
   // Gemini (Antigravity CLI)
   this.enableSection('gemini'),
-  this.connectionSection('gemini','Gemini connection','The Antigravity CLI (agy) must be installed and signed in: run agy in your terminal once and sign in with Google, or set up a Gemini API key as Antigravity documents. OWLA starts agy acp on demand in Default mode, offers your vault tools as an MCP server, and declines every file edit, terminal command and outside-file read the agent asks for.',()=>this.butler.prefs.geminiExecutable||findAgyExecutable(process.env.PATH??''),'Connect Gemini',setting=>{
+  this.connectionSection('gemini','Gemini connection','The Antigravity CLI (agy) must be installed and signed in: run agy login in your terminal once and sign in. OWLA starts agy acp on demand in Default mode, offers your vault tools as an MCP server, and declines every file edit, terminal command and outside-file read the agent asks for.',()=>this.butler.prefs.geminiExecutable||findAgyExecutable(process.env.PATH??''),'Connect Gemini',setting=>{
    const note=setting.descEl.createDiv({cls:'owla-setting-note'});
    note.appendText('Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. Breaking the ');
    note.createEl('a',{text:'Antigravity terms',href:'https://antigravity.google/terms'});
