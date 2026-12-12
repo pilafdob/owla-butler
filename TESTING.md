@@ -23,6 +23,13 @@
   - the usage meter in the Gemini tab;
   - the web-search stop when the switch is off.
 
+## 4.0 (unreleased) — Gemini re-check on Windows at `da6e041` (2026-12-12, Windows 11)
+
+- **Gates** (normal user, not elevated): `npm test` (**967 tests / 959 pass / 0 fail / 8 skipped**: the six Gemini bridge tests that use the POSIX fake agent, the new transcript-folder test, which needs symlinks and so Developer Mode, and the hardlink test), `npm run check`, `npm run lint`, `npm run guard:test`, `npm run build` (`main.js` 1,162,851 bytes, SHA-256 `9a11c0fc…8897c4`) and `npm run check:release` pass.
+- **Transcript folders:** before the run there were 42 folders in `~\.gemini\antigravity-cli\brain`. A turn reading `Marker2.md` used two sessions (`49604395…`, `c9d9c7c8…`). After it rested, both `brain\<id>` folders and both `conversations\<id>.db` were gone, and the brain folder list was exactly the same 42 as before. The earlier folders still hold note text from the previous runs, because those sessions were cleaned before this fix and OWLA no longer tracks them; `conversation_summaries.db` still contains the marker word.
+- **Saved model migration:** with `gemini-4-hydrogen-high` / `default` saved and the plugin reloaded, the setting loaded as `gemini-4-hydrogen` / `high`, and the turn ran without "unavailable".
+- **Effort picker:** connected, OWLA offers one model, `gemini-4-hydrogen` ("Gemini 4 Hydrogen", default `high`), and the toolbar's Reasoning effort list shows Low, Medium, High and Extra.
+
 ## 4.0 (unreleased) — Gemini re-check on Windows at `707c249` (2026-12-12, Windows 11)
 
 - **Tree:** PR #41 branch at `707c249` (conversation cleanup, ACP log file, one model per family, refusal explanation, web search disclosure). Same PC, user, Obsidian profile and disposable vault as the check below.
