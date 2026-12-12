@@ -181,6 +181,14 @@ export function decodeClaudeModels(value:unknown):ProviderModel[]{
  return models;
 }
 
+/** Claude Code's own sign-in variables, as set in the inherited environment (any key spelling). */
+export const CLAUDE_ENVIRONMENT_SIGN_IN=['ANTHROPIC_API_KEY','CLAUDE_CODE_OAUTH_TOKEN'] as const;
+export function claudeEnvironmentSignIn(source:NodeJS.ProcessEnv):NodeJS.ProcessEnv{
+ const kept:NodeJS.ProcessEnv={};
+ for(const [key,value] of Object.entries(source))if(value&&(CLAUDE_ENVIRONMENT_SIGN_IN as readonly string[]).includes(key.toUpperCase()))kept[key]=value;
+ return kept;
+}
+
 /** Splits a data URL into an MCP or Anthropic image block. */
 export function imageBlock(url:string):{mediaType:string;data:string}|null{
  const match=url.match(/^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/);
@@ -258,8 +266,15 @@ export class ClaudeBridge implements ProviderBridge{
    if(k.startsWith('CLAUDE_CODE_USE_')||k.startsWith('ANTHROPIC_FOUNDRY_')||k.startsWith('OTEL_')
     ||['ANTHROPIC_BEDROCK_BASE_URL','ANTHROPIC_VERTEX_BASE_URL','ANTHROPIC_CUSTOM_HEADERS','ANTHROPIC_MODEL','ANTHROPIC_DEFAULT_SONNET_MODEL','ANTHROPIC_DEFAULT_OPUS_MODEL','ANTHROPIC_DEFAULT_HAIKU_MODEL','CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CONFIG_DIR','CLAUDE_CODE_ENABLE_TELEMETRY','AWS_CONFIG_FILE','AWS_SHARED_CREDENTIALS_FILE','CLOUD_ML_REGION'].includes(k))delete env[key];
   }
+  // Claude → "Use sign-in from the environment": Anthropic's conditions for
+  // running Claude Code in a product say no built-in sign-in method may be
+  // restricted, so the user can let Claude Code see its own API key or
+  // long-lived OAuth token again (code.claude.com/docs/en/legal-and-compliance).
+  if(this.environmentSignIn)Object.assign(env,claudeEnvironmentSignIn(process.env));
   return env;
  }
+ /** Keep ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN for Claude Code (off by default). */
+ environmentSignIn=false;
  private setStatus(status:string){this.status=status;this.onStatus(status);}
 
  hold():()=>Promise<void>{return async()=>{};}
