@@ -48,7 +48,9 @@ const CLAUDE:Rule[]=[
 // separate group and keep Claude's own family ratings.
 const GEMINI:Rule[]=[
  {match:/flash/i,profile:{cost:1,capability:2,strong:['lookup','edit','transcription','vision'],weak:['reasoning','synthesis','research']}},
- {match:/hydrogen/i,profile:{cost:1,capability:3,strong:['lookup','edit','writing','transcription','vision'],weak:[]}},
+ // Google positions Hydrogen for rapid everyday execution and Neon or Carbon for
+ // deep reasoning, so Hydrogen is not sent proofs and research on price alone.
+ {match:/hydrogen/i,profile:{cost:1,capability:3,strong:['lookup','edit','writing','transcription','vision'],weak:['reasoning','research']}},
  {match:/neon/i,profile:{cost:3,capability:4,strong:['coding','reasoning','synthesis','organisation','edit'],weak:[]}},
  {match:/argon/i,profile:{cost:3,capability:4,strong:['research','writing','synthesis','coding'],weak:[]}},
  {match:/carbon/i,profile:{cost:5,capability:5,strong:['reasoning','research','coding'],weak:[]}},
@@ -161,6 +163,13 @@ export function currentModels(provider:ProviderId,models:ProviderModel[],limit=p
  if(provider==='codex'){
   const current=eligible.filter(model=>!/previous generation|older/i.test(model.description??''));
   if(current.length)result=current;
+  // Codex can list two generations of one family without marking the older
+  // (gpt-5.6-luna next to gpt-6-luna, seen live on macOS); keep the newest.
+  const version=(model:ProviderModel)=>{const match=/gpt-(\d+(?:\.\d+)?)/i.exec(model.model||model.id);return match?Number(match[1]):NaN;};
+  const family=(model:ProviderModel)=>CODEX.findIndex(rule=>rule.match.test((model.model||model.id)+' '+model.displayName));
+  const newest=new Map<number,number>();
+  for(const model of result){const f=family(model),v=version(model);if(f>=0&&Number.isFinite(v))newest.set(f,Math.max(newest.get(f)??v,v));}
+  result=result.filter(model=>{const f=family(model),v=version(model);return f<0||!Number.isFinite(v)||v>=(newest.get(f)??v);});
  }else if(provider==='claude'){
   // Aliases such as "opus" always point at the newest model of the family.
   const aliases=eligible.filter(model=>!model.id.startsWith('claude-'));

@@ -701,3 +701,8 @@ test('Gemini through Antigravity: family profiles, no Orchestrator, Claude model
  // A Gemini model never borrows Codex's family ratings (the old fallback).
  assert.notDeepEqual(modelProfile('gemini',model('gemini-x-sol','Solstice')),modelProfile('codex',model('gpt-6.1-sol','GPT-6.1-Sol')));
 });
+
+test('automatic selection keeps only the newest generation of each Codex family',()=>{
+ const models=[model('gpt-6-luna','GPT-6-Luna'),model('gpt-5.6-luna','GPT-5.6-Luna'),model('gpt-6.1-sol','GPT-6.1-Sol'),model('gpt-5.6-sol','GPT-5.6-Sol'),model('gpt-6-astra','GPT-6-Astra'),model('codex-auto','Codex Auto')];
+ assert.deepEqual(currentModels('codex',models).map(m=>m.id),['gpt-6-luna','gpt-6.1-sol','gpt-6-astra','codex-auto']);
+});

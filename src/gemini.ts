@@ -581,11 +581,13 @@ export class GeminiBridge implements ProviderBridge{
   options.signal.addEventListener('abort',onAbort,{once:true});
   this.active={controller};
   this.mcp.setTools(options.tools,options.tool);
-  let text='';let usedWeb=false;let failure:Error|undefined;let settled=false;let webRefused=false;
+  let text='';let usedWeb=false;let failure:Error|undefined;let settled=false;let webRefused=false;let thinking=false;
   const declines:string[]=[];
   this.updateCallback=update=>{
    const type=typeof update.sessionUpdate==='string'?update.sessionUpdate:'';
-   if(type==='agent_message_chunk'){
+   if(type==='agent_thought_chunk'){
+    if(!thinking){thinking=true;options.onActivity('Gemini is thinking…');}
+   }else if(type==='agent_message_chunk'){
     const content=record(update.content),delta=typeof content.text==='string'?content.text:'';
     if(delta){text+=delta;options.onText(delta);}
    }else if(type==='tool_call'||type==='tool_call_update'){

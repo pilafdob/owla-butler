@@ -93,7 +93,7 @@ export function codexTaskFit(model:CodexModel):string|undefined{
 // Every Gemini model shares one weekly and five-hour quota.
 const geminiFamilies:[RegExp,string][]=[
  [/flash/i,'Fastest and lightest on the shared Gemini quota. Quick lookups, extraction and routine edits.'],
- [/hydrogen/i,'Fast everyday model, light on the shared Gemini quota. Lookups, summaries, edits and clear writing.'],
+ [/hydrogen/i,'Fast everyday model, light on the shared Gemini quota. Lookups, summaries, edits and clear writing; not for deep reasoning or research.'],
  [/neon/i,'Balanced capability for multi-step work, synthesis, organisation and technical tasks; more quota than Hydrogen.'],
  [/argon/i,'Frontier model for research and knowledge work; more quota than Hydrogen.'],
  [/carbon/i,'Deepest and most quota-hungry. Reserve for the hardest, longest or most ambiguous work.'],

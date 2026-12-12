@@ -16,6 +16,16 @@
 - **Automatic selection (Codex, Claude Code, Gemini on):** heuristics: lookup → Codex `gpt-6-luna` low; hard proof → Claude Code `opus` high (difficulty 5). With **Thorough** (on-device classifier): lookup → Codex `gpt-5.6-luna` low. The hard proof with Thorough ran 284 s and ended "Stopped." with no notice; cause not found yet. **Open.**
 - **Not verified here:** Hermes with an Anthropic default; settings at 240/280/360/600 px; the Extra effort label; the web-search stop message.
 
+## 4.0 (unreleased) — after the macOS check, cloud checks only (2026-12-12)
+
+- **Changes for the open Thorough failure (cause not reproduced here):**
+  - Automatic selection keeps only the newest generation of each Codex family, so `gpt-5.6-luna` is no longer offered next to `gpt-6-luna`.
+  - Gemini 4 Hydrogen is rated weak at reasoning and research, as Google positions it for everyday execution. A routing simulation had sent every difficulty-3 reasoning task to Hydrogen; such tasks now go to Sonnet.
+  - Gemini shows "Gemini is thinking…" while it reasons, instead of a silent reply.
+- **Likely cause, unconfirmed:** the on-device classifier rated the proof lower than the heuristic did (difficulty 5), which routed it to Hydrogen.
+- **Linux cloud:** `check` and `npm test` (957 pass, 0 fail, 11 skipped) pass.
+- **Needs the Mac re-run:** the same two Thorough prompts, with the routing details shown under the reply.
+
 ## 4.0 (unreleased) — after the Windows re-check, cloud checks only (2026-12-12)
 
 - **Changes:** OWLA also removes `~/.gemini/antigravity-cli/brain/<id>` (the transcripts `clean` leaves behind) for its own cleaned conversation IDs, never through a link; saved per-level Gemini IDs (`gemini-4-hydrogen-high`) migrate to the family with that effort; the effort picker shows Antigravity's level names (Extra) for Gemini. `conversation_summaries.db` keeps a title or summary, which OWLA does not edit; this is disclosed.
