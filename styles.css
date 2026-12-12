@@ -420,8 +420,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 /* PDF export: Obsidian's Export to PDF renders with print media. Images stay inside the page border and headings stay with the text after them.
    A backstop only: export_pdf already sizes images in its temporary copy (src/pdf-export-copy.ts), which does not depend on these rules reaching the print view. */
 @media print {
-  .markdown-rendered img { max-width: 100%; height: auto; break-inside: avoid; }
-  .markdown-rendered h1, .markdown-rendered h2, .markdown-rendered h3, .markdown-rendered h4, .markdown-rendered h5, .markdown-rendered h6 { break-after: avoid; }
+  .markdown-rendered img { max-width: 100%; height: auto; page-break-inside: avoid; }
+  .markdown-rendered h1, .markdown-rendered h2, .markdown-rendered h3, .markdown-rendered h4, .markdown-rendered h5, .markdown-rendered h6 { page-break-after: avoid; }
 }
 /* The effort menu sits beside the model button with the same fill. */
 .owla-toolbar select.owla-effort { background-color: var(--interactive-normal); border: 0; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
