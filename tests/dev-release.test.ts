@@ -3,7 +3,7 @@
 // version fields here (main is bumped only in its release commit).
 import {test} from 'node:test';import assert from 'node:assert/strict';
 // @ts-expect-error -- plain ESM script without type declarations
-import {parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE,RC_BRANCH} from '../scripts/dev-release.mjs';
+import {parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE,RC_BRANCH,CHANGELOG_RULE_FROM} from '../scripts/dev-release.mjs';
 
 const meta=(version:string)=>({base:version,manifest:{version,minAppVersion:'1.14.5'},pkg:{version},versions:{[version]:'1.14.5'}});
 
@@ -53,6 +53,12 @@ test('history: merges from main pass; features committed on the branch fail',()=
  assert.match(historyProblems([sneaky])[0],/changes package\.json; develop on main/);
  const evil={...merge,sha:'e'.repeat(40),changed:['src/main.ts','src/new-feature.ts']};
  assert.match(historyProblems([evil])[0],/merge that also changes src\/new-feature\.ts/);
+ const restore={...tooling,sha:'7'.repeat(40),changed:['CHANGELOG.md','DEV-CHANGELOG.md'],changelogMatchesMain:true};
+ assert.deepEqual(historyProblems([restore]),[]);
+ const devEntry={...restore,sha:'6'.repeat(40),changelogMatchesMain:false};
+ assert.match(historyProblems([devEntry])[0],/edits CHANGELOG\.md on Developer-Prerelease; write dev build entries in DEV-CHANGELOG\.md/);
+ assert.equal(devOnly('DEV-CHANGELOG.md'),true);
+ assert.match(CHANGELOG_RULE_FROM,/^[0-9a-f]{40}$/);
  assert.equal(devOnly('src/devtools.ts'),false);
  assert.equal(devOnly('src/dev-report.ts'),true);
 });

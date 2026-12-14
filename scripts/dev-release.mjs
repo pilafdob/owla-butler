@@ -35,9 +35,15 @@ export const DEV_ONLY = [
   /^scripts\/dev-release\.mjs$/,
   /^\.github\/workflows\/[^/]+\.ya?ml$/,
   /^audits\//,
-  /^(CONTRIBUTING|CHANGELOG|README)\.md$/,
+  /^(CONTRIBUTING|CHANGELOG|DEV-CHANGELOG|README)\.md$/,
   /^\.gitignore$/,
 ];
+/**
+ * Dev build entries live in DEV-CHANGELOG.md. After this commit (the last dev
+ * changelog written into CHANGELOG.md), a direct commit may change CHANGELOG.md
+ * only back to main's copy, so a merge of main never conflicts on it.
+ */
+export const CHANGELOG_RULE_FROM = '01e559158b2fc9cd6fb04d7be764b9220c8bdf02';
 /** Release candidate branches that may be merged here before they reach main. */
 export const RC_BRANCH = /^\d+\.\d+\.\d+-RC$/;
 export const STABLE_LINE = 'Dev build of `main` at its current stable version. It may include changes made on `main` since that release.';
@@ -98,6 +104,7 @@ export function historyProblems(commits) {
       if (extra.length) problems.push(`${commit.sha.slice(0, 7)} is a merge that also changes ${extra.join(', ')}`);
       continue;
     }
+    if (commit.changelogMatchesMain === false) problems.push(`${commit.sha.slice(0, 7)} edits CHANGELOG.md on Developer-Prerelease; write dev build entries in DEV-CHANGELOG.md and keep CHANGELOG.md identical to main's`);
     const feature = commit.changed.filter(path => !devOnly(path) && !commit.versionOnly?.includes(path));
     if (feature.length) problems.push(`${commit.sha.slice(0, 7)} commits directly to Developer-Prerelease and changes ${feature.join(', ')}; develop on main and merge it here`);
   }
@@ -156,7 +163,12 @@ function main() {
       commit.source = sourceOf(parents[1]);
       Object.assign(commit, { fromAllowedBranch: commit.source !== null, mergedChanged: files(git('merge-base', parents[0], parents[1]), parents[1]) });
     }
-    else commit.versionOnly = commit.changed.filter(path => VERSION_FILES.includes(path) && versionOnlyChange(path, at(parents[0], path), at(sha, path)));
+    else {
+      commit.versionOnly = commit.changed.filter(path => VERSION_FILES.includes(path) && versionOnlyChange(path, at(parents[0], path), at(sha, path)));
+      if (commit.changed.includes('CHANGELOG.md') && !ancestor(sha, CHANGELOG_RULE_FROM)) {
+        commit.changelogMatchesMain = at(sha, 'CHANGELOG.md') === at(git('merge-base', sha, 'origin/main'), 'CHANGELOG.md');
+      }
+    }
     return commit;
   });
   const problems = historyProblems(commits);
