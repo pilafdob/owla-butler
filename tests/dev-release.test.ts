@@ -3,7 +3,7 @@
 // version fields here (main is bumped only in its release commit).
 import {test} from 'node:test';import assert from 'node:assert/strict';
 // @ts-expect-error -- plain ESM script without type declarations
-import {parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE} from '../scripts/dev-release.mjs';
+import {parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE,RC_BRANCH} from '../scripts/dev-release.mjs';
 
 const meta=(version:string)=>({base:version,manifest:{version,minAppVersion:'1.14.5'},pkg:{version},versions:{[version]:'1.14.5'}});
 
@@ -42,7 +42,11 @@ test('history: merges from main pass; features committed on the branch fail',()=
  const feature={sha:'c'.repeat(40),parents:['p'],changed:['src/main.ts','tests/dev-release.test.ts']};
  assert.match(historyProblems([feature])[0],/commits directly to Developer-Prerelease and changes src\/main\.ts/);
  const other={...merge,sha:'d'.repeat(40),fromAllowedBranch:false};
- assert.match(historyProblems([other])[0],/other than main/);
+ assert.match(historyProblems([other])[0],/other than main or a <version>-RC branch/);
+ const rc={...merge,sha:'8'.repeat(40),source:'5.0.0-RC'};
+ assert.deepEqual(historyProblems([rc]),[]);
+ assert.ok(RC_BRANCH.test('5.0.0-RC'));
+ for(const name of ['5.0.0-rc','5.0-RC','OWLA-RC','claude/5.0.0-RC','5.0.0-RC2']) assert.ok(!RC_BRANCH.test(name),name);
  const bump={sha:'f'.repeat(40),parents:['p'],changed:['manifest.json','versions.json','CHANGELOG.md'],versionOnly:['manifest.json','versions.json']};
  assert.deepEqual(historyProblems([bump]),[]);
  const sneaky={...bump,sha:'9'.repeat(40),changed:['manifest.json','package.json'],versionOnly:['manifest.json']};
@@ -60,6 +64,9 @@ test('notes: a preview build says so truthfully and carries the release section'
  assert.ok(!preview.includes('OWLA-RC'));
  assert.match(preview,/Export notes to PDF/);
  assert.ok(!preview.includes('3.7.2\n\n- old'),'only this version\'s section');
+ const rcNotes=devNotes({kind:'preview',tag:'3.8.0-dev',base:'3.8.0',stable:'3.7.2',repo:'o/r',releaseLog:log,source:'3.8.0-RC'});
+ assert.match(rcNotes.split('\n')[0],/^Dev prerelease of OWLA Butler 3\.8\.0 from `3\.8\.0-RC`/);
+ assert.match(rcNotes,/release candidate `3\.8\.0-RC`, not yet merged into `main`/);
  assert.throws(()=>devNotes({kind:'preview',tag:'3.9.0-dev',base:'3.9.0',stable:'3.7.2',repo:'o/r',releaseLog:log}),/no "# OWLA Butler 3\.9\.0" section/);
  const stable=devNotes({kind:'stable',tag:'3.7.2-dev.2',base:'3.7.2',stable:'3.7.2',repo:'o/r',releaseLog:log});
  assert.equal(stable.split('\n')[0],STABLE_LINE);
