@@ -17,3 +17,15 @@ export function shouldShowWelcome(previousVersion:string,currentVersion:string,f
  return !!previous&&(current.major>previous.major||
   (current.major===previous.major&&current.minor>previous.minor));
 }
+
+export const WHATS_NEW_5 = [
+ {title:'Chat composer',description:'The composer grows as you type, Enter sends, and you can watch the live timer, press Stop or scroll to the latest reply.'},
+ {title:'Message actions',description:'Hover over a message to copy it, edit and resend a prompt or retry a reply.'},
+ {title:'Chat history',description:'The history panel lets you search, rename and delete chats, with automatic saving when Keep chat history is on.'},
+ {title:'Mentions',description:'Type @ to attach notes and folders without leaving your draft.'},
+ {title:'Tools and thinking',description:'Collapse tool calls and thinking blocks to keep the conversation in view.'},
+ {title:'Edit cards',description:'Review colour-coded states and inline word differences, choose Accept all or Decline all, or use Undo on a single edit.'},
+ {title:'Smart Assist',description:'Get follow-up chips, TL;DR, edit summaries, chat titles and OWLA Quick Actions in the editor’s right-click menu.'},
+ {title:'Smart Assist model',description:'Choose one model for Smart Assist across features on Windows and Macs without Apple Intelligence.'},
+ // Placeholder: Image search — add a release entry when the feature ships.
+] as const;

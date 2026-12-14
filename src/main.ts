@@ -1,5 +1,7 @@
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
 import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath} from 'obsidian';
+import {shouldShowWelcome} from './welcome';
+import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
@@ -250,6 +252,7 @@ export default class Butler extends Plugin {
    clearRoutingCache();
    new Notice(existsSync(path)?'Reloaded automatic selection calibration from '+path+'.':'No calibration file at '+path+'. Using the built-in calibration.');
   }});
+  this.addCommand({id:'show-welcome',name:"Show welcome and what's new",callback:()=>this.requestWelcome(false)});
   this.settingsTab=new ButlerSettingsTab(this.app,this);this.addSettingTab(this.settingsTab);
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;}));
   this.registerEvent(this.app.workspace.on('file-open',()=>{const v=this.app.workspace.getActiveViewOfType(MarkdownView);if(v)this.last=v;}));
@@ -325,7 +328,18 @@ export default class Butler extends Plugin {
   };
   this.registerDomEvent(window,'contextmenu',pdfMenu,true);
   this.registerEvent(this.app.workspace.on('window-open',(_workspaceWindow,popout)=>this.registerDomEvent(popout,'contextmenu',pdfMenu,true)));
-  this.app.workspace.onLayoutReady(()=>{this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();});
+  this.app.workspace.onLayoutReady(()=>{
+   if(this.welcomeStopped)return;
+   this.welcomeReady=true;
+   const {welcomeSeenVersion,showWelcomeOnUpdate}=this.prefs;
+   const fresh=previous==null;
+   if(shouldShowWelcome(welcomeSeenVersion,this.manifest.version,fresh,showWelcomeOnUpdate)){
+    this.requestWelcome(!fresh);
+   }else{
+    this.recordWelcomeVersion();
+    this.flushWelcome();
+   }
+   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();});
  }
  /** Deletes the PDF-export copies a crashed or quit session left behind, only while their text is exactly what OWLA wrote. */
  async sweepExportCopies(){
@@ -705,7 +719,27 @@ export default class Butler extends Plugin {
   this.refreshConnection();
   await this.save();
  }
- ownModal(modal:Modal){this.ownedModals.add(modal);const close=modal.onClose.bind(modal);modal.onClose=()=>{this.ownedModals.delete(modal);close();};}
+ private welcomeReady=false;
+ private welcomeStopped=false;
+ private pendingWelcome:'intro'|'updates'|null=null;
+ private recordWelcomeVersion(){
+  if(this.prefs.welcomeSeenVersion===this.manifest.version)return;
+  this.prefs.welcomeSeenVersion=this.manifest.version;
+  void this.save().catch(()=>new Notice('Could not save the welcome version.'));
+ }
+ private requestWelcome(update:boolean){
+  if([...this.ownedModals].some(modal=>modal instanceof WelcomeModal))return;
+  this.pendingWelcome??=update?'updates':'intro';
+  this.flushWelcome();
+ }
+ private flushWelcome(){
+  if(!this.welcomeReady||this.welcomeStopped||!this.pendingWelcome||this.ownedModals.size)return;
+  const update=this.pendingWelcome==='updates';
+  this.pendingWelcome=null;
+  if(!update||this.prefs.showWelcomeOnUpdate)new WelcomeModal(this,update).open();
+  this.recordWelcomeVersion();
+ }
+ ownModal(modal:Modal){this.ownedModals.add(modal);const close=modal.onClose.bind(modal);modal.onClose=()=>{this.ownedModals.delete(modal);close();if(this.pendingWelcome)queueMicrotask(()=>this.flushWelcome());};}
  async selection(editor:Editor,file:TFile|null){if(!file||!editor.getSelection())return;const v=await this.open();v.selections.push({path:file.path,text:clip(editor.getSelection(),3000)});v.renderAttachments();v.composer.focus();}
  /** The highlighted PDF text and the pages it spans, when the current selection
   *  lives inside an allowed PDF viewer; null otherwise. */
@@ -756,6 +790,7 @@ export default class Butler extends Plugin {
  /** Temporary export_pdf copies that exist right now; deleted after each export, and here on unload if an export was cut short. */
  readonly exportCopies=new Set<string>();
  onunload(){// OWLA's own temporary export copies are removed outright (see exportPdf).
+  this.welcomeStopped=true;
   for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
  allowedNote(path:string){return this.allowedVaultFile(path,'md');}
@@ -4412,6 +4447,14 @@ class ButlerSettingsTab extends PluginSettingTab {
  private on(tab:SettingsTabId,also:()=>boolean=()=>true){return ()=>this.tab===tab&&also();}
  /** Provider rows past the top switch are shown only while that provider is switched on. */
  private onProvider(provider:ProviderId){return this.on(provider,()=>this.butler.isProviderEnabled(provider));}
+ openSmartAssist(){
+  // Select before Obsidian renders the settings, so a previous provider tab cannot refresh usage.
+  this.tab='automatic';
+  const {setting}=this.app as App & {setting:{open():void;openTabById(id:string):void}};
+  setting.open();
+  setting.openTabById(this.butler.manifest.id);
+  this.showTab('automatic');
+ }
  private showTab(tab:SettingsTabId){
   this.tab=tab;
   for(const [id,button] of this.tabButtons){
@@ -4692,6 +4735,12 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.descEl.createEl('p',{text:this.privacyText()});
   }},
   {name:'Allow web search',desc:'The assistant can search the web when needed. Search queries may be based on the context you provide. Siri AI does not search the web. Gemini is not fully covered by this switch: Antigravity runs its own web search without asking, so OWLA cannot block it. With the switch off, OWLA tells Gemini not to search and stops the reply if it searches anyway, but that search has already been sent to Google.',visible:general(),render:setting=>{setting.addToggle(t=>t.setValue(this.butler.prefs.webSearch).onChange(async value=>{this.butler.view?.clearWarmup();this.butler.prefs.webSearch=value;await this.butler.save();}));}},
+  {name:"Show what's new after updates",desc:'Open the welcome dialog after major and minor updates.',visible:general(),render:setting=>{
+   setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.showWelcomeOnUpdate).onChange(async value=>{
+    this.butler.prefs.showWelcomeOnUpdate=value;
+    await this.butler.save();
+   }));
+  }},
   {name:'Keep chat history',desc:'Save each finished chat automatically under its first message (up to 60 characters). At 20 chats the oldest auto-saved chat is dropped; chats you rename or save manually are kept. Off: nothing is saved automatically and Save chat renames the current chat.',visible:general(),render:setting=>{setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.keepChatHistory).onChange(async value=>{this.butler.prefs.keepChatHistory=value;await this.butler.save();}));}},
   {name:'Plugin Interconnectivity',desc:'Let OWLA work with other plugins enabled in this vault. With Canvas, Bases and Excalidraw it can read, see and propose changes to canvases, bases and drawings, and create new ones. With the Pilafdob plugins it can look up and propose changes to Nicons icons, Pinup pins, and Folder and Graphs Plus graph options. You review each change before it is applied.',visible:general(),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.pluginInterconnectivity).onChange(async enabled=>{
