@@ -28,7 +28,7 @@ import type {ProviderId,ProviderModel} from './provider';
 import {PROVIDER_IDS,PROVIDER_NAMES} from './provider';
 import type {UsageSnapshot} from './usage';
 import {opencodeGoUsage,usageWindows} from './usage';
-import {currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
+import {codexReplacement,currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
 import {
  askFoundationModels,
  DEFAULT_ROUTING_TOKEN_BUDGET,
@@ -790,7 +790,9 @@ export function autoFallbackRoute(offers:ProviderOffer[],entries:AutoEntry[],ord
   const choices=entries.filter(entry=>entry.provider===provider);
   if(!offer||!choices.length)continue;
   const preferred=offer.preferred;
-  const own=preferred&&choices.find(entry=>entry.key===preferred.model);
+  // A retired Codex model maps to the current version of its family.
+  const replacement=preferred&&provider==='codex'?codexReplacement(choices.map(entry=>entry.model),preferred.model):undefined;
+  const own=preferred&&(choices.find(entry=>entry.key===preferred.model)??choices.find(entry=>entry.model===replacement));
   const chosen=own??choices.find(entry=>entry.model.isDefault)??choices[0];
   const effort=own&&own.model.supportedReasoningEfforts.some(option=>option.reasoningEffort===preferred.effort)?preferred.effort:chosen.model.defaultReasoningEffort;
   return {provider,model:chosen.key,effort,reason:'local selection unavailable'};
