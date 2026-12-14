@@ -152,6 +152,32 @@ export function modelProfile(provider:ProviderId,model:ProviderModel):ModelProfi
 }
 
 /**
+ * The model that replaces a saved Codex model the live catalogue no longer
+ * lists: the newest listed version of the same family, if it is newer than
+ * the saved one. OpenAI retires older versions (gpt-5.6-sol, gpt-5.6-terra)
+ * and points their threads at the current version of that family, so a saved
+ * choice keeps its tier instead of falling back to the catalogue default,
+ * which is the most costly model. Undefined when the saved model is still
+ * listed, belongs to no known family, or nothing newer of its family exists.
+ */
+export function codexReplacement(models:ProviderModel[],saved:string):ProviderModel|undefined{
+ if(!saved||models.some(model=>(model.model||model.id)===saved))return undefined;
+ const version=(text:string)=>{const match=/gpt-(\d+(?:\.\d+)?)/i.exec(text);return match?Number(match[1]):NaN;};
+ const family=CODEX.findIndex(rule=>rule.match.test(saved));
+ const savedVersion=version(saved);
+ if(family<0||!Number.isFinite(savedVersion))return undefined;
+ let best:ProviderModel|undefined;
+ let bestVersion=savedVersion;
+ for(const model of models){
+  const key=model.model||model.id;
+  const v=version(key);
+  if(CODEX.findIndex(rule=>rule.match.test(key+' '+model.displayName))!==family||!(v>bestVersion))continue;
+  best=model;bestVersion=v;
+ }
+ return best;
+}
+
+/**
  * The models worth offering in automatic selection: older generations are
  * dropped when a current one exists.
  */

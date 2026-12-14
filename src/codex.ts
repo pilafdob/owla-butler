@@ -12,6 +12,7 @@ const newProtocolLines=()=>new RecordSplitter('\n',16*1024*1024);
 import {list,record,redactErrorDetail,untrustedToolText} from './validation';
 import {ChatMessage,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
 import manifest from '../manifest.json';
+import {codexReplacement} from './model-profiles';
 export type {ChatMessage,ToolOutput,ToolSpec};
 export type CodexModel=ProviderModel;
 export const DEFAULT_STORAGE=defaultStorageDirectory();
@@ -246,7 +247,8 @@ export class CodexBridge implements ProviderBridge{
  }
 
  resolveModel(preferred:string):ProviderModel|undefined{
-  if(preferred)return this.models.find(model=>(model.model||model.id)===preferred);
+  // A retired model resolves to the current version of its family.
+  if(preferred)return this.models.find(model=>(model.model||model.id)===preferred)??codexReplacement(this.models,preferred);
   return this.models.find(model=>model.isDefault)??this.models[0];
  }
 
