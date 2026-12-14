@@ -532,6 +532,13 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .owla-card-problem { margin: 6px 0 0; color: var(--owla-state); font-size: var(--font-ui-smaller); }
 .owla-edit-card[data-state="stale"] .owla-card-problem { color: var(--text-normal); }
+.owla-risk-warning { --owla-state: var(--color-orange); margin: var(--size-4-2) 0; padding: var(--size-4-2); border-left: 3px solid var(--owla-state); border-radius: var(--radius-s); background: color-mix(in srgb, var(--owla-state) 10%, var(--background-primary)); color: var(--text-normal); font-size: var(--font-ui-smaller); line-height: 1.45; }
+.owla-risk-heading { display: flex; align-items: flex-start; gap: var(--size-4-1); font-weight: 600; }
+.owla-risk-icon { display: inline-flex; flex: none; color: var(--owla-state); }
+.owla-risk-icon svg { width: 1em; height: 1em; }
+.owla-risk-warning ul { margin: var(--size-4-1) 0 0; padding-inline-start: var(--size-4-4); }
+.owla-risk-warning li { overflow-wrap: anywhere; }
+.owla-note-suggestions { margin: var(--size-4-2) var(--size-4-2); }
 .owla-word-diff { max-height: 240px; overflow: auto; margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); font-family: var(--font-text); font-size: var(--font-ui-small); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
 .owla-word-diff .owla-diff-del { background: rgba(var(--color-red-rgb), .18); text-decoration: line-through; color: var(--text-muted); }

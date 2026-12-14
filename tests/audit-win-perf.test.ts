@@ -51,7 +51,7 @@ function el(){
 }
 const batch=(path:string)=>({edit:{path,before:'alpha',after:'ALPHA',reason:'r'},reasons:['r']});
 function makeButler(prefs:Record<string,unknown>={}){
- const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[]},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
+ const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[],getActiveViewOfType:()=>null},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
  const butler=new Butler(app,{id:'owla-butler',version:'t'});
  butler.app=app;
  Object.assign(butler.prefs,prefs);

@@ -13,7 +13,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,features,heavy,eligible,changeText,prompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,features,heavy,eligible,boundedText,changeText,prompts,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -46,6 +46,7 @@ import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompt
 import {Organization,OrganizationReview,RemovalReview,decodeMoves} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
+import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,relativeChatDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
@@ -1324,6 +1325,11 @@ export class ButlerView extends ItemView {
   * so detached reply DOM is not retained until the view closes (performance audit 8). */
  private readonly replyStops=new Set<()=>void>();
  private replyCleanupRegistered=false;
+ private noteSuggestionTimer?:ReturnType<typeof nodeTimeout>;
+ private noteSuggestionAbort?:AbortController;
+ private noteSuggestionRow?:HTMLElement;
+ private noteSuggestionIdentity='';
+ private readonly noteSuggestionCache=new Map<string,{mtime:number;prompts:string[]}>();
  private newChatHeader!:HTMLElement;private newChatButton!:HTMLButtonElement;
  /** The open slash list: the token it completes, its matches and the highlighted row. */
  private slashList!:HTMLElement;private slashToken:{start:number;end:number}|null=null;private slashMatches:SlashMatch[]=[];private slashActive=0;
@@ -1354,10 +1360,15 @@ export class ButlerView extends ItemView {
   this.butler.view=this;this.contentEl.empty();this.contentEl.addClass('owla-root');
   // Windows mtime has millisecond granularity: a same-ms same-size edit could
   // alias the cache key. Every change Obsidian sees invalidates that file.
-  this.registerEvent(this.app.vault.on('modify',file=>{this.pdfCache.invalidate(file.path);}));
+  this.registerEvent(this.app.vault.on('modify',file=>{
+   this.pdfCache.invalidate(file.path);
+   if(this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path===file.path)this.scheduleNoteSuggestions();
+  }));
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('rename',()=>{this.mentionVault=null;}));
+  this.registerEvent(this.app.workspace.on('active-leaf-change',()=>this.scheduleNoteSuggestions()));
+  this.registerEvent(this.app.workspace.on('file-open',()=>this.scheduleNoteSuggestions()));
   const header = this.contentEl.createDiv('owla-header');
   setIcon(header.createSpan('owla-logo'), 'owla-bird');
   const titleId = 'owla-title-' + randomUUID();
@@ -1454,6 +1465,7 @@ export class ButlerView extends ItemView {
   const add=composerActions.createEl('button',{cls:'owla-add-button',attr:{type:'button','aria-label':'Add context or command','aria-haspopup':'menu'}});setIcon(add,'plus');setTooltip(add,'Add files, notes, folders, a selection or a command');add.onclick=event=>this.showAddMenu(event,add);this.sendBtn=composerActions.createEl('button',{cls:'mod-cta owla-send',attr:{type:'button','aria-label':'Send message'}});this.sendBtn.onclick=()=>this.controller?this.stop():void this.send();this.setSendBusy(false);
   this.status=this.contentEl.createDiv({text:'Codex',cls:'owla-status'});this.refreshModel();this.renderConnection();this.renderPendingEdits();this.resizeComposer();
   if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>this.resizeComposer());observer.observe(this.contentEl);this.register(()=>observer.disconnect());}
+  this.scheduleNoteSuggestions();
  }
  private resizeComposer(){
   if(!this.composer?.style)return;
@@ -1629,6 +1641,7 @@ export class ButlerView extends ItemView {
   }
   this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.currentChatId=null;this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'New chat');
+  this.scheduleNoteSuggestions();
   return true;
  }
  /** A cleared feed discards its replies: disconnect their sanitize observers so
@@ -1868,6 +1881,7 @@ export class ButlerView extends ItemView {
   if(!this.newChat())return;
   this.currentChatId=chat.id;
   this.history=chat.messages.map(m=>({...m}));
+  this.clearNoteSuggestions();
   this.feed.empty();
   const epoch=this.attachmentEpoch;
   for(const message of this.history){
@@ -3401,6 +3415,18 @@ export class ButlerView extends ItemView {
    header.createSpan({text:CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
    card.createDiv({text:edit.path,cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
+   if(!this.controller&&this.butler.prefs.smartAssist&&this.butler.prefs.riskyEditWarning){
+    const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
+    if(warnings.length){
+     const warning=card.createDiv({cls:'owla-risk-warning',attr:{role:'note'}});
+     const heading=warning.createDiv('owla-risk-heading');
+     const icon=heading.createSpan({cls:'owla-risk-icon',attr:{'aria-hidden':'true'}});
+     setIcon(icon,'alert-triangle');
+     heading.createSpan({text:'This edit may be destructive'});
+     const list=warning.createEl('ul');
+     for(const reason of warnings)list.createEl('li',{text:reason});
+    }
+   }
    const diff = this.editWordDiff(edit);
    this.summarizeEdit(card,batch,diff);
    if (diff) this.renderWordDiff(card, diff);
@@ -3501,6 +3527,54 @@ export class ButlerView extends ItemView {
  private editSummaries=new WeakMap<EditBatch,Promise<string|null>>();
  private followAbort=new AbortController();
  private followChips?:HTMLElement;
+ private hasChatMessages(){return this.history.length>0||!!this.feed?.querySelector('.owla-user');}
+ private clearNoteSuggestions(resetIdentity=false){
+  if(this.noteSuggestionTimer){clearNodeTimeout(this.noteSuggestionTimer);this.noteSuggestionTimer=undefined;}
+  this.noteSuggestionAbort?.abort();this.noteSuggestionAbort=undefined;
+  this.noteSuggestionRow?.remove();this.noteSuggestionRow=undefined;
+  if(resetIdentity)this.noteSuggestionIdentity='';
+ }
+ private scheduleNoteSuggestions(){
+  const view=this.app.workspace.getActiveViewOfType(MarkdownView);
+  const file=view?.file;
+  const identity=file?file.path+'\0'+file.stat.mtime:'';
+  if(identity===this.noteSuggestionIdentity)return;
+  this.noteSuggestionIdentity=identity;
+  this.clearNoteSuggestions();
+  if(!file||!view||!this.butler.prefs.smartAssist||!this.butler.prefs.noteSuggestions||
+   !this.butler.allowedNote(file.path)||isExcalidrawPath(file.path)||this.hasChatMessages()||this.controller||this.closing)return;
+  this.noteSuggestionTimer=nodeTimeout(()=>{
+   this.noteSuggestionTimer=undefined;
+   const cached=this.noteSuggestionCache.get(file.path);
+   if(cached?.mtime===file.stat.mtime){this.renderNoteSuggestions(cached.prompts);return;}
+   const {instructions,text}=noteSuggestionPrompt(file.basename,view.editor.getValue());
+   const controller=new AbortController();
+   this.noteSuggestionAbort=controller;
+   void this.butler.assist.run('noteSuggestions',{instructions,text:boundedText(text,false),maxChars:500,signal:controller.signal}).then(result=>{
+    const current=this.app.workspace.getActiveViewOfType(MarkdownView);
+    if(!result||controller.signal.aborted||this.closing||this.controller||this.hasChatMessages()||
+     !this.butler.prefs.smartAssist||!this.butler.prefs.noteSuggestions||current?.file?.path!==file.path||
+     current.file.stat.mtime!==file.stat.mtime||!this.butler.allowedNote(file.path))return;
+    const suggestions=noteSuggestionPrompts(result);
+    this.noteSuggestionCache.set(file.path,{mtime:file.stat.mtime,prompts:suggestions});
+    this.renderNoteSuggestions(suggestions);
+   }).finally(()=>{
+    if(this.noteSuggestionAbort===controller)this.noteSuggestionAbort=undefined;
+   });
+  },800);
+ }
+ private renderNoteSuggestions(suggestions:string[]){
+  this.noteSuggestionRow?.remove();this.noteSuggestionRow=undefined;
+  if(!suggestions.length||this.hasChatMessages()||this.controller||this.closing)return;
+  const row=this.noteSuggestionRow=this.feed.createDiv({cls:'owla-assist owla-follow-ups owla-note-suggestions',attr:{role:'group','aria-label':'Suggested actions for this note'}});
+  for(const prompt of suggestions){
+   const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Fill composer with suggestion: '+prompt}});
+   button.onclick=()=>{
+    this.composer.value=prompt;
+    this.resizeComposer();this.composer.focus();
+   };
+  }
+ }
  private clearFollowUps(){
   this.followAbort.abort();
   this.followAbort=new AbortController();
@@ -3577,6 +3651,7 @@ export class ButlerView extends ItemView {
  }
  private assistAbort=new AbortController();
  resetAssist(clear=false){
+  this.clearNoteSuggestions(true);
   this.clearFollowUps();
   this.editSummaries=new WeakMap();
   this.assistAbort.abort();
@@ -3585,6 +3660,7 @@ export class ButlerView extends ItemView {
    this.feed?.querySelectorAll('.owla-assist').forEach(el=>el.remove());
    this.pendingSignature='';
    if(this.butler.pendingEdits.length)this.renderPendingEdits();
+   this.scheduleNoteSuggestions();
   }
  }
  private async applyReplyAction(createEdit:()=>Proposal,summary:HTMLElement,deferred=false) {
@@ -3613,6 +3689,7 @@ export class ButlerView extends ItemView {
  if(this.controller||this.converting)return;let turnStartedAt=Date.now();const replacing=replacement??(request===undefined?this.pendingEdit:undefined);if(request!==undefined)this.pendingEdit=undefined;const draftText=request??this.composer.value;const typed=draftText.trim()?draftText:(this.images.length?'Transcribe the attached image into Obsidian Markdown and LaTeX.':this.pdfs.length||this.notes.size||this.folders.size?'Summarise the attached files and cite their filenames.':'');if(!typed)return;
  // The chat shows a slash command as typed; the model reads its prepared request.
  const prompt=expandSlashPrompts(typed,this.butler.slashCommands.all());
+ this.clearNoteSuggestions();
  const autoProvider=this.butler.prefs.automaticProvider;
  let autoOffers:ProviderOffer[]=[];
  let autoTask:TaskClass|undefined;
@@ -4681,7 +4758,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    }},
    ...(Object.keys(features) as Feature[]).map(key=>{
     const [name,desc]=features[key];
-    const pending=['noteSuggestions','riskyEditWarning','contextRanking'].includes(key);
+    const pending=key==='contextRanking';
     return toggle(key,name,(pending?'Planned. ':'')+desc+(heavy(key)?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}

@@ -123,6 +123,18 @@ export function prompts(answer:string){
  return [...new Set(lines.filter(line=>line&&line.length<=120))].slice(0,3);
 }
 
+export function noteSuggestionPrompt(title:string,note:string){
+ return {
+  instructions:'Suggest up to three useful, short actions the user could take with this note. Return one suggestion per line as a numbered or bulleted list. No introduction or extra commentary.',
+  text:'Note title: '+title+'\n\nNote content:\n'+(note.match(/^.{0,4000}/su)?.[0]??'')
+ };
+}
+
+export function noteSuggestionPrompts(answer:string){
+ const lines=answer.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim());
+ return [...new Set(lines.filter(line=>line&&line.length<=80))].slice(0,3);
+}
+
 export const quickActions={
  section:['Summarize this section','Summarize this section in two or three sentences.'],
  explain:['Explain selection','Explain the selected text briefly in simple language.'],

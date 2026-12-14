@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULTS,readSettings,writeSettings} from '../src/core';
 import {PROVIDER_IDS,type ProviderBridge,type ProviderRunOptions} from '../src/provider';
-import {boundedText,chooseSmartAssistEngine,features,SmartAssist,type Feature} from '../src/smart-assist';
+import {boundedText,chooseSmartAssistEngine,features,noteSuggestionPrompt,noteSuggestionPrompts,SmartAssist,type Feature} from '../src/smart-assist';
 
 const keys=Object.keys(features) as Feature[];
 test('Smart Assist switches migrate on, persist across devices and isolate provider preferences',()=>{
@@ -79,6 +79,19 @@ test('suggested edits preserve properties, body and snapshot',()=>{
 test('prompts are short, unique and capped at three',()=>{
  assert.deepEqual(prompts('1. More?\n- More?\n'+ 'x'.repeat(121)+'\nNext?\n* Why?\nHow?'),['More?','Next?','Why?']);
 });
+test('note suggestion prompt includes the title and at most 4000 Unicode characters',()=>{
+ const prompt=noteSuggestionPrompt('Example','🌲'.repeat(5000));
+ assert.match(prompt.instructions,/up to three/);
+ assert.ok(prompt.text.startsWith('Note title: Example\n\nNote content:\n'));
+ assert.equal([...prompt.text.slice(prompt.text.indexOf('Note content:\n')+'Note content:\n'.length)].length,4000);
+});
+test('note suggestion parser accepts numbered and bulleted lines, deduplicates and caps at three',()=>{
+ assert.deepEqual(noteSuggestionPrompts('1. Review links\n- Review links\n* Add tags\n3) Check headings\n4. More'),['Review links','Add tags','Check headings']);
+ assert.deepEqual(noteSuggestionPrompts('• Summarize\n  2. Find gaps\n'),['Summarize','Find gaps']);
+});
+test('note suggestion parser drops empty and overlong lines and accepts plain lines',()=>{
+ assert.deepEqual(noteSuggestionPrompts('\n- \n1. '+ 'x'.repeat(81)+'\n- '+ 'y'.repeat(80)+'\nSummarize\n- Summarize\nExplore links'),['y'.repeat(80),'Summarize','Explore links']);
+});
 test('summary input includes the reason and changed words, without collapsed gaps',()=>{
  const before='secret\n2\n3\n4\n5\n6\nold\n7\n8\n9\n10\n11\n12';
  const input=changeText(['Update'],wordDiff(before,before.replace('old','new')));
@@ -114,6 +127,7 @@ class ElementStub{
  createDiv(options?:{text?:string}){return this.createEl('div',options);}
  setText(value:string){this.text=value;}
  remove(){this.isConnected=false;}
+ querySelector(){return null;}
 }
 
 test('view fills the collapsed summary, inserts chips without sending and reuses a batch summary',async()=>{
@@ -137,6 +151,64 @@ test('view fills the collapsed summary, inserts chips without sending and reuses
  for(let i=0;i<2;i++)view.summarizeEdit(new ElementStub(),batch,wordDiff('a','b'));
  assert.deepEqual(calls,['tldr','followUps','editSummaries']);
  assert.deepEqual(view.history,[]);
+});
+
+test('note suggestions debounce, fill the composer, and reuse path/mtime cache entries',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {ButlerView}=await loadMain();
+ const file={path:'A.md',basename:'A',stat:{mtime:1}};
+ let active={file,editor:{getValue:()=> 'A'.repeat(5000)}};
+ let calls=0,payload='';
+ const butler={prefs:{...DEFAULTS},allowedNote:()=>true,assist:{run:async(_feature:string,request:{text:string})=>{
+  calls++;payload=request.text;return '1. Review links\n- Summarize';
+ }}};
+ const view=new ButlerView({app:{}},butler);
+ view.app={workspace:{getActiveViewOfType:()=>active}};
+ view.feed=new ElementStub();
+ view.composer={value:'',focus:()=>{}};
+ view.resizeComposer=()=>{};
+ view.scheduleNoteSuggestions();
+ t.mock.timers.tick(799);
+ assert.equal(calls,0);
+ t.mock.timers.tick(1);
+ await Promise.resolve();await Promise.resolve();
+ assert.equal(calls,1);
+ assert.ok(payload.startsWith('Note title: A\n\nNote content:\n'));
+ assert.equal(payload.length,'Note title: A\n\nNote content:\n'.length+4000);
+ const row=view.feed.children[0];
+ assert.deepEqual(row.children.map((child:ElementStub)=>child.text),['Review links','Summarize']);
+ row.children[0].onclick();
+ assert.equal(view.composer.value,'Review links');
+ active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'B'}};
+ view.scheduleNoteSuggestions();
+ active={file,editor:{getValue:()=> 'A'.repeat(5000)}};
+ view.scheduleNoteSuggestions();
+ t.mock.timers.tick(800);
+ assert.equal(calls,1);
+ assert.deepEqual(view.feed.children.at(-1)?.children.map((child:ElementStub)=>child.text),['Review links','Summarize']);
+});
+
+test('note suggestion requests are aborted when the active note changes',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {ButlerView}=await loadMain();
+ const first={path:'A.md',basename:'A',stat:{mtime:1}};
+ let active={file:first,editor:{getValue:()=> 'Note'}};
+ let signal!:AbortSignal;
+ const butler={prefs:{...DEFAULTS},allowedNote:()=>true,assist:{run:(_feature:string,request:{signal:AbortSignal})=>{
+  signal=request.signal;
+  return new Promise<null>(resolve=>signal.addEventListener('abort',()=>resolve(null),{once:true}));
+ }}};
+ const view=new ButlerView({app:{}},butler);
+ view.app={workspace:{getActiveViewOfType:()=>active}};
+ view.feed=new ElementStub();
+ view.composer={value:'',focus:()=>{}};
+ view.resizeComposer=()=>{};
+ view.scheduleNoteSuggestions();
+ t.mock.timers.tick(800);
+ await Promise.resolve();
+ active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'Other'}};
+ view.scheduleNoteSuggestions();
+ assert.equal(signal.aborted,true);
 });
 
 test('quick action suggestions only stage deferred batches on click and skip excluded notes',async()=>{
