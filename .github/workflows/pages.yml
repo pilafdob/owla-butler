@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - '!site/social/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
@@ -24,9 +25,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Stage site without internal social drafts
+        run: |
+          mkdir -p "${{ runner.temp }}/pages-site"
+          cp -R site/. "${{ runner.temp }}/pages-site/"
+          rm -rf "${{ runner.temp }}/pages-site/social"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: site
+          path: ${{ runner.temp }}/pages-site
   deploy:
     needs: build
     runs-on: ubuntu-latest

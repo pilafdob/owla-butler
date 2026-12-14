@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0 (unreleased)
+## 4.0.0
 
 Adds Google Gemini through the Antigravity CLI and brings each provider in line with the provider terms review of 2026-12-12. Settings migrate automatically.
 
@@ -30,6 +30,7 @@ Adds Google Gemini through the Antigravity CLI and brings each provider in line 
 
 ### Fixed
 
+- **Print styles for Export to PDF** use `page-break-inside` and `page-break-after` instead of `break-inside` and `break-after`, which the Community scan reported as only partly supported. The result is the same.
 - README: Siri AI offers Apple's on-device model and falls back to it when Private Cloud Compute is unavailable.
 
 ### Known limits

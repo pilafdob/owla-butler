@@ -167,6 +167,8 @@
       }
       review.setAttribute('data-done', '');
       raw.hidden = true;
+      diffBtn.setAttribute('aria-expanded', 'false');
+      diffBtn.textContent = 'View diff';
       setAsks();
       var next = asks.filter(function (a) { return !a.disabled; })[0];
       if (next && demo.contains(document.activeElement)) next.focus();
@@ -205,6 +207,9 @@
     demo.dataset.ready = 'true';
   }
 
+  // A transition skipped because another one started rejects its promises; the DOM update still happens.
+  var quiet = function (vt) { var no = function () {}; vt.ready.catch(no); vt.finished.catch(no); vt.updateCallbackDone.catch(no); };
+
   /* ---------- Tabs (providers and feature tour) ----------
      Roving tabindex, selection follows focus, panels found by aria-labelledby. */
   document.querySelectorAll('[role="tablist"]').forEach(function (list) {
@@ -225,9 +230,12 @@
       t.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
     };
     // A cross-fade between panels where View Transitions exist; an instant swap elsewhere.
+    // The tab the latest click asked for; the DOM catches up when the transition's callback runs.
+    var wanted = tabs.filter(function (x) { return x.getAttribute('aria-selected') === 'true'; })[0];
     var change = function (t) {
-      if (t.getAttribute('aria-selected') === 'true') return;
-      if (document.startViewTransition && !reduce.matches) document.startViewTransition(function () { select(t, false); });
+      if (t === wanted) return;
+      wanted = t;
+      if (document.startViewTransition && !reduce.matches) quiet(document.startViewTransition(function () { select(t, false); }));
       else select(t, false);
     };
     list.addEventListener('click', function (e) {
@@ -297,7 +305,7 @@
     themeBtn.addEventListener('click', function () {
       var light = meta.content !== 'light';
       var go = function () { applyTheme(light); };
-      if (document.startViewTransition && !reduce.matches) document.startViewTransition(go); else go();
+      if (document.startViewTransition && !reduce.matches) quiet(document.startViewTransition(go)); else go();
       try { if (light) localStorage.setItem('owla-theme', 'light'); else localStorage.removeItem('owla-theme'); } catch (e) {}
     });
     window.addEventListener('storage', function (e) { if (e.key === 'owla-theme') applyTheme(e.newValue === 'light'); });
