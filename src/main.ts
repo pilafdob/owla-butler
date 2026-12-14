@@ -45,6 +45,7 @@ import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry} from './chat-ui';
+import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
@@ -57,7 +58,8 @@ const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
 const MAX_AUTO_RETRIES=4;
 const CONNECT_FIRST='Choose Connect for this provider in OWLA Butler settings first.';
-type ChangeCardUpdate=(status:string,activate?:(()=>void)|null)=>void;
+/** Updates a change card: its status line and click action; optionally an explicit state, a detail such as the word count, and an Undo action (null removes it). */
+type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null})=>void;
 type ProposedRemoval={review:RemovalReview;requires?:string[]};
 type OrganizationDraft={review?:OrganizationReview;removals?:ProposedRemoval[]};
 type RelatedReview={container:HTMLElement;decisions:Map<string,'pending'|'accepted'|'declined'>};
@@ -1178,6 +1180,10 @@ export class ButlerView extends ItemView {
  private selectingRoute=false;
  private readonly sourceLinks=new Map<string,{path:string;fragment:string}>();
  private readonly editCards=new WeakMap<EditBatch,ChangeCardUpdate>();
+ /** The review-area card of each pending note edit, rebuilt with the area. */
+ private pendingCards=new Map<EditBatch,HTMLElement>();private decidingAll=false;
+ /** A failure or staleness shown on a pending card; kept across review-area rebuilds. */
+ private readonly cardProblems=new WeakMap<EditBatch,{state:CardState;message:string}>();
  private organizationSummary?:HTMLElement;
  private relatedReview?:RelatedReview;
  private readonly removalDrafts=new Map<RemovalReview,{update:ChangeCardUpdate;requires:string[]}>();
@@ -1549,16 +1555,34 @@ export class ButlerView extends ItemView {
   return heading;
  }
  private changeCard(container:HTMLElement,path:string,status:string,activate:(()=>void)|null,folder=false):ChangeCardUpdate{
-  const button=container.createEl('button',{cls:'owla-change-card',attr:{type:'button'}});
+  const row=container.createDiv('owla-change-row');
+  const button=row.createEl('button',{cls:'owla-change-card',attr:{type:'button'}});
   const icon=button.createSpan({cls:'owla-change-icon',attr:{'aria-hidden':'true'}});
   setIcon(icon,folder?'folder':'file-text');
   const details=button.createSpan({cls:'owla-change-details'});
   details.createSpan({text:path,cls:'owla-change-path'});
-  const state=details.createSpan({cls:'owla-change-status'});
-  const update:ChangeCardUpdate=(label,action=activate)=>{
-   state.setText(label);
+  const line=details.createSpan({cls:'owla-change-line'});
+  const pill=line.createSpan({cls:'owla-state-pill'});
+  const state=line.createSpan({cls:'owla-change-status'});
+  let undoButton:HTMLButtonElement|undefined;
+  const update:ChangeCardUpdate=(label,action=activate,extra={})=>{
+   const current=extra.state??cardState(label);
+   row.dataset.state=current;
+   pill.setText(CARD_STATE_LABEL[current]);
+   state.setText(extra.detail?label+' · '+extra.detail:label);
    button.disabled=!action;
    button.onclick=action;
+   if(extra.undo===null){undoButton?.remove();undoButton=undefined;}
+   else if(extra.undo){
+    const undo=extra.undo;
+    undoButton??=row.createEl('button',{cls:'owla-change-undo',text:'Undo',attr:{type:'button','aria-label':'Undo the accepted edit to '+path}});
+    undoButton.disabled=false;
+    undoButton.onclick=()=>{
+     const control=undoButton;if(!control||control.disabled)return;
+     control.disabled=true;
+     void undo().then(done=>{if(!done)control.disabled=false;},()=>{control.disabled=false;});
+    };
+   }
   };
   update(status);
   return update;
@@ -2847,31 +2871,121 @@ export class ButlerView extends ItemView {
   this.status.setText(message);
  }
 
- async decideEdit(batch: EditBatch, keep: boolean) {
+ async decideEdit(batch: EditBatch, keep: boolean, quiet=false):Promise<boolean> {
   const edit = batch.edit;
+  const diff = this.editWordDiff(edit);
   try {
-   if (!await this.butler.resolveEdit(batch, keep)) return;
+   if (!await this.butler.resolveEdit(batch, keep)) return false;
    this.relatedReview?.decisions.set(edit.path, keep ? 'accepted' : 'declined');
    const changeCard = this.editCards.get(batch);
    const open = () => void this.openChangedPath(edit.path);
-   changeCard?.(keep ? (edit.create ? 'Created' : 'Edited') : edit.create ? 'Draft declined' : 'Edit declined', !keep && edit.create ? null : open);
-   if (keep && edit.create) this.latestUndo = null;
-   if (keep && !edit.create) this.latestUndo = async () => {
-    try {
-     await this.butler.restoreEdit(edit);
-     this.latestUndo = null;
-     changeCard?.('Edit undone', open);
-     new Notice('Accepted edit undone.');
-    } catch (e) {
-     new Notice(friendlyError(e));
-    }
-   };
-   new Notice(keep ? (edit.create ? 'Created ' + edit.path : 'Changes accepted.') : 'Changes declined.');
+   const detail = keep && diff ? wordCountLabel(diff) : undefined;
+   if (keep && !edit.create) {
+    // Each accepted edit keeps its own Undo for the rest of the session. The
+    // restore refuses when the note changed after this edit (assertFresh in writeEdit).
+    const undo = async ():Promise<boolean> => {
+     if (this.controller || this.awaitingReview) {
+      new Notice('Finish the current reply and resolve pending changes first.');
+      return false;
+     }
+     try {
+      await this.butler.restoreEdit(edit);
+      if (this.latestUndo === latest) this.latestUndo = null;
+      changeCard?.('Edit undone', open, {undo:null});
+      new Notice('Accepted edit undone.');
+      return true;
+     } catch (e) {
+      new Notice(friendlyError(e));
+      return false;
+     }
+    };
+    const latest = async () => { await undo(); };
+    this.latestUndo = latest;
+    changeCard?.('Edited', open, {detail, undo});
+   } else {
+    if (keep) this.latestUndo = null;
+    changeCard?.(keep ? 'Created' : edit.create ? 'Draft declined' : 'Edit declined', !keep && edit.create ? null : open, {detail});
+   }
+   if (!quiet) new Notice(keep ? (edit.create ? 'Created ' + edit.path : 'Changes accepted.') : 'Changes declined.');
    this.renderPendingEdits();
    if (!this.awaitingReview) this.status.setText('Ready for your next message');
+   return true;
   } catch (e) {
-   new Notice(friendlyError(e));
+   const message = friendlyError(e);
+   new Notice(message);
+   this.markPendingCard(batch, 'failed', message);
+   return false;
   }
+ }
+ /** Accept or decline every pending note edit in order, stopping at the first one that fails. */
+ private async decideAllEdits(keep:boolean){
+  if (this.decidingAll) return;
+  this.decidingAll = true;
+  let done = 0;
+  try {
+   for (const batch of [...this.butler.pendingEdits]) {
+    if (!this.butler.pendingEdits.includes(batch)) continue;
+    if (!await this.decideEdit(batch, keep, true)) break;
+    done++;
+   }
+  } finally {
+   this.decidingAll = false;
+   this.pendingSignature = '';
+   this.renderPendingEdits();
+  }
+  const left = this.butler.pendingEdits.length;
+  new Notice((keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.'));
+ }
+ /** The inline word diff for a plain Markdown edit, or null for drawings, canvases, bases and very large notes. */
+ private editWordDiff(edit:Proposal):WordDiff|null {
+  const lower = edit.path.toLowerCase();
+  if (!lower.endsWith('.md') || isExcalidrawPath(edit.path) || isExcalidrawNote(edit.before) || isExcalidrawNote(edit.after)) return null;
+  if (edit.before.length + edit.after.length > 400_000) return null;
+  try { return wordDiff(edit.create ? '' : edit.before, edit.after); } catch { return null; }
+ }
+ private markPendingCard(batch:EditBatch, state:CardState, message:string) {
+  this.cardProblems.set(batch, {state, message});
+  const card = this.pendingCards.get(batch);
+  if (!card) return;
+  card.dataset.state = state;
+  card.querySelector('.owla-state-pill')?.setText(CARD_STATE_LABEL[state]);
+  card.querySelector('.owla-card-problem')?.remove();
+  card.createEl('p', {text:message, cls:'owla-card-problem'});
+  for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = false;
+ }
+ private renderWordDiff(parent:HTMLElement, diff:WordDiff) {
+  const body = parent.createDiv({cls:'owla-word-diff', attr:{'aria-label':'Changes: ' + wordCountLabel(diff)}});
+  for (const block of diff.blocks) {
+   if (block.kind === 'same') body.createSpan({text:block.text});
+   else if (block.kind === 'gap') {
+    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's') + ' …', attr:{type:'button'}});
+    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); };
+   } else for (const part of block.parts) {
+    if (part.type === 'same') body.createSpan({text:part.text});
+    else if (part.type === 'add') body.createEl('ins', {text:part.text, cls:'owla-diff-add'});
+    else body.createEl('del', {text:part.text, cls:'owla-diff-del'});
+   }
+  }
+  if (diff.truncated) body.createDiv({text:'Diff shortened. Open the full diff to see every change.', cls:'owla-change-status'});
+ }
+ /** Marks a pending card out of date when the note no longer matches what the edit expects. */
+ private async checkPendingFreshness(batch:EditBatch) {
+  const {edit} = batch;
+  if (edit.create) return;
+  let current:string;
+  try { current = await this.butler.currentText(edit.path); } catch { return; }
+  if (!this.butler.pendingEdits.includes(batch)) return;
+  const expected = batch.deferred ? edit.before : edit.after;
+  const plain = edit.path.toLowerCase().endsWith('.md') && !isExcalidrawPath(edit.path) && !isExcalidrawNote(edit.before);
+  const same = plain ? noteText(current) === noteText(expected) : current === expected;
+  if (!same) { this.markPendingCard(batch, 'stale', 'The note changed since this edit was proposed. Accepting may be refused; ask for a fresh edit if it is.'); return; }
+  if (this.cardProblems.get(batch)?.state !== 'stale') return;
+  this.cardProblems.delete(batch);
+  const card = this.pendingCards.get(batch);
+  if (!card) return;
+  card.dataset.state = 'pending';
+  card.querySelector('.owla-state-pill')?.setText(CARD_STATE_LABEL.pending);
+  card.querySelector('.owla-card-problem')?.remove();
  }
 
  /** Identity tokens for the review signature: staged batches, reviews and plugin
@@ -2884,7 +2998,7 @@ export class ButlerView extends ItemView {
  private reviewSignature(){
   const butler=this.butler,org=butler.organization;
   const parts:(string|number)[]=[
-   butler.reviewBlocked?1:0,butler.pendingLoadError,this.converting,this.applyingPluginChange?1:0,this.removing?1:0,this.controller?1:0,
+   butler.reviewBlocked?1:0,butler.pendingLoadError,this.converting,this.decidingAll?1:0,this.applyingPluginChange?1:0,this.removing?1:0,this.controller?1:0,
    this.annotationDrafts.size,this.pluginDrafts.size,this.removalDrafts.size,
    this.relatedReview?this.reviewToken(this.relatedReview.container):0,
    org.blocked?1:0,org.busy?1:0,org.loadError??'',
@@ -2957,22 +3071,44 @@ export class ButlerView extends ItemView {
    }).open();
    return;
   }
-  for (const batch of this.butler.pendingEdits) {
+  this.pendingCards=new Map();
+  const pendingEdits=this.butler.pendingEdits;
+  if (pendingEdits.length > 1) {
+   const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-label':'All pending edits'}});
+   bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count'});
+   const acceptAll = bar.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
+   const declineAll = bar.createEl('button',{text:'Decline all',attr:{type:'button'}});
+   acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy();
+   acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
+   declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
+  }
+  for (const batch of pendingEdits) {
    const {edit,reasons} = batch;
    const card = this.pendingArea.createDiv('owla-edit-card');
-   card.createDiv({text:edit.create?'New note for review':'Pending changes',cls:'owla-edit-title'});
+   this.pendingCards.set(batch, card);
+   card.dataset.state = 'pending';
+   const header = card.createDiv('owla-edit-header');
+   header.createDiv({text:edit.create?'New note for review':'Pending changes',cls:'owla-edit-title'});
+   header.createSpan({text:CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
    card.createDiv({text:edit.path,cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
+   const diff = this.editWordDiff(edit);
+   if (diff) this.renderWordDiff(card, diff);
    const row = card.createDiv('owla-message-actions');
    const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
    const decline = row.createEl('button',{text:'Decline'});
    row.createEl('button',{text:'View diff'}).onclick = () => new EditDiff(this.app,this.butler,batch).open();
+   accept.disabled = decline.disabled = this.decidingAll;
    const decide = async (keep:boolean) => {
     accept.disabled = decline.disabled = true;
     await this.decideEdit(batch, keep);
    };
    accept.onclick = () => void decide(true);
    decline.onclick = () => void decide(false);
+   const problem = this.cardProblems.get(batch);
+   if (problem) this.markPendingCard(batch, problem.state, problem.message);
+   accept.disabled = decline.disabled = this.decidingAll;
+   void this.checkPendingFreshness(batch);
   }
   const organization=this.butler.organization;
   if(organization.loadError){

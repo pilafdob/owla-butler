@@ -462,3 +462,31 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 /* The effort menu sits beside the model button with the same fill. */
 .owla-toolbar select.owla-effort { background-color: var(--interactive-normal); border: 0; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-toolbar select.owla-effort:hover:enabled { background-color: var(--interactive-hover); }
+
+/* Change cards: state colour, pill, Undo, inline word diff and the bulk bar (5.0). */
+.owla-change-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; --owla-state: var(--interactive-accent); }
+.owla-change-row > .owla-change-card { flex: 1; }
+.owla-change-summary .owla-change-row > .owla-change-card,
+.owla-edit-card[data-state] { border-left: 3px solid var(--owla-state); background: color-mix(in srgb, var(--owla-state) 6%, var(--background-secondary)); }
+.owla-edit-card[data-state] { --owla-state: var(--interactive-accent); }
+:is(.owla-change-row, .owla-edit-card)[data-state="applied"] { --owla-state: var(--color-green); }
+:is(.owla-change-row, .owla-edit-card)[data-state="failed"] { --owla-state: var(--color-red); }
+:is(.owla-change-row, .owla-edit-card)[data-state="stale"] { --owla-state: var(--color-orange); }
+:is(.owla-change-row, .owla-edit-card):is([data-state="declined"], [data-state="undone"]) { --owla-state: var(--text-faint); opacity: .72; }
+.owla-change-row[data-state="declined"] .owla-change-path { text-decoration: line-through; }
+@media (prefers-reduced-motion: no-preference) {
+ .owla-change-row > .owla-change-card, .owla-edit-card[data-state] { transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease; }
+}
+.owla-change-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.owla-state-pill { flex: none; padding: 0 6px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--owla-state, var(--interactive-accent)) 16%, transparent); color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.6; }
+.owla-change-undo { flex: none; align-self: center; height: 25px; padding: 2px 8px; font-size: var(--font-ui-smaller); box-shadow: none; }
+.owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.owla-card-problem { margin: 6px 0 0; color: var(--owla-state); font-size: var(--font-ui-smaller); }
+.owla-edit-card[data-state="stale"] .owla-card-problem { color: var(--text-normal); }
+.owla-word-diff { max-height: 240px; overflow: auto; margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); font-family: var(--font-text); font-size: var(--font-ui-small); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
+.owla-word-diff .owla-diff-del { background: rgba(var(--color-red-rgb), .18); text-decoration: line-through; color: var(--text-muted); }
+.owla-diff-gap { display: block; width: 100%; height: auto; margin: 2px 0; padding: 1px 4px; border: 0; box-shadow: none; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
+.owla-bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); }
+.owla-bulk-count { flex: 1; min-width: 90px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.owla-bulk-bar button { height: 25px; padding: 2px 8px; font-size: var(--font-ui-smaller); }

@@ -37,12 +37,13 @@ before(async()=>{({Butler,ButlerView,obsidian}=await loadMain());});
 
 /** A recording element: enough DOM for the review-area rebuild, with counters. */
 function el(){
- const node:any={empties:0,removed:0,cards:0,children:[] as any[],appended:[] as any[],focused:false,
+ const node:any={empties:0,removed:0,cards:0,children:[] as any[],appended:[] as any[],focused:false,dataset:{} as Record<string,string>,
   empty(){node.empties++;node.children.length=0;},
   remove(){node.removed++;},
   append(...items:any[]){node.appended.push(...items);node.children.push(...items);},
   createDiv(opts?:any){const c=el();node.children.push(c);if(opts==='owla-edit-card'||opts?.cls==='owla-edit-card')node.cards++;return c;},
   createEl(tag:string,opts?:any){const c=el();c.tag=tag;node.children.push(c);return c;},
+  createSpan(){const c=el();node.children.push(c);return c;},
   querySelector(sel:string){return sel==='button'?{focus(){node.focused=true;}}:null;},
   scrollIntoView(){},
  };
