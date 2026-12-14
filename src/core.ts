@@ -43,6 +43,8 @@ export interface ButlerSettings {
  showRoutingDetails:boolean;
  webSearch:boolean;
  pluginInterconnectivity:boolean;
+ /** Keep chat history: auto-save each finished chat instead of requiring a manual save. */
+ keepChatHistory:boolean;
  /** Canvas pictures are taken by laying the canvas over the window for a moment; off keeps Canvas text-only. */
  visualScreenshots:boolean;
  diffView:DiffView;
@@ -78,6 +80,7 @@ export const DEFAULTS:ButlerSettings={
  showRoutingDetails:false,
  webSearch:true,
  pluginInterconnectivity:false,
+ keepChatHistory:true,
  visualScreenshots:true,
  diffView:'none',
  storageRoot:'',
@@ -147,7 +150,8 @@ export function migrateSettings(value:unknown):ButlerSettings{
    automaticProvider:automatic,
    automaticRouting:automatic,
    webSearch:data.webSearch!==false,
-   pluginInterconnectivity:data.pluginInterconnectivity===true
+   pluginInterconnectivity:data.pluginInterconnectivity===true,
+   keepChatHistory:data.keepChatHistory!==false
   }:{})};
 }
 export function disableAutomaticSelectionOutsideMac(settings:ButlerSettings,platform=process.platform):ButlerSettings{

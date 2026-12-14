@@ -1,5 +1,153 @@
 export type ChatRoleMessage={role:'user'|'assistant'};
 
+/** The saved-chat fields the history UI needs; a saved chat satisfies this structurally. */
+export interface ChatSummary{
+ id:string;
+ title:string;
+ created:string;
+ messages:readonly {role:'user'|'assistant';content:string;display?:string}[];
+}
+
+const DAY_MS=86_400_000;
+
+function startOfDay(value:number):number{
+ const date=new Date(value);
+ date.setHours(0,0,0,0);
+ return date.getTime();
+}
+
+/** A short, local label for when a saved chat was created: Today, Yesterday, or a date. */
+export function relativeChatDate(created:string,now=Date.now()):string{
+ const stamp=new Date(created).getTime();
+ if(!Number.isFinite(stamp))return '';
+ const days=Math.round((startOfDay(now)-startOfDay(stamp))/DAY_MS);
+ if(days<=0)return 'Today';
+ if(days===1)return 'Yesterday';
+ return new Date(stamp).toLocaleDateString();
+}
+
+/** Groups saved chats newest first into Today, the previous 7 days and Older. Empty groups are omitted. */
+export function groupChatsByDate(chats:readonly ChatSummary[],now=Date.now()):readonly {label:string;chats:ChatSummary[]}[]{
+ const groups:{label:string;chats:ChatSummary[]}[]=[
+  {label:'Today',chats:[]},
+  {label:'Previous 7 days',chats:[]},
+  {label:'Older',chats:[]},
+ ];
+ const today=startOfDay(now);
+ for(const chat of chats){
+  const stamp=new Date(chat.created).getTime();
+  const days=Number.isFinite(stamp)?Math.round((today-startOfDay(stamp))/DAY_MS):Infinity;
+  const group=days<=0?groups[0]:days<=7?groups[1]:groups[2];
+  group.chats.push(chat);
+ }
+ return groups.filter(group=>group.chats.length>0);
+}
+
+/** Case-insensitive search across the title and every message's text. Empty query returns the list unchanged. */
+export function filterSavedChats(chats:readonly ChatSummary[],query:string):ChatSummary[]{
+ const needle=query.trim().toLowerCase();
+ if(!needle)return [...chats];
+ return chats.filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)));
+}
+
+/** The first user message as an automatic title: one line, at most 60 characters. */
+export function autoChatTitle(messages:readonly {role:string;content:string;display?:string}[]):string{
+ const first=messages.find(message=>message.role==='user');
+ const text=(first?.display??first?.content??'').replace(/\s+/g,' ').trim();
+ return text.slice(0,60)||'Untitled chat';
+}
+
+/** The @-token being typed at the caret, from an @ at the start or after whitespace to the end of the word. */
+export function mentionQueryAt(text:string,caret:number):{start:number;end:number;query:string}|null{
+ if(caret<0||caret>text.length)return null;
+ let end=caret;
+ while(end<text.length&&!/\s/.test(text[end]))end++;
+ let start=end;
+ while(start>0&&!/\s/.test(text[start-1]))start--;
+ if(text[start]!=='@')return null;
+ return {start,end,query:text.slice(start+1,end)};
+}
+
+/** Subsequence distance between a query and a target; -1 when the query is not a subsequence. */
+function subsequence(query:string,target:string):number{
+ let at=0,gaps=0,last=-1;
+ for(const char of query){
+  const found=target.indexOf(char,at);
+  if(found===-1)return -1;
+  if(last!==-1&&found!==last+1)gaps++;
+  last=found;at=found+1;
+ }
+ return gaps;
+}
+
+/** Higher is better. Path segments count separately so matching a file name beats scanning a long path. */
+export function mentionScore(query:string,target:string):number{
+ const q=query.toLowerCase();
+ if(!q)return 1;
+ const base=target.slice(target.lastIndexOf('/')+1).toLowerCase();
+ let best=0;
+ for(const candidate of [target.toLowerCase(),base]){
+  if(candidate===q)best=Math.max(best,1000);
+  else if(candidate.startsWith(q))best=Math.max(best,900-q.length);
+  else if(candidate.includes(q))best=Math.max(best,800);
+  else {
+   const gaps=subsequence(q,candidate);
+   if(gaps!==-1)best=Math.max(best,600-gaps*10);
+  }
+ }
+ return best;
+}
+
+export interface MentionMatch{path:string;isFolder:boolean;score:number}
+
+/**
+ * Vault notes and folders matching the text after @. Notes come first, then
+ * folders, up to limit rows; the remaining slots are filled from folders when
+ * fewer notes match. Excluded entries are filtered by the caller.
+ */
+export function mentionMatches(notes:readonly string[],folders:readonly string[],query:string,limit=20):MentionMatch[]{
+ const capped=Math.max(0,limit);
+ const score=(path:string)=>mentionScore(query,path);
+ const noteMatches=notes
+  .map(path=>({path,isFolder:false,score:score(path)}))
+  .filter(match=>match.score>0)
+  .sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+ const folderMatches=folders
+  .map(path=>({path,isFolder:true,score:score(path)}))
+  .filter(match=>match.score>0)
+  .sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+ const noteCount=Math.min(noteMatches.length,capped);
+ return [...noteMatches.slice(0,noteCount),...folderMatches.slice(0,capped-noteCount)].slice(0,capped);
+}
+
+export interface ToolCallGroup{name:string;count:number}
+
+/** Groups tool calls by name in first-use order so repeated calls can be summarised. */
+export function groupToolCalls(entries:readonly {name:string}[]):ToolCallGroup[]{
+ const groups:ToolCallGroup[]=[];
+ const positions=new Map<string,number>();
+ for(const {name} of entries){
+  const existing=positions.get(name);
+  if(existing===undefined){
+   positions.set(name,groups.length);
+   groups.push({name,count:1});
+  }else groups[existing].count++;
+ }
+ return groups;
+}
+
+/** "Used read_note" for one call, "Used 3 tools" when the same tool was called several times. */
+export function toolSummaryLabel(name:string,count:number):string{
+ return count===1?'Used '+name:'Used '+count+' tools';
+}
+
+/** Whole seconds spent before the first text, or until the reply ended when it never streamed text. */
+export function thoughtSeconds(startMs:number,firstTextAtMs:number|undefined,endMs=Date.now()):number{
+ const end=firstTextAtMs??endMs;
+ if(!Number.isFinite(startMs)||!Number.isFinite(end))return 0;
+ return Math.max(0,Math.floor((end-startMs)/1000));
+}
+
 /** A stable, second-level label for the working state of a streamed reply. */
 export function formatElapsedLabel(elapsedMs:number,hasText:boolean):string{
  const seconds=Number.isFinite(elapsedMs)?Math.max(0,Math.floor(elapsedMs/1000)):0;
