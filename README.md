@@ -41,6 +41,8 @@ OWLA Butler is a native Obsidian AI assistant sidebar (AI chat for your notes) t
 
 > Desktop Obsidian 1.14.5+ on macOS or Windows. Linux and mobile are not supported yet.
 
+The welcome dialog introduces OWLA, explains privacy and usage limits, and lets you adjust Smart Assist. It opens on first install and after major or minor updates. Turn off **Show what's new after updates** in **General**, or run **Show welcome and what's new** from the command palette to revisit it anytime.
+
 ## Requirements and cost
 
 - **Desktop Obsidian 1.14.5 or newer on macOS or Windows.** Linux and mobile are not yet supported.
