@@ -1,12 +1,39 @@
-// OWLA Butler site: the playable demo, tabs, tool filters and copy button.
+// OWLA Butler site: the walkthrough and playable demo, tabs, tool filters, version history and copy button.
 // No tracking, no network requests. Without JavaScript every section still reads as a still page.
 (function () {
   'use strict';
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var root = document.documentElement;
+  var osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // One source of truth for motion: the attribute the head script set, which the motion button changes.
+  var reduce = { get matches() { return root.dataset.motion === 'reduce'; } };
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, reduce.matches ? 0 : ms); }); };
 
-  /* ---------- The playable demo ----------
-     A simulation of OWLA's review flow. Each request touches its own part of the note,
+  /* ---------- Motion button ----------
+     Follows the system setting until pressed; a press is stored in this browser. */
+  var motionBtn = document.querySelector('[data-motion-toggle]');
+  var showMotion = function () { if (motionBtn) motionBtn.setAttribute('aria-pressed', String(reduce.matches)); };
+  if (motionBtn) {
+    showMotion();
+    motionBtn.addEventListener('click', function () {
+      var next = reduce.matches ? 'full' : 'reduce';
+      root.dataset.motion = next;
+      try { localStorage.setItem('owla-motion', next); } catch (e) {}
+      showMotion();
+      document.dispatchEvent(new CustomEvent('owla-motion'));
+    });
+    osReduce.addEventListener('change', function () {
+      var stored = null;
+      try { stored = localStorage.getItem('owla-motion'); } catch (e) {}
+      if (stored) return;
+      root.dataset.motion = osReduce.matches ? 'reduce' : 'full';
+      showMotion();
+      document.dispatchEvent(new CustomEvent('owla-motion'));
+    });
+  }
+
+  /* ---------- The walkthrough and the playable demo ----------
+     A simulation of OWLA 5.0's review flow. The scroll position picks a scripted scene;
+     the last scene hands the window over. Each request touches its own part of the note,
      so accepted changes stay while the visitor tries the others. */
   var demo = document.querySelector('.demo');
   if (demo) {
@@ -14,21 +41,26 @@
     var blocks = {};
     demo.querySelectorAll('[data-block]').forEach(function (b) { blocks[b.dataset.block] = b; });
     var asks = Array.prototype.slice.call(demo.querySelectorAll('[data-ask]'));
-    var user = $('[data-user]'), reply = $('[data-reply]'), activity = $('[data-activity]');
-    var review = $('[data-review]'), reviewPath = $('[data-review-path]'), reviewState = $('[data-review-state]');
+    var user = $('[data-user]'), label = $('[data-label]'), reply = $('[data-reply]'), activity = $('[data-activity]');
+    var stream = $('[data-stream]'), elapsed = $('[data-elapsed]'), send = $('[data-send]');
+    var card = $('[data-card]'), cardTitle = $('[data-card-title]'), pill = $('[data-pill]'), cardPath = $('[data-card-path]');
+    var cardReason = $('[data-card-reason]'), wdiff = $('[data-wdiff]'), actions = $('[data-actions]');
+    var row = $('[data-row]'), rowPath = $('[data-row-path]'), rowPill = $('[data-row-pill]'), rowStatus = $('[data-row-status]'), undoBtn = $('[data-act="undo"]');
     var raw = $('[data-raw-diff]'), diffBtn = $('[data-act="diff"]');
-    var hint = $('[data-hint]'), status = demo.querySelector('[data-status]'), reset = demo.querySelector('[data-reset]');
+    var status = demo.querySelector('[data-status]'), reset = demo.querySelector('[data-reset]');
     var tab = $('[data-path-tab]');
     var typed = $('[data-typed]'), ph = $('[data-ph]');
 
+    // Word diffs as OWLA 5.0 builds them (diffLines, then diffWordsWithSpace), with its word counts.
     var S = {
       budget: {
         prompt: 'Turn the budget into a table with a total row.',
         reply: 'I’ve set up a pending edit that turns the Budget section into a table with a <strong>Total</strong> row of 335. Your note changes only once you accept it.',
         tools: ['read note', 'propose edit'],
-        state: 'Edited · awaiting review',
-        accepted: 'Accepted · the table is in the note',
+        reason: 'Budget as a table with a total row',
+        words: '+33 −9 words',
         blocks: ['budget'],
+        parts: [['a', '| Item | Cost |\n| --- | ---: |\n| '], ['s', 'Gravel and edging'], ['d', ':'], ['s', ' '], ['a', '| '], ['s', '180'], ['a', ' |'], ['s', '\n'], ['a', '| '], ['s', 'Plants'], ['d', ':'], ['s', ' '], ['a', '| '], ['s', '95'], ['a', ' |'], ['s', '\n'], ['a', '| '], ['s', 'Rain barrel'], ['d', ':'], ['s', ' '], ['a', '| '], ['s', '60'], ['a', ' |'], ['s', '\n'], ['a', '| **Total** | **335** |']],
         diff: [['d', 'Gravel and edging: 180'], ['d', 'Plants: 95'], ['d', 'Rain barrel: 60'],
           ['a', '| Item | Cost |'], ['a', '| --- | ---: |'], ['a', '| Gravel and edging | 180 |'],
           ['a', '| Plants | 95 |'], ['a', '| Rain barrel | 60 |'], ['a', '| **Total** | **335** |']]
@@ -37,9 +69,10 @@
         prompt: 'Make the open questions tasks I can tick off.',
         reply: 'I’ve staged an edit that turns both open questions into tasks. The wording stays the same; only the list markers change.',
         tools: ['read note', 'propose edit'],
-        state: 'Edited · awaiting review',
-        accepted: 'Accepted · the questions are tasks now',
+        reason: 'Open questions as tasks',
+        words: '+21 −17 words',
         blocks: ['questions'],
+        parts: [['s', '- '], ['a', '[ ] '], ['s', 'Does lavender survive the shady end?\n- '], ['a', '[ ] '], ['s', 'Do we need a permit for the rain barrel?']],
         diff: [['d', '- Does lavender survive the shady end?'], ['d', '- Do we need a permit for the rain barrel?'],
           ['a', '- [ ] Does lavender survive the shady end?'], ['a', '- [ ] Do we need a permit for the rain barrel?']]
       },
@@ -47,32 +80,40 @@
         prompt: 'Rename this note to Herb Bed and move it to Garden.',
         reply: 'I’ve staged a rename and a move to <code>Garden/Herb Bed.md</code>. The file stays where it is until you accept.',
         tools: ['list vault paths', 'propose organization'],
-        state: 'Move and rename · awaiting review',
-        accepted: 'Accepted · moved and renamed',
+        reason: 'Rename to Herb Bed and move it into Garden',
+        org: true,
         blocks: ['path', 'title'],
         diff: [['d', 'Projects/Garden Redesign.md'], ['a', 'Garden/Herb Bed.md']]
       }
     };
-    var done = {};
-    var pending = null;
-    var run = 0;
+    var done = {}, pending = null, last = null, run = 0, timer = 0;
 
     var notePath = function () { return done.path ? 'Garden/Herb Bed.md' : 'Projects/Garden Redesign.md'; };
     var setBlocks = function (key, state) {
-      S[key].blocks.forEach(function (b) {
-        if (state) blocks[b].dataset.state = state; else delete blocks[b].dataset.state;
-      });
+      S[key].blocks.forEach(function (b) { if (state) blocks[b].dataset.state = state; else delete blocks[b].dataset.state; });
     };
-    var setAsks = function () {
-      asks.forEach(function (a) {
-        var k = a.dataset.ask;
-        a.disabled = !!pending || !!done[k];
-        a.toggleAttribute('data-done', !!done[k]);
-      });
-      hint.textContent = pending ? 'Accept or decline pending changes to continue…'
-        : Object.keys(done).length === asks.length ? 'All three changes are in the note.' : 'Pick a request for OWLA.';
-      ph.textContent = pending ? 'Accept or decline pending changes to continue…' : 'Ask about this note…';
-      reset.hidden = !Object.keys(done).length && pending === 'budget';
+    var stopTimer = function () { clearInterval(timer); timer = 0; };
+    var startTimer = function () {
+      stopTimer();
+      var t0 = Date.now();
+      var tick = function () {
+        var s = Math.floor((Date.now() - t0) / 1000);
+        elapsed.textContent = (reply.textContent ? 'Writing' : 'Thinking') + ' · ' + s + ' s';
+      };
+      tick();
+      timer = setInterval(tick, 250);
+    };
+    var setSend = function (busy) { send.classList.toggle('is-stop', busy); };
+    var clearThread = function () {
+      [user, label, stream, activity, reply, card, row].forEach(function (el) { el.hidden = true; });
+      reply.textContent = '';
+      reply.classList.remove('caret');
+      activity.textContent = '';
+      typed.textContent = '';
+      ph.hidden = false;
+      raw.hidden = true;
+      stopTimer();
+      setSend(false);
     };
     var renderDiff = function (key) {
       raw.textContent = '';
@@ -82,52 +123,101 @@
         span.textContent = (l[0] === 'd' ? '- ' : '+ ') + l[1] + '\n';
         raw.appendChild(span);
       });
+      wdiff.textContent = '';
+      (S[key].parts || []).forEach(function (p) {
+        var el = p[0] === 's' ? document.createTextNode(p[1]) : document.createElement(p[0] === 'a' ? 'ins' : 'del');
+        if (p[0] !== 's') el.textContent = p[1];
+        wdiff.appendChild(el);
+      });
+      if (S[key].words) wdiff.setAttribute('aria-label', 'Changes: ' + S[key].words); else wdiff.removeAttribute('aria-label');
     };
-    var showReview = function (key) {
-      review.hidden = false;
-      review.removeAttribute('data-done');
-      reviewPath.textContent = notePath();
-      reviewState.textContent = S[key].state;
+    var showCard = function (key) {
+      var org = !!S[key].org;
+      card.hidden = false;
+      row.hidden = true;
+      card.dataset.state = org ? 'org' : 'pending';
+      cardTitle.textContent = org ? 'Organization proposal' : 'Pending changes';
+      pill.hidden = org;
+      pill.textContent = 'Pending';
+      cardPath.textContent = org ? 'Projects/Garden Redesign.md → Garden/Herb Bed.md' : notePath();
+      cardReason.textContent = S[key].reason;
+      actions.hidden = false;
       raw.hidden = true;
       diffBtn.setAttribute('aria-expanded', 'false');
       diffBtn.textContent = 'View diff';
       renderDiff(key);
     };
+    var showRow = function (key, state) {
+      var org = !!S[key].org;
+      card.hidden = true;
+      row.hidden = false;
+      row.dataset.state = state;
+      rowPath.textContent = notePath();
+      rowPill.textContent = { applied: 'Applied', declined: 'Declined', undone: 'Undone' }[state];
+      rowStatus.textContent = state === 'applied' ? (org ? 'Moved' : 'Edited · ' + S[key].words)
+        : state === 'declined' ? (org ? 'Declined' : 'Edit declined') : 'Edit undone';
+      undoBtn.hidden = !(state === 'applied' && !org && demo.dataset.scene === 'play');
+    };
+    var fillStatic = function (key) {
+      user.textContent = S[key].prompt;
+      user.hidden = label.hidden = false;
+      activity.innerHTML = S[key].tools.map(function (t) { return '<span>Using ' + t + '…</span>'; }).join(' ');
+      activity.hidden = false;
+      reply.innerHTML = S[key].reply;
+      reply.hidden = false;
+    };
+    var setAsks = function () {
+      asks.forEach(function (a) {
+        var k = a.dataset.ask;
+        a.disabled = !!pending || !!done[k];
+        a.toggleAttribute('data-done', !!done[k]);
+      });
+      ph.textContent = pending ? 'Accept or decline pending changes to continue…' : 'Ask about your note, or paste a screenshot…';
+      reset.hidden = Object.keys(done).length <= 1 && !pending && done.budget;
+    };
+    var resetNote = function () {
+      Object.keys(blocks).forEach(function (b) { delete blocks[b].dataset.state; });
+      tab.textContent = 'Garden Redesign';
+      done = {};
+      pending = null;
+      delete demo.dataset.focus;
+    };
 
-    var ask = async function (key) {
-      var my = ++run;
-      pending = key;
-      asks.forEach(function (a) { a.setAttribute('aria-pressed', String(a.dataset.ask === key)); });
-      setAsks();
-      // Type the request into the composer, then send it.
+    var typeInto = async function (text, my) {
       typed.textContent = '';
       ph.hidden = true;
-      if (!reduce.matches) {
-        for (var c = 1; c <= S[key].prompt.length; c += 2) {
-          typed.textContent = S[key].prompt.slice(0, c);
-          await wait(14);
-          if (my !== run) return;
-        }
-        typed.textContent = S[key].prompt;
-        await wait(220);
+      if (reduce.matches) { typed.textContent = text; return true; }
+      for (var c = 1; c <= text.length; c += 2) {
+        typed.textContent = text.slice(0, c);
+        await wait(22);
+        if (my !== run) return false;
       }
+      typed.textContent = text;
+      return true;
+    };
+    var work = async function (key, my) {
       typed.textContent = '';
       ph.hidden = false;
       user.textContent = S[key].prompt;
-      reply.textContent = '';
-      reply.classList.add('caret');
+      user.hidden = label.hidden = false;
+      stream.hidden = false;
+      setSend(true);
+      startTimer();
       activity.textContent = '';
-      review.hidden = true;
-      status.textContent = 'OWLA is working on: ' + S[key].prompt;
+      activity.hidden = false;
       for (var i = 0; i < S[key].tools.length; i++) {
-        await wait(380);
-        if (my !== run) return;
+        await wait(700);
+        if (my !== run) return false;
         var t = document.createElement('span');
         t.textContent = 'Using ' + S[key].tools[i] + '…';
         activity.appendChild(t);
+        activity.appendChild(document.createTextNode(' '));
       }
-      await wait(260);
-      // Stream the reply word by word, as the real sidebar does.
+      return true;
+    };
+    var write = async function (key, my) {
+      reply.hidden = false;
+      reply.classList.add('caret');
       var tmp = document.createElement('div');
       tmp.innerHTML = S[key].reply;
       var words = tmp.innerHTML.split(/(\s+)/);
@@ -136,59 +226,101 @@
         shown += words[w];
         if (!reduce.matches && w % 2 === 0) {
           reply.innerHTML = shown;
-          await wait(26);
-          if (my !== run) return;
+          await wait(30);
+          if (my !== run) return false;
         }
       }
       reply.innerHTML = S[key].reply;
       reply.classList.remove('caret');
-      await wait(180);
+      stopTimer();
+      stream.hidden = true;
+      setSend(false);
+      return true;
+    };
+
+    /* Scripted scenes, chosen by scroll. Each one draws its whole state, so scrolling back works. */
+    var scene = async function (name) {
+      var my = ++run;
+      demo.dataset.scene = name;
+      resetNote();
+      clearThread();
+      asks.forEach(function (a) { a.setAttribute('aria-pressed', String(a.dataset.ask === 'budget')); });
+      if (name === 'ask') {
+        await wait(300);
+        if (my === run) await typeInto(S.budget.prompt, my);
+      } else if (name === 'work') {
+        if (await work('budget', my)) {
+          await wait(600);
+          if (my === run && !reduce.matches) await write('budget', my);
+          if (reduce.matches && my === run) { stream.hidden = false; elapsed.textContent = 'Thinking · 2 s'; stopTimer(); setSend(true); }
+        }
+      } else if (name === 'staged' || name === 'decided') {
+        fillStatic('budget');
+        setBlocks('budget', name === 'staged' ? 'staged' : 'accepted');
+        if (name === 'staged') showCard('budget'); else showRow('budget', 'applied');
+      } else if (name === 'play') {
+        fillStatic('budget');
+        done.budget = true;
+        last = 'budget';
+        setBlocks('budget', 'accepted');
+        showRow('budget', 'applied');
+        setAsks();
+        status.textContent = 'Your turn: pick a request under the composer.';
+      }
+    };
+
+    /* Play: the visitor's own requests. */
+    var ask = async function (key) {
+      var my = ++run;
+      pending = key;
+      last = key;
+      demo.dataset.focus = key;
+      asks.forEach(function (a) { a.setAttribute('aria-pressed', String(a.dataset.ask === key)); });
+      setAsks();
+      clearThread();
+      status.textContent = 'OWLA is working on: ' + S[key].prompt;
+      if (!await typeInto(S[key].prompt, my)) return;
+      await wait(250);
+      if (my !== run || !await work(key, my)) return;
+      await wait(400);
+      if (my !== run || !await write(key, my)) return;
+      await wait(200);
       if (my !== run) return;
       setBlocks(key, 'staged');
-      showReview(key);
+      showCard(key);
       status.textContent = 'OWLA proposed a change. It is highlighted in the note: press Accept or Decline.';
     };
 
     var decide = function (accept) {
-      if (!pending) return;
-      var key = pending;
+      var key = pending || (demo.dataset.scene !== 'play' ? 'budget' : null);
+      if (!key) return;
+      if (demo.dataset.scene !== 'play') { scrollToPlay(); return; }
       pending = null;
       if (accept) {
         done[key] = true;
         setBlocks(key, 'accepted');
         if (key === 'path') tab.textContent = 'Herb Bed';
-        reviewPath.textContent = notePath();
-        reviewState.textContent = S[key].accepted;
+        showRow(key, 'applied');
         status.textContent = 'Accepted. The note keeps the change.';
       } else {
         setBlocks(key, null);
-        reviewState.textContent = 'Declined · back to the snapshot';
+        showRow(key, 'declined');
         status.textContent = 'Declined. The note is back to its snapshot.';
       }
-      review.setAttribute('data-done', '');
-      raw.hidden = true;
-      diffBtn.setAttribute('aria-expanded', 'false');
-      diffBtn.textContent = 'View diff';
       setAsks();
       var next = asks.filter(function (a) { return !a.disabled; })[0];
       if (next && demo.contains(document.activeElement)) next.focus();
     };
-
-    var start = function () {
-      run++;
-      done = {};
-      Object.keys(blocks).forEach(function (b) { delete blocks[b].dataset.state; });
-      tab.textContent = 'Garden Redesign';
-      pending = 'budget';
-      setBlocks('budget', 'staged');
-      user.textContent = S.budget.prompt;
-      reply.innerHTML = S.budget.reply;
-      reply.classList.remove('caret');
-      activity.innerHTML = '<span>Using read note…</span> <span>Using propose edit…</span>';
-      asks.forEach(function (a) { a.setAttribute('aria-pressed', String(a.dataset.ask === 'budget')); });
-      showReview('budget');
+    var undo = function () {
+      var key = last;
+      if (!key || !done[key] || S[key].org) return;
+      done[key] = false;
+      setBlocks(key, null);
+      showRow(key, 'undone');
       setAsks();
-      status.textContent = 'Press Accept or Decline, then pick another request.';
+      status.textContent = 'Undone. The note is back to the text before that edit.';
+      var next = asks.filter(function (a) { return !a.disabled; })[0];
+      if (next) next.focus();
     };
 
     demo.addEventListener('click', function (e) {
@@ -197,13 +329,42 @@
       if (b.dataset.ask && !b.disabled) ask(b.dataset.ask);
       else if (b.dataset.act === 'accept') decide(true);
       else if (b.dataset.act === 'decline') decide(false);
+      else if (b.dataset.act === 'undo') undo();
       else if (b.dataset.act === 'diff') {
         raw.hidden = !raw.hidden;
         b.setAttribute('aria-expanded', String(!raw.hidden));
         b.textContent = raw.hidden ? 'View diff' : 'Hide diff';
-      } else if (b.hasAttribute('data-reset')) { start(); asks[0].focus(); }
+      } else if (b.hasAttribute('data-reset')) { scene('play'); asks[1].focus(); }
     });
-    start();
+
+    /* The scroll driver: the step crossing a line in the reading area is the active one.
+       Wide screens read at mid-height; elsewhere the line sits in the band under the pinned window. */
+    var steps = Array.prototype.slice.call(document.querySelectorAll('.walk-step'));
+    var stage = document.querySelector('.walk-stage');
+    var wide = window.matchMedia('(min-width: 1100px)');
+    var current = null;
+    var scrollToPlay = function () {
+      var p = steps[steps.length - 1];
+      if (p) p.scrollIntoView({ block: wide.matches ? 'center' : 'end', behavior: reduce.matches ? 'auto' : 'smooth' });
+    };
+    var pick = function () {
+      var line = wide.matches ? innerHeight * 0.5 : stage.getBoundingClientRect().bottom + 60;
+      var active = steps[0];
+      steps.forEach(function (s) { if (s.getBoundingClientRect().top <= line) active = s; });
+      if (active === current) return;
+      if (current) current.classList.remove('is-active');
+      current = active;
+      active.classList.add('is-active');
+      scene(active.dataset.step);
+    };
+    var queued = false;
+    var onScroll = function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; pick(); }); };
+    if (steps.length && stage) {
+      root.dataset.walk = '';
+      addEventListener('scroll', onScroll, { passive: true });
+      addEventListener('resize', onScroll);
+      pick();
+    } else scene('play');
     demo.dataset.ready = 'true';
   }
 
@@ -322,6 +483,91 @@
     new IntersectionObserver(function (entries, obs) {
       if (entries[0].isIntersecting) { runSheet(); obs.disconnect(); }
     }, { threshold: 0.6 }).observe(sheet);
+  }
+
+  /* ---------- Version history: the day ruler ----------
+     Built from each chapter's data-releases, so the list stays the single source.
+     The chapter being read lights up its days; a click on a day goes to its chapter. */
+  var ruler = document.querySelector('[data-ruler]');
+  var eras = Array.prototype.slice.call(document.querySelectorAll('.era'));
+  if (ruler && eras.length) {
+    var DAY = 86400000, start = Date.UTC(2026, 10, 4), span = 41;
+    var daysEl = ruler.querySelector('[data-ruler-days]');
+    var nameEl = ruler.querySelector('[data-ruler-name]'), datesEl = ruler.querySelector('[data-ruler-dates]');
+    var cols = [];
+    for (var d = 0; d < span; d++) {
+      var col = document.createElement('div');
+      col.className = 'day';
+      col.dataset.eras = '';
+      daysEl.appendChild(col);
+      cols.push(col);
+    }
+    var firstDay = {};
+    eras.forEach(function (era) {
+      var list = (era.dataset.releases || '').split(/\s+/).filter(Boolean);
+      list.forEach(function (r) {
+        var p = r.split(':'), day = Math.round((Date.parse(p[1] + 'T00:00:00Z') - start) / DAY);
+        if (day < 0 || day >= span) return;
+        var dot = document.createElement('i');
+        dot.dataset.era = era.id;
+        dot.title = p[0];
+        cols[day].appendChild(dot);
+        if (!(era.id in firstDay)) firstDay[era.id] = day;
+      });
+      if (!list.length) {
+        // A chapter without a release yet: a hollow dot on the last day.
+        var dot = document.createElement('i');
+        dot.className = 'next';
+        dot.dataset.era = era.id;
+        cols[span - 1].appendChild(dot);
+      }
+    });
+    var currentEra = null;
+    var setEra = function (era) {
+      if (era === currentEra) return;
+      if (currentEra) currentEra.classList.remove('is-current');
+      currentEra = era;
+      era.classList.add('is-current');
+      nameEl.textContent = era.querySelector('.era-v').textContent;
+      datesEl.textContent = era.querySelector('.era-d').textContent;
+      cols.forEach(function (c) { c.classList.toggle('is-era', !!c.querySelector('[data-era="' + era.id + '"]:not(.next)')); });
+    };
+    daysEl.addEventListener('click', function (e) {
+      var col = e.target.closest('.day');
+      if (!col) return;
+      var dot = col.querySelector('i') || null;
+      if (!dot) {
+        // An empty day: go to the chapter of the nearest earlier release.
+        for (var i = cols.indexOf(col); i >= 0 && !dot; i--) dot = cols[i].querySelector('i');
+      }
+      var era = dot && document.getElementById(dot.dataset.era);
+      if (era) era.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth' });
+    });
+    var spy = function () {
+      var line = ruler.getBoundingClientRect().bottom + 60;
+      var pickEra = eras[0];
+      eras.forEach(function (e) { if (e.getBoundingClientRect().top <= line) pickEra = e; });
+      setEra(pickEra);
+    };
+    var spyQueued = false;
+    addEventListener('scroll', function () { if (spyQueued) return; spyQueued = true; requestAnimationFrame(function () { spyQueued = false; spy(); }); }, { passive: true });
+    ruler.hidden = false;
+    root.dataset.history = '';
+    spy();
+  }
+
+  /* ---------- The 5.0 composer specimen: its timer runs while it is on screen ---------- */
+  var specTime = document.querySelector('[data-spec-elapsed]');
+  if (specTime && 'IntersectionObserver' in window) {
+    var specTimer = 0, sec = 0;
+    var specTick = function () {
+      sec = (sec + 1) % 16;
+      specTime.textContent = (sec < 5 ? 'Thinking' : 'Writing') + ' · ' + sec + ' s';
+    };
+    new IntersectionObserver(function (entries) {
+      clearInterval(specTimer);
+      if (entries[0].isIntersecting && !reduce.matches) specTimer = setInterval(specTick, 1000);
+    }).observe(specTime);
   }
 
   /* ---------- Copy button ---------- */
