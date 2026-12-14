@@ -214,8 +214,8 @@ test('parseOpenverse maps results and keeps download URLs in a separate map',()=
  assert.equal(parsed.results[0].landingUrl,'https://example.org/a');
  assert.equal(parsed.results[0].width,100);
  assert.equal(parsed.results[0].height,50);
- assert.equal(parsed.downloads.get('ov:a1'),'https://cdn.example.org/a.jpg');
- assert.equal(parsed.downloads.get('ov:b2'),'https://cdn.example.org/b.png');
+ assert.equal(parsed.downloads.get('ov:a1'),'https://api.openverse.org/v1/images/a1/thumb/?full_size=true&compressed=true');
+ assert.equal(parsed.downloads.get('ov:b2'),'https://api.openverse.org/v1/images/b2/thumb/?full_size=true&compressed=true');
  for(const result of parsed.results){
   assert.ok(!('url' in result));
   assert.ok(!('downloadUrl' in result));
@@ -289,8 +289,8 @@ test('parseOpenverse falls back to an Openverse page when the landing is omitted
   }],
  });
  assert.equal(parsed.results.length,1);
- assert.equal(parsed.results[0].landingUrl,'https://openverse.org/image/ov:no-landing');
- assert.equal(parsed.downloads.get('ov:no-landing'),'https://cdn.example.org/no-landing.jpg');
+ assert.equal(parsed.results[0].landingUrl,'https://openverse.org/image/no-landing');
+ assert.equal(parsed.downloads.get('ov:no-landing'),'https://api.openverse.org/v1/images/no-landing/thumb/?full_size=true&compressed=true');
 });
 
 test('parseOpenverse ignores an item whose landing is http',()=>{
@@ -609,7 +609,7 @@ test('attributionLine renders title, creator, license and source with Markdown e
   width:10,
   height:20,
  };
- const expected=String.raw`Image: [Cats\] \[and\) dogs](https://commons.wikimedia.org/wiki/File:Cat.jpg) by Ann & Bob, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia Commons`;
+ const expected=String.raw`Image: [Cats\] \[and\) dogs](https://commons.wikimedia.org/wiki/File:Cat.jpg) by Ann \& Bob, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia Commons`;
  assert.equal(attributionLine(result),expected);
 });
 
@@ -731,7 +731,7 @@ test('ImageSearchSession isolates a failing source',async()=>{
  const results=await session.search('x',{fetch});
  assert.equal(results.length,1);
  assert.equal(results[0].id,'ov:ok');
- assert.equal(session.downloadUrlFor('ov:ok'),'https://cdn.example.org/ok.jpg');
+ assert.equal(session.downloadUrlFor('ov:ok'),'https://api.openverse.org/v1/images/ok/thumb/?full_size=true&compressed=true');
 });
 
 test('ImageSearchSession isolates a malformed response from one source',async()=>{
@@ -784,4 +784,57 @@ test('ImageSearchSession accepts a default fetch in the constructor',async()=>{
 
 test('downloadUrlFor throws for an unknown id',()=>{
  assert.throws(()=>new ImageSearchSession().downloadUrlFor('nope'),/Unknown image id/);
+});
+test('normalizeLicense does not read "by" in ordinary prose as CC BY',()=>{
+ assert.equal(normalizeLicense('All rights reserved by Getty'),'other');
+ assert.equal(normalizeLicense('Photo by Ann'),'other');
+ assert.equal(normalizeLicense('cc-by-4.0'),'by');
+ assert.equal(allowedLicense('All rights reserved by Getty'),false);
+});
+
+test('parseOpenverse drops ids that could reshape the proxy URL and never downloads from the origin host',()=>{
+ const parsed=parseOpenverse({results:[
+  openverseItem('../../evil'),
+  openverseItem('a?b'),
+  openverseItem('0b8f3c2e-1d4a-4c5b-9e6f-7a8b9c0d1e2f'),
+ ]});
+ assert.deepEqual(parsed.results.map(r=>r.id),['ov:0b8f3c2e-1d4a-4c5b-9e6f-7a8b9c0d1e2f']);
+ for(const url of parsed.downloads.values())assert.ok(url.startsWith('https://api.openverse.org/v1/images/'));
+});
+
+test('parseWikimedia percent-encodes the landing page title',()=>{
+ const parsed=parseWikimedia({query:{pages:{'1':wikimediaItem(1,'CC0','File:A (b)?#c.jpg')}}});
+ assert.equal(parsed.results[0].landingUrl,'https://commons.wikimedia.org/wiki/File:A_(b)%3F%23c.jpg');
+});
+
+test('safeImageFileName avoids Windows device names and stays a plain file name',()=>{
+ for(const title of ['CON','nul','Com1','LPT9']){
+  const name=safeImageFileName(title,'png',()=>false);
+  assert.match(name,/^[a-z0-9-]+-image\.png$/);
+ }
+ assert.equal(safeImageFileName('../../.obsidian/plugins/x','png',()=>false),'obsidian-plugins-x.png');
+ assert.equal(safeImageFileName('a/b\\c:d','../exe',()=>false),'a-b-c-d.img');
+});
+
+test('attributionLine neutralises HTML, embeds, links and line breaks from third-party text',()=>{
+ const line=attributionLine({
+  id:'wm:1',source:'wikimedia',
+  title:'<img src="https://tracker.example/x.png">\n# Heading ![[Secret]]',
+  creator:'[evil](https://evil.example) <script>',
+  license:'by',licenseUrl:'https://creativecommons.org/licenses/by/4.0/',
+  landingUrl:'https://example.org/a b)(c',
+ });
+ assert.ok(!line.includes('\n'));
+ assert.ok(!/(^|[^\\])</.test(line),'unescaped <');
+ assert.ok(!/(^|[^\\])!\[/.test(line),'unescaped embed');
+ assert.ok(line.includes('(https://example.org/a%20b%29%28c)'));
+ assert.ok(!line.includes('](https://evil.example)'));
+});
+
+test('attributionLine drops non-https link targets',()=>{
+ const line=attributionLine({
+  id:'ov:a',source:'openverse',title:'T',creator:'',license:'cc0',
+  licenseUrl:'javascript:alert(1)',landingUrl:'http://example.org/x',
+ });
+ assert.equal(line,'Image: T, CC0, via Openverse');
 });

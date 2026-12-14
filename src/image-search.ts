@@ -80,7 +80,9 @@ export function normalizeLicense(raw:unknown):LicenseId{
  if(value.includes('by-nd'))return 'by-nd';
  if(value.includes('by-nc'))return 'by-nc';
  if(value.includes('by-sa'))return 'by-sa';
- if(value.includes('by ')||value.includes('cc by')||/(^|[\s/])by([\s/]|$)/.test(value)||value.includes('attribution'))return 'by';
+ // Plain attribution only when the text names the license itself: "by", "CC BY 4.0",
+ // "cc-by-4.0" or "Attribution 4.0". A loose "by " match would accept "All rights reserved by X".
+ if(/^(cc[\s-]?)?by(\s|$|-\d)/.test(value)||/(^|\s)cc[\s-]by(\s|$|-\d)/.test(value)||/^attribution(\s|$)/.test(value))return 'by';
  if(value.includes('public domain'))return 'pdm';
  return 'other';
 }
@@ -249,6 +251,11 @@ function imageResult(params:{
  return result;
 }
 
+/** The Openverse-hosted copy of an image (full size, compressed), never the third-party origin. */
+export function openverseDownloadUrl(id:string):string{
+ return `https://api.openverse.org/v1/images/${encodeURIComponent(id)}/thumb/?full_size=true&compressed=true`;
+}
+
 /** Parse an Openverse /v1/images response, keeping download URLs out of ImageResult. */
 export function parseOpenverse(json:unknown):ParsedImageSearch{
  const downloads=new Map<string,string>();
@@ -258,15 +265,20 @@ export function parseOpenverse(json:unknown):ParsedImageSearch{
   if(!isRecord(item))continue;
   const rawId=item.id;
   if(typeof rawId!=='string'&&typeof rawId!=='number')continue;
-  const id=`ov:${String(rawId)}`;
-  const download=httpsUrl(item.url);
-  if(!download)continue;
+  const rawText=String(rawId);
+  // Openverse ids are UUIDs; anything else could reshape the URL built from it.
+  if(!/^[A-Za-z0-9-]{1,64}$/.test(rawText))continue;
+  const id=`ov:${rawText}`;
+  // Require a real https source image, but download through Openverse's own image proxy so
+  // the only hosts OWLA contacts are Openverse and Wikimedia (as the privacy notice says).
+  if(!httpsUrl(item.url))continue;
+  const download=openverseDownloadUrl(rawText);
   const rawLanding=item.foreign_landing_url;
   let landing=httpsUrl(rawLanding);
   if(!landing){
    const present=typeof rawLanding==='string'?rawLanding.trim()!=='':rawLanding!==undefined&&rawLanding!==null;
    if(present)continue;
-   landing=`https://openverse.org/image/${id}`;
+   landing=`https://openverse.org/image/${rawText}`;
   }
   const license=normalizeLicense(item.license);
   const licenseUrl=httpsUrl(item.license_url)||defaultLicenseUrl(license,licenseVersion(text(item.license_version)));
@@ -344,7 +356,7 @@ export function parseWikimedia(json:unknown):ParsedImageSearch{
    creator,
    license,
    licenseUrl,
-   landingUrl:`https://commons.wikimedia.org/wiki/${pageTitle.replace(/ /g,'_')}`,
+   landingUrl:`https://commons.wikimedia.org/wiki/${encodeURIComponent(pageTitle.replace(/ /g,'_')).replace(/%3A/gi,':')}`,
    width:dimension(image.width),
    height:dimension(image.height),
   }));
@@ -385,33 +397,48 @@ export function safeImageFileName(title:string,ext:string,existing:(name:string)
   .replace(/^-+|-+$/g,'')
   .slice(0,60)
   .replace(/-+$/g,'')||'image';
+ // Windows refuses these device names with any extension (con.png, lpt1.jpg).
+ const base=/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(slug)?`${slug}-image`:slug;
  const safeExt=/^[a-z0-9]+$/i.test(ext)?ext:'img';
- let candidate=`${slug}.${safeExt}`;
+ let candidate=`${base}.${safeExt}`;
  let suffix=2;
  while(existing(candidate)){
-  candidate=`${slug}-${suffix}.${safeExt}`;
+  candidate=`${base}-${suffix}.${safeExt}`;
   suffix+=1;
  }
  return candidate;
 }
 
+/** Escape every Markdown/HTML-significant ASCII punctuation mark and fold line breaks.
+ * Titles and creators come from third parties: unescaped "<img src=...>" would become a
+ * remote embed in Obsidian's reading view, and "[[...]]" or "![...](...)" would become links. */
 function escapeMarkdownText(value:string):string{
- let escaped='';
- for(const char of value){
-  if(char==='\\'||char==='['||char===']'||char===')')escaped+=`\\${char}`;
-  else escaped+=char;
+ return value.replace(/\s+/g,' ').trim().replace(/[\\`*_{}[\]()<>#+\-.!|~=&:$%^"']/g,char=>`\\${char}`);
+}
+
+/** A URL that is safe inside a Markdown link destination: https only, no spaces, parentheses or angle brackets. */
+function markdownUrl(value:string):string{
+ try{
+  const url=new URL(value);
+  if(url.protocol!=='https:')return '';
+  return url.href.replace(/[()<> ]/g,char=>`%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2,'0')}`);
+ }catch{
+  return '';
  }
- return escaped;
 }
 
 /** One Markdown attribution line; wiki embeds ignore alt text, which is accepted for future use. */
 export function attributionLine(result:ImageResult):string{
- const title=escapeMarkdownText(result.title);
+ const title=escapeMarkdownText(result.title)||'Untitled';
  const creator=escapeMarkdownText(result.creator);
  const license=licenseLabel(result.license,result.licenseUrl);
  const source=result.source==='wikimedia'?'Wikimedia Commons':'Openverse';
- const by=result.creator?` by ${creator}`:'';
- return `Image: [${title}](${result.landingUrl})${by}, [${license}](${result.licenseUrl}), via ${source}`;
+ const by=creator?` by ${creator}`:'';
+ const landing=markdownUrl(result.landingUrl);
+ const licenseUrl=markdownUrl(result.licenseUrl);
+ const titlePart=landing?`[${title}](${landing})`:title;
+ const licensePart=licenseUrl?`[${license}](${licenseUrl})`:license;
+ return `Image: ${titlePart}${by}, ${licensePart}, via ${source}`;
 }
 
 /** A wiki embed; alt is unused because wiki embeds have no alt syntax. */
