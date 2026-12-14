@@ -1,5 +1,6 @@
 import {setTimeout,clearTimeout} from 'node:timers';
-import type {ButlerSettings} from './core';
+import {frontmatterBlock,noteHeadings} from './note-tools';
+import {proposal,type Proposal,type ButlerSettings} from './core';
 import type {ProviderBridge,ProviderId} from './provider';
 import type {WordDiff} from './change-cards';
 
@@ -55,17 +56,21 @@ export class SmartAssist{
  constructor(private host:Host,private platform=process.platform){}
  run(feature:Feature,request:Request):Promise<string|null>{
   const {instructions,text,maxChars,signal}=request;
+  if(signal.aborted||!text.trim()||maxChars<=0)return Promise.resolve(null);
+  const settings=this.host.settings();
+  if(!settings.smartAssist||!settings[feature])return Promise.resolve(null);
+  const engine=chooseSmartAssistEngine(feature,this.platform,!heavy(feature)&&this.platform==='darwin'&&this.host.supported(),settings);
+  if(!engine)return Promise.resolve(null);
+  const local=engine==='system';
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  signal.addEventListener('abort',abort,{once:true});
+  // Include queue time and connection startup in the deadline.
+  const started=Date.now();
+  let timer=setTimeout(abort,local?15000:45000);
+  const stopped=new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
   const execute=async()=>{
-   if(signal.aborted||!text.trim()||maxChars<=0)return null;
-   const settings=this.host.settings();
-   const engine=chooseSmartAssistEngine(feature,this.platform,!heavy(feature)&&this.platform==='darwin'&&this.host.supported(),settings);
-   if(!engine)return null;
-   const local=engine==='system';
-   const controller=new AbortController();
-   const abort=()=>controller.abort();
-   signal.addEventListener('abort',abort,{once:true});
-   let timer=setTimeout(abort,local?15000:45000);
-   const stopped=new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+   if(controller.signal.aborted)return null;
    const work=async()=>{
     let target=await this.host.resolve(engine,controller.signal);
     controller.signal.throwIfAborted();
@@ -75,7 +80,7 @@ export class SmartAssist{
     const provider=chooseSmartAssistEngine(feature,this.platform,false,settings);
     if(!provider)return null;
     clearTimeout(timer);
-    timer=setTimeout(abort,45000);
+    timer=setTimeout(abort,Math.max(1,45000-(Date.now()-started)));
     target=await this.host.resolve(provider,controller.signal);
     return target?invoke(target,false):null;
    };
@@ -88,23 +93,62 @@ export class SmartAssist{
      tool:()=>Promise.reject(Error('Stopped.'))});
     return result.text.trim().slice(0,Math.min(800,maxChars)).trim()||null;
    };
-   try{
-    const value=await Promise.race([work(),stopped]);
-    if(controller.signal.aborted&&!signal.aborted)warn();
-    return signal.aborted?null:value;
-   }finally{
-    clearTimeout(timer);
-    signal.removeEventListener('abort',abort);
-    abort();
-   }
+   return Promise.race([work(),stopped]);
   };
   const result=this.tail.then(execute).catch(()=>{if(!signal.aborted)warn();return null;});
   this.tail=result;
-  return result;
+  return Promise.race([result,stopped]).then(value=>{
+   if(controller.signal.aborted&&!signal.aborted)warn();
+   return signal.aborted?null:value;
+  }).finally(()=>{
+   clearTimeout(timer);
+   signal.removeEventListener('abort',abort);
+   abort();
+  });
  }
 }
 
 export function changeText(reasons:string[],diff:WordDiff){
  return reasons.join('; ').slice(0,500)+'\n'+diff.blocks.flatMap(block=>block.kind==='change'
   ?block.parts.map(part=>part.type+': '+part.text):[]).join('\n');
+}
+
+export function prompts(answer:string){
+ const lines=answer.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,'').trim());
+ return [...new Set(lines.filter(line=>line&&line.length<=120))].slice(0,3);
+}
+
+export const quickActions={
+ section:['Summarize this section','Summarize this section in two or three sentences.'],
+ explain:['Explain selection','Explain the selected text briefly in simple language.'],
+ title:['Suggest a title','Return only one short plain title, without quotes or Markdown.'],
+ tags:['Suggest tags','Return only up to five relevant Obsidian tags, each prefixed with #, separated by spaces.']
+} as const;
+export type QuickAction=keyof typeof quickActions;
+
+export function sectionAt(text:string,cursor:number){
+ const headings=noteHeadings(text);
+ const current=headings.reverse().find(h=>h.start<=cursor);
+ return current?text.slice(current.start,current.end):text.slice(0,headings.at(-1)?.start);
+}
+
+export function suggestion(action:QuickAction,result:string){
+ if(action==='tags'){
+  const tags=result.split(/[\s,]+/).map(tag=>tag.replace(/^#/,''))
+   .filter(tag=>/^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u.test(tag)&&!/^\d+$/.test(tag));
+  return [...new Set(tags)].slice(0,5).map(tag=>'#'+tag).join(' ');
+ }
+ if(action==='title')return result.split('\n')[0].replace(/^#+\s*/,'').replace(/[[\]<>!|]/g,'').trim().slice(0,120);
+ return result;
+}
+
+export function suggestionEdit(action:'title'|'tags',path:string,before:string,value:string):Proposal{
+ const reason=quickActions[action][0];
+ if(action==='tags')return proposal(path,before,'',value,reason);
+ const start=frontmatterBlock(before).length;
+ const body=before.slice(start);
+ const after=before.slice(0,start)+(start&&!before.slice(0,start).endsWith('\n')?'\n':'')+'# '+value+
+  (/^#\s/.test(body)?body.slice(body.indexOf('\n')<0?body.length:body.indexOf('\n')):'\n\n'+body);
+ if(after===before)throw Error('This note already has that title.');
+ return {path,before,after,reason};
 }

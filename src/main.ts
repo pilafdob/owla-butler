@@ -11,8 +11,8 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,features,heavy,eligible,type Feature,type AssistTarget} from './smart-assist';
-import {nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
+import {SmartAssist,features,heavy,eligible,changeText,prompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
 import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingHistory,type RoutingHistoryData} from './routing-history';
@@ -160,17 +160,18 @@ export default class Butler extends Plugin {
    }));
    signal.throwIfAborted();
    const offers=candidates.flatMap(c=>c?[c.offer]:[]);
-   if(!offers.length)return null;
-   const choice=engine==='automatic'?pickRoute(autoEntries(offers,false),offers,{difficulty:1,kind:'lookup',tools:false,effort:'low'},offers[0].provider,undefined,undefined,'cost'):null;
+   if(!offers.length){if(ids.length)throw Error('Smart Assist provider unavailable.');return null;}
+   const choice=engine==='automatic'?scoreEntries(autoEntries(offers,false),offers,{difficulty:1,kind:'lookup',tools:false,effort:'low'},offers[0].provider,undefined,undefined,'cost')[0]?.entry:null;
+   if(engine==='automatic'&&!choice)return null;
    const id=choice?.provider??offers[0].provider;
    const candidate=candidates.find(c=>c?.offer.provider===id);
    if(!candidate||!this.isProviderConnected(id)||!this.isProviderEnabled(id))return null;
-   const key=choice?.model??this.prefs.smartAssistModel;
+   const key=choice?.key??this.prefs.smartAssistModel;
    const models=candidate.offer.models;
    const selected=key?models.find(m=>modelKey(id,m)===key):models.find(m=>m.isDefault)??models[0];
    if(!selected)return null;
    const model=modelKey(id,selected);
-   const effort=this.sessionAvailability.rejectsEffort(id,model)?'':choice?.effort??nearestEffort(selected,this.prefs.smartAssistEffort||'low');
+   const effort=this.sessionAvailability.rejectsEffort(id,model)?'':nearestEffort(selected,choice?'low':this.prefs.smartAssistEffort||'low');
    return {...candidate.target,model,effort};
   }
  });
@@ -252,6 +253,37 @@ export default class Butler extends Plugin {
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;}));
   this.registerEvent(this.app.workspace.on('file-open',()=>{const v=this.app.workspace.getActiveViewOfType(MarkdownView);if(v)this.last=v;}));
   this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor,view)=>{
+   const file=view.file;
+   if(this.prefs.smartAssist&&this.prefs.quickActions&&file&&this.allowedNote(file.path)&&!isExcalidrawPath(file.path)){
+    const path=file.path,main=view instanceof MarkdownView?view.editor:editor;
+    const populate=(sub:Menu)=>{
+     for(const action of Object.keys(quickActions) as QuickAction[]){
+      const tags=action==='tags';
+      if(tags&&!this.prefs.tagSuggestions)continue;
+      sub.addItem(entry=>{
+       const missing=tags&&!this.prefs.smartAssistProvider;
+       entry.setTitle(quickActions[action][0]+(missing?' — Choose a Smart Assist model to use this':''))
+        .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(async()=>{
+         if(view.file!==file||file.path!==path||!this.allowedNote(path))return;
+         const before=main.getValue(),selection=editor.getSelection(),cursor=main.posToOffset(main.getCursor());
+         try{(await this.open()).quickAction(action,path,before,selection,cursor);}
+         catch(error){new Notice(friendlyError(error));}
+        });
+      });
+     }
+    };
+    menu.addItem(item=>{
+     const title='OWLA Quick Actions';
+     item.setTitle(title).setIcon('sparkles');
+     const nested=item as typeof item&{setSubmenu?:()=>Menu};
+     if(typeof nested.setSubmenu==='function')populate(nested.setSubmenu());
+     else item.onClick(event=>{
+      const sub=new Menu();populate(sub);
+      if('clientX' in event)sub.showAtMouseEvent(event);
+      else sub.showAtPosition({x:activeWindow.innerWidth/2,y:activeWindow.innerHeight/2});
+     });
+    });
+   }
    const cell=view instanceof MarkdownView&&editor!==view.editor?this.tableCellLine(editor,view.editor):null;
    if(editor.getSelection()&&cell===null)menu.addItem(item=>item.setTitle('Add selection to OWLA Butler').setIcon('message-square-plus').onClick(()=>void this.selection(editor,view.file)));
    else if(cell!==null&&view instanceof MarkdownView){const main=view.editor;menu.addItem(item=>item.setTitle('Add table to OWLA Butler').setIcon('table').onClick(()=>void this.table(main,view.file,cell)));}
@@ -3147,6 +3179,7 @@ export class ButlerView extends ItemView {
    card.createDiv({text:edit.path,cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
    const diff = this.editWordDiff(edit);
+   this.summarizeEdit(card,batch,diff);
    if (diff) this.renderWordDiff(card, diff);
    const row = card.createDiv('owla-message-actions');
    const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
@@ -3242,20 +3275,102 @@ export class ButlerView extends ItemView {
   this.renderPendingEdits();
  }
 
+ private editSummaries=new WeakMap<EditBatch,Promise<string|null>>();
+ private followAbort=new AbortController();
+ private followChips?:HTMLElement;
+ private clearFollowUps(){
+  this.followAbort.abort();
+  this.followAbort=new AbortController();
+  this.followChips?.remove();
+  this.followChips=undefined;
+ }
+ private assistReply(answer:HTMLElement,heading:HTMLElement,text:string){
+  const prefs=this.butler.prefs;
+  if(!prefs.smartAssist||(!prefs.smartAssistProvider&&!siriSupported()))return;
+  if(text.length>1200&&prefs.tldr){
+   // Share the existing heading line so the collapsed disclosure never moves the reply.
+   const details=heading.createEl('details',{cls:'owla-assist owla-tldr'});
+   details.createEl('summary',{text:features.tldr[0],attr:{'aria-label':features.tldr[0]}});
+   const body=details.createDiv({attr:{'aria-live':'polite'}});
+   const signal=this.assistAbort.signal;
+   void this.butler.assist.run('tldr',{instructions:'Summarize the reply in one or two sentences.',text,maxChars:450,signal}).then(value=>{
+    if(!value||signal.aborted)details.remove();
+    else body.setText(value);
+   });
+  }
+  if(!prefs.followUps)return;
+  const signal=this.followAbort.signal;
+  void this.butler.assist.run('followUps',{instructions:'Write three short follow-up prompts the reader could ask next, one per line. No numbering or introduction.',text,maxChars:360,signal}).then(value=>{
+   if(!value||signal.aborted||!answer.isConnected)return;
+   const options=prompts(value);
+   if(!options.length)return;
+   const row=this.followChips=answer.createDiv('owla-assist owla-follow-ups');
+   for(const prompt of options){
+    const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Add prompt to composer: '+prompt}});
+    button.onclick=()=>{
+     this.composer.value+=(this.composer.value?'\n':'')+prompt;
+     this.resizeComposer();this.composer.focus();
+    };
+   }
+   if(this.followLatest)this.scrollToLatest(false);
+  });
+ }
+ private summarizeEdit(card:HTMLElement,batch:EditBatch,diff:WordDiff|null){
+  const {prefs}=this.butler;
+  if(!prefs.smartAssist||!prefs.editSummaries||!this.butler.allowedEditable(batch.edit.path))return;
+  const signal=this.assistAbort.signal;
+  let result=this.editSummaries.get(batch);
+  if(!result){
+   const text=diff?changeText(batch.reasons,diff):batch.reasons.join('; ');
+   result=this.butler.assist.run('editSummaries',{instructions:'Describe the proposed edit in one short plain-language line. Start with a verb like Adds.',text,maxChars:150,signal});
+   this.editSummaries.set(batch,result);
+  }
+  const line=card.createDiv('owla-assist owla-edit-summary');
+  void result.then(value=>{
+   if(value&&!signal.aborted)line.setText(value.replace(/\s+/g,' '));
+   else line.remove();
+  });
+ }
+ quickAction(action:QuickAction,path:string,before:string,selection:string,cursor:number){
+  const {prefs}=this.butler;
+  if(this.closing||!prefs.smartAssist||!prefs.quickActions||!this.butler.allowedNote(path))return;
+  const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
+  const signal=this.assistAbort.signal;
+  void this.butler.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal}).then(result=>{
+   if(!result||signal.aborted||!this.butler.allowedNote(path))return;
+   const value=suggestion(action,result);
+   if(!value)return;
+   const answer=this.feed.createDiv('owla-assistant');
+   this.replyHeading(answer);
+   answer.createDiv({cls:'owla-message-content',text:value});
+   if(action==='tags'||action==='title'){
+    const label=action==='tags'?'Review tags':'Review title';
+    const button=answer.createEl('button',{text:label,attr:{type:'button','aria-label':label}});
+    button.onclick=()=>void this.applyReplyAction(()=>suggestionEdit(action,path,before,value),answer,true);
+   }
+   this.scrollToLatest(false);
+  });
+ }
  private assistAbort=new AbortController();
  resetAssist(clear=false){
+  this.clearFollowUps();
+  this.editSummaries=new WeakMap();
   this.assistAbort.abort();
   this.assistAbort=new AbortController();
-  if(clear)this.feed?.querySelectorAll('.owla-assist').forEach(el=>el.remove());
+  if(clear){
+   this.feed?.querySelectorAll('.owla-assist').forEach(el=>el.remove());
+   this.pendingSignature='';
+   if(this.butler.pendingEdits.length)this.renderPendingEdits();
+  }
  }
- private async applyReplyAction(createEdit:()=>Proposal,summary:HTMLElement) {
+ private async applyReplyAction(createEdit:()=>Proposal,summary:HTMLElement,deferred=false) {
   if (this.controller || this.awaitingReview) {
    new Notice('Finish the current reply and resolve pending changes first.');
    return;
   }
   try {
    const edit = createEdit();
-   const batch={edit,reasons:[edit.reason]};
+   const batch:EditBatch={edit,reasons:[edit.reason],deferred:deferred?true:undefined};
    const applying=this.butler.applyProvisional(batch);
    this.renderPendingEdits();
    await applying;
@@ -3314,6 +3429,7 @@ export class ButlerView extends ItemView {
  if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.resizeComposer();
  if(!replayTurn){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
+ this.clearFollowUps();
  this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);
  const answer=this.feed.createDiv('owla-assistant');
  const heading=this.replyHeading(answer,true);
@@ -3809,6 +3925,7 @@ export class ButlerView extends ItemView {
  footer.append(disclosure);
  if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);let imageBudget=2;for(const message of [...this.history].reverse())if(message.images){message.images=imageBudget?message.images.slice(-imageBudget):[];imageBudget-=message.images.length;if(!message.images.length)delete message.images;}if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.history=this.history.slice(-12);
  this.replyMessageActions(footer,answer,assistantEntry);
+ this.assistReply(answer,heading,text);
  if (captured && !batches.size && !organization.review && !organization.removals?.length && !pluginChanges.length) {
   actions.createEl('button',{text:captured.start===captured.end?'Insert at cursor…':'Replace selection…'}).onclick =
    () => void this.applyReplyAction(() => insertion(captured.path,captured.text,text,captured.start,captured.end),changes);
@@ -4340,7 +4457,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.visualScreenshots).onChange(async value=>{this.butler.prefs.visualScreenshots=value;await this.butler.save();}));
   }},
   {name:'Diff view',desc:'Choose how pending Markdown edits are displayed. Accept or decline changes in chat.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>dropdown.addOption('highlights','Highlights in editor').addOption('none','None').addOption('split','Split diff view').setValue(this.butler.prefs.diffView).onChange(async value=>{this.butler.prefs.diffView=value as DiffView;refreshEditorDiff();this.butler.syncSplitDiff();await this.butler.save();}));}},
-  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;await this.butler.save();}));}},
+  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.resetAssist(true);await this.butler.save();}));}},
   {name:'Model unavailability memory',desc:'OWLA remembers models your plan refused, models blocked by your workspace’s privacy regions, and models that reject reasoning settings, and does not try them again. The memory survives restarts. Rate and usage limits are not stored here: they expire on their own.',visible:general(),render:setting=>{
    const remembered=this.butler.sessionAvailability.size;
    if(remembered)setting.descEl.createDiv({text:remembered+' model'+(remembered===1?' is':'s are')+' currently remembered.'});
