@@ -17,7 +17,8 @@
     motionBtn.addEventListener('click', function () {
       var next = reduce.matches ? 'full' : 'reduce';
       root.dataset.motion = next;
-      try { localStorage.setItem('owla-motion', next); } catch (e) {}
+      // A choice that matches the system setting is not stored, so the page keeps following the system.
+      try { if ((next === 'reduce') === osReduce.matches) localStorage.removeItem('owla-motion'); else localStorage.setItem('owla-motion', next); } catch (e) {}
       showMotion();
       document.dispatchEvent(new CustomEvent('owla-motion'));
     });
