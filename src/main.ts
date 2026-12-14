@@ -11,7 +11,8 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
+import {SmartAssist,features,heavy,eligible,type Feature,type AssistTarget} from './smart-assist';
+import {nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
 import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingHistory,type RoutingHistoryData} from './routing-history';
@@ -127,6 +128,52 @@ export default class Butler extends Plugin {
  providerName(provider:ProviderId=this.activeProvider):string{return PROVIDER_NAMES[provider];}
  providerExecutable(provider:ProviderId=this.prefs.provider):string{return provider==='siri'?FM_EXECUTABLE:provider==='opencode'?this.prefs.opencodeExecutable:provider==='claude'?this.prefs.claudeExecutable:provider==='hermes'?this.prefs.hermesExecutable:provider==='gemini'?this.prefs.geminiExecutable:this.prefs.codexExecutable;}
  providerSessionDirectory(provider:ProviderId=this.activeProvider):string{return join(this.vaultStorage(),provider+'-session');}
+
+ // Dedicated bridges keep background calls out of chat's active thread, tool registry and web configuration.
+ readonly assist=new SmartAssist({
+  settings:()=>this.prefs,supported:()=>siriSupported(),
+  resolve:async(engine,signal):Promise<AssistTarget|null>=>{
+   const open=async(id:ProviderId)=>{
+    signal.throwIfAborted();
+    const bridge=id==='siri'?new SiriBridge():id==='claude'?new ClaudeBridge():id==='opencode'?new OpencodeBridge():id==='hermes'?new HermesBridge():new CodexBridge();
+    if(bridge instanceof ClaudeBridge)bridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;
+    const cwd=join(this.vaultStorage(),'smart-assist',id+'-session'),executable=this.providerExecutable(id);
+    signal.addEventListener('abort',()=>bridge.disconnect(),{once:true});
+    const client:ProviderBridge=bridge;
+    try{await client.connect(executable,cwd,false,[]);}
+    finally{if(signal.aborted)client.disconnect();}
+    signal.throwIfAborted();
+    return {bridge:client,cwd,executable};
+   };
+   if(engine==='system'){
+    const local=await open('siri').catch(()=>null);
+    if(!local||local.bridge.resolveModel('system')?.id!=='system')return null;
+    return {...local,model:'system',effort:'default'};
+   }
+   const ids=this.automaticCandidates().filter(id=>eligible(id)&&(engine==='automatic'||id===engine));
+   const candidates=await Promise.all(ids.map(async id=>{
+    const target=await open(id).catch(()=>null);
+    if(!target||!this.isProviderEnabled(id)||!this.isProviderConnected(id))return null;
+    const previous=this.bridgeFor(id);
+    const models=target.bridge.selectableModels.filter(m=>this.sessionAvailability.available(id,modelKey(id,m)));
+    return {target,offer:{provider:id,models,usage:previous.usage??target.bridge.usage,plan:previous.plan||target.bridge.plan}};
+   }));
+   signal.throwIfAborted();
+   const offers=candidates.flatMap(c=>c?[c.offer]:[]);
+   if(!offers.length)return null;
+   const choice=engine==='automatic'?pickRoute(autoEntries(offers,false),offers,{difficulty:1,kind:'lookup',tools:false,effort:'low'},offers[0].provider,undefined,undefined,'cost'):null;
+   const id=choice?.provider??offers[0].provider;
+   const candidate=candidates.find(c=>c?.offer.provider===id);
+   if(!candidate||!this.isProviderConnected(id)||!this.isProviderEnabled(id))return null;
+   const key=choice?.model??this.prefs.smartAssistModel;
+   const models=candidate.offer.models;
+   const selected=key?models.find(m=>modelKey(id,m)===key):models.find(m=>m.isDefault)??models[0];
+   if(!selected)return null;
+   const model=modelKey(id,selected);
+   const effort=this.sessionAvailability.rejectsEffort(id,model)?'':choice?.effort??nearestEffort(selected,this.prefs.smartAssistEffort||'low');
+   return {...candidate.target,model,effort};
+  }
+ });
 
  get pendingEdits():readonly EditBatch[] { return this.pending; }
  get reviewBlocked():boolean { return this.applyingEdit || this.pending.length > 0 || !!this.pendingLoadError || this.organization.blocked; }
@@ -674,7 +721,7 @@ export default class Butler extends Plugin {
  /** Temporary export_pdf copies that exist right now; deleted after each export, and here on unload if an export was cut short. */
  readonly exportCopies=new Set<string>();
  onunload(){// OWLA's own temporary export copies are removed outright (see exportPdf).
-  for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
+  for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
  allowedNote(path:string){return this.allowedVaultFile(path,'md');}
  /** A file OWLA can propose edits to: Markdown (including Excalidraw drawing notes), `.excalidraw`, Canvas or Bases. */
@@ -1485,7 +1532,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.clearWarmup();
-  this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'New chat');
+  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'New chat');
   return true;
  }
  /** A cleared feed discards its replies: disconnect their sanitize observers so
@@ -3195,6 +3242,12 @@ export class ButlerView extends ItemView {
   this.renderPendingEdits();
  }
 
+ private assistAbort=new AbortController();
+ resetAssist(clear=false){
+  this.assistAbort.abort();
+  this.assistAbort=new AbortController();
+  if(clear)this.feed?.querySelectorAll('.owla-assist').forEach(el=>el.remove());
+ }
  private async applyReplyAction(createEdit:()=>Proposal,summary:HTMLElement) {
   if (this.controller || this.awaitingReview) {
    new Notice('Finish the current reply and resolve pending changes first.');
@@ -3884,7 +3937,7 @@ export class ButlerView extends ItemView {
    };
   }
  }
- async onClose(){this.conversionAbort.abort();this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();this.attachmentEpoch++;this.closing=true;this.pluginDrafts.clear();this.clearWarmup();this.stop();this.butler.view=null;this.contentEl.empty();}
+ async onClose(){this.resetAssist();this.conversionAbort.abort();this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();this.attachmentEpoch++;this.closing=true;this.pluginDrafts.clear();this.clearWarmup();this.stop();this.butler.view=null;this.contentEl.empty();}
 }
 const externalFileIds=new WeakMap<File,string>();
 function pdfCacheKey(file:File|TFile):PdfDocumentKey{
@@ -3980,7 +4033,7 @@ const PROVIDER_TERMS_NOTES:[string,string,string][]=[
  ['OWLA is free and runs locally. It does not resell, host or pay for anyone’s usage.','https://github.com/pilafdob/owla-butler','OWLA source'],
 ];
 type SettingsTabId='general'|ProviderId|'automatic';
-const TAB_LABELS:Record<SettingsTabId,string>={general:'General',codex:'Codex',claude:'Claude',opencode:'OpenCode',hermes:'Hermes',gemini:'Gemini',siri:'Siri AI',automatic:'Automatic'};
+const TAB_LABELS:Record<SettingsTabId,string>={general:'General',codex:'Codex',claude:'Claude',opencode:'OpenCode',hermes:'Hermes',gemini:'Gemini',siri:'Siri AI',automatic:'Smart Assist Features'};
 const ORDER_LABELS=['Primary provider','Secondary provider','Third provider','Fourth provider','Fifth provider','Sixth provider'];
 class ButlerSettingsTab extends PluginSettingTab {
  private usageEls=new Map<ProviderId,HTMLElement>();
@@ -3993,8 +4046,8 @@ class ButlerSettingsTab extends PluginSettingTab {
  renderConnectionStatus(){for(const update of this.connectionUpdaters)update();for(const update of this.usageUpdaters)update();for(const id of PROVIDER_IDS)this.renderUsage(id);}
  constructor(app:App,private butler:Butler){super(app,butler);}
  private bridgeOf(provider:ProviderId):ProviderBridge{return this.butler.bridgeFor(provider);}
- /** General, one tab per provider this machine can run, then Automatic (macOS only). */
- private tabs():SettingsTabId[]{return ['general',...this.butler.availableProviders(),...(supportsAutomaticSelection()?['automatic' as const]:[])];}
+ /** General, one tab per provider this machine can run, then Smart Assist. */
+ private tabs():SettingsTabId[]{return ['general',...this.butler.availableProviders(),'automatic'];}
  private on(tab:SettingsTabId,also:()=>boolean=()=>true){return ()=>this.tab===tab&&also();}
  /** Provider rows past the top switch are shown only while that provider is switched on. */
  private onProvider(provider:ProviderId){return this.on(provider,()=>this.butler.isProviderEnabled(provider));}
@@ -4169,6 +4222,66 @@ class ButlerSettingsTab extends PluginSettingTab {
    });
   }};
  }
+ private assistSettings():SettingDefinitionItem[]{
+  const prefs=this.butler.prefs,visible=this.on('automatic');
+  const save=async()=>{this.butler.view?.resetAssist(true);await this.butler.save();this.update();};
+  const toggle=(key:Feature|'smartAssist',name:string,desc:string):SettingDefinitionItem=>({
+   name,desc,visible,render:setting=>{
+    setting.addToggle(control=>{
+     control.toggleEl.setAttr('aria-label',name);
+     control.setValue(prefs[key]).onChange(async value=>{prefs[key]=value;await save();});
+    });
+   }
+  });
+  const provider=prefs.smartAssistProvider;
+  return [
+   {name:'Smart Assist',visible,render:setting=>{setting.setHeading();}},
+   toggle('smartAssist','Enable Smart Assist','On a Mac with Apple Intelligence, light features run free on device when available. Otherwise they use your Smart Assist model, if chosen. Features marked “uses your Smart Assist model” always use that provider and count against its usage limits.'),
+   {name:'Smart Assist model',desc:'Automatic selects a low-cost model with low effort from connected providers. Gemini cannot guarantee web-free requests.',visible,render:setting=>{
+    setting.settingEl.addClass('owla-assist-model');
+    setting.addDropdown(control=>{
+     control.selectEl.setAttr('aria-label','Smart Assist provider');
+     control.addOption('','Not set').addOption('automatic','Automatic');
+     for(const id of this.butler.availableProviders().filter(eligible))if(this.butler.isProviderEnabled(id)||provider===id)control.addOption(id,PROVIDER_NAMES[id]);
+     control.setValue(provider).onChange(async value=>{
+      prefs.smartAssistProvider=value as ButlerSettings['smartAssistProvider'];
+      prefs.smartAssistModel=prefs.smartAssistEffort='';
+      await save();
+     });
+    });
+    if(!provider||provider==='automatic'||!eligible(provider))return;
+    if(!this.butler.isProviderEnabled(provider)||!this.butler.isProviderConnected(provider)){
+     setting.descEl.createDiv({text:'Enable and connect this provider in its tab first.'});return;
+    }
+    const models=()=>this.bridgeOf(provider).selectableModels;
+    setting.addButton(button=>{
+     button.buttonEl.setAttr('aria-label','Choose Smart Assist model');
+     button.setButtonText(prefs.smartAssistModel||'Choose model').onClick(async()=>{
+      try{
+       if(!models().length)await this.butler.connect({provider,automatic:true});
+       new ModelPicker(this.app,this.butler,models().map(m=>modelKey(provider,m)),async id=>{
+        if(prefs.smartAssistProvider!==provider)return;
+        prefs.smartAssistModel=id;prefs.smartAssistEffort='';await save();
+       }).open();
+      }catch(error){new Notice(friendlyError(error));}
+     });
+    });
+    const model=models().find(m=>modelKey(provider,m)===prefs.smartAssistModel);
+    setting.addDropdown(control=>{
+     control.selectEl.setAttr('aria-label','Smart Assist effort');
+     control.addOption('','Prefer low effort');
+     if(prefs.smartAssistEffort)control.addOption(prefs.smartAssistEffort,prefs.smartAssistEffort);
+     for(const option of model?.supportedReasoningEfforts??[])control.addOption(option.reasoningEffort,option.reasoningEffort);
+     control.setValue(prefs.smartAssistEffort).onChange(async value=>{prefs.smartAssistEffort=value;await save();});
+    });
+   }},
+   ...(Object.keys(features) as Feature[]).map(key=>{
+    const [name,desc]=features[key];
+    return toggle(key,name,desc+(heavy(key)?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
+   }),
+   {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
+  ];
+ }
  getSettingDefinitions():SettingDefinitionItem[]{
   this.tabButtons.clear();
   if(!this.tabs().includes(this.tab))this.tab='general';
@@ -4325,8 +4438,8 @@ class ButlerSettingsTab extends PluginSettingTab {
    setup.appendText(' and accept Apple’s terms. If Private Cloud Compute is unavailable to Obsidian, OWLA uses the on-device model and says why.');
   }),
   this.usageSection('siri','Siri AI usage limits','Private Cloud Compute quota reported by fm quota-usage for your Apple Account. The on-device model has no usage limit.'),
-  // Automatic
-  {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt and attachment names. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic'),render:setting=>{
+  ...this.assistSettings(),
+  {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt and attachment names. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{
    const available=hasFoundationModelsCLI();
    if(!available)setting.descEl.createDiv({text:'The Foundation Models CLI is unavailable on this Mac.'});
    else{
