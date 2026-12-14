@@ -4,7 +4,9 @@
 //
 // Branch rules (CONTRIBUTING.md, "Developer-Prerelease branch"):
 // - The branch has main's features plus dev flags. It receives merges from
-//   main only; nothing is cherry-picked. A direct commit may touch only
+//   main, and from release candidate branches named <version>-RC (for
+//   example 5.0.0-RC) so a candidate ships as a dev prerelease before it is
+//   merged into main; nothing is cherry-picked. A direct commit may touch only
 //   dev-flag code, release tooling and documentation (DEV_ONLY), plus the
 //   version fields of the version files (a version-only bump). A merge may not
 //   change files main did not change, so feature code cannot ride in on one.
@@ -33,9 +35,17 @@ export const DEV_ONLY = [
   /^scripts\/dev-release\.mjs$/,
   /^\.github\/workflows\/[^/]+\.ya?ml$/,
   /^audits\//,
-  /^(CONTRIBUTING|CHANGELOG|README)\.md$/,
+  /^(CONTRIBUTING|CHANGELOG|DEV-CHANGELOG|README)\.md$/,
   /^\.gitignore$/,
 ];
+/**
+ * Dev build entries live in DEV-CHANGELOG.md. After this commit (the last dev
+ * changelog written into CHANGELOG.md), a direct commit may change CHANGELOG.md
+ * only back to main's copy, so a merge of main never conflicts on it.
+ */
+export const CHANGELOG_RULE_FROM = '01e559158b2fc9cd6fb04d7be764b9220c8bdf02';
+/** Release candidate branches that may be merged here before they reach main. */
+export const RC_BRANCH = /^\d+\.\d+\.\d+-RC$/;
 export const STABLE_LINE = 'Dev build of `main` at its current stable version. It may include changes made on `main` since that release.';
 /** Files whose version fields a direct commit may change (and nothing else in them). */
 export const VERSION_FILES = ['manifest.json', 'package.json', 'package-lock.json', 'versions.json'];
@@ -89,18 +99,19 @@ export function historyProblems(commits) {
   const problems = [];
   for (const commit of commits) {
     if (commit.parents.length > 1) {
-      if (!commit.fromAllowedBranch) { problems.push(`${commit.sha.slice(0, 7)} merges a branch other than main`); continue; }
+      if (!commit.fromAllowedBranch) { problems.push(`${commit.sha.slice(0, 7)} merges a branch other than main or a <version>-RC branch`); continue; }
       const extra = commit.changed.filter(path => !commit.mergedChanged.includes(path) && !devOnly(path));
       if (extra.length) problems.push(`${commit.sha.slice(0, 7)} is a merge that also changes ${extra.join(', ')}`);
       continue;
     }
+    if (commit.changelogMatchesMain === false) problems.push(`${commit.sha.slice(0, 7)} edits CHANGELOG.md on Developer-Prerelease; write dev build entries in DEV-CHANGELOG.md and keep CHANGELOG.md identical to main's`);
     const feature = commit.changed.filter(path => !devOnly(path) && !commit.versionOnly?.includes(path));
     if (feature.length) problems.push(`${commit.sha.slice(0, 7)} commits directly to Developer-Prerelease and changes ${feature.join(', ')}; develop on main and merge it here`);
   }
   return problems;
 }
 
-export function devNotes({ kind, tag, base, stable, repo, releaseLog }) {
+export function devNotes({ kind, tag, base, stable, repo, releaseLog, source = 'main' }) {
   if (kind === 'stable') return [
     STABLE_LINE, '',
     `- Stable version: **${stable}** (read from \`manifest.json\` on \`main\`)`,
@@ -111,8 +122,10 @@ export function devNotes({ kind, tag, base, stable, repo, releaseLog }) {
   const section = releaseSection(releaseLog, base);
   assert.ok(section, `RELEASE-NOTES.md has no "# OWLA Butler ${base}" section`);
   return [
-    `Dev prerelease of OWLA Butler ${base} from \`main\`, for testing before the stable release. It is not a stable release yet.`, '',
-    `- Version: **${base}** (\`main\`'s changes, before its release commit; latest stable: ${stable})`,
+    `Dev prerelease of OWLA Butler ${base} from \`${source}\`, for testing before the stable release. It is not a stable release yet.`, '',
+    source === 'main'
+      ? `- Version: **${base}** (\`main\`'s changes, before its release commit; latest stable: ${stable})`
+      : `- Version: **${base}** (release candidate \`${source}\`, not yet merged into \`main\`; latest stable: ${stable})`,
     `- Dev build: \`${tag}\` from \`Developer-Prerelease\` (prerelease, never "latest")`, '',
     section.replace(/^# OWLA Butler .*\n+/, ''), '',
     'Development build for testing only, never offered through Obsidian Community plugins. To try it, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/owla-butler/`, keeping your existing `data.json`. Back up the vault first.', '',
@@ -136,24 +149,39 @@ function main() {
   const kind = checkVersions({ base, manifest, pkg: JSON.parse(read('package.json')), versions: JSON.parse(read('versions.json')), stable });
 
   const files = (from, to) => git('diff', '--name-only', from, to).split('\n').filter(Boolean);
-  const allowed = sha => { try { git('merge-base', '--is-ancestor', sha, 'origin/main'); return true; } catch { return false; } };
+  // Release candidate branches, fetched by release.yml as refs/remotes/origin/<version>-RC.
+  const rcBranches = git('for-each-ref', '--format=%(refname:strip=3)', 'refs/remotes/origin/').split('\n').filter(name => RC_BRANCH.test(name));
+  const ancestor = (sha, ref) => { try { git('merge-base', '--is-ancestor', sha, ref); return true; } catch { return false; } };
+  // The branch a merged commit came from: main first, else a release candidate, else null.
+  const sourceOf = sha => ancestor(sha, 'origin/main') ? 'main' : rcBranches.find(name => ancestor(sha, `origin/${name}`)) ?? null;
   const at = (sha, path) => { try { return git('show', `${sha}:${path}`); } catch { return ''; } };
   const shas = git('rev-list', '--first-parent', `${RULES_BASELINE}..HEAD`).split('\n').filter(Boolean);
   const commits = shas.map(sha => {
     const parents = git('rev-list', '--parents', '-n', '1', sha).split(' ').slice(1);
     const commit = { sha, parents, changed: files(parents[0], sha) };
-    if (parents.length > 1) Object.assign(commit, { fromAllowedBranch: allowed(parents[1]), mergedChanged: files(git('merge-base', parents[0], parents[1]), parents[1]) });
-    else commit.versionOnly = commit.changed.filter(path => VERSION_FILES.includes(path) && versionOnlyChange(path, at(parents[0], path), at(sha, path)));
+    if (parents.length > 1) {
+      commit.source = sourceOf(parents[1]);
+      Object.assign(commit, { fromAllowedBranch: commit.source !== null, mergedChanged: files(git('merge-base', parents[0], parents[1]), parents[1]) });
+    }
+    else {
+      commit.versionOnly = commit.changed.filter(path => VERSION_FILES.includes(path) && versionOnlyChange(path, at(parents[0], path), at(sha, path)));
+      if (commit.changed.includes('CHANGELOG.md') && !ancestor(sha, CHANGELOG_RULE_FROM)) {
+        commit.changelogMatchesMain = at(sha, 'CHANGELOG.md') === at(git('merge-base', sha, 'origin/main'), 'CHANGELOG.md');
+      }
+    }
     return commit;
   });
   const problems = historyProblems(commits);
   if (problems.length) {
-    console.error('Developer-Prerelease must only receive main (plus dev flags, release tooling, docs and version-only bumps):\n- ' + problems.join('\n- '));
+    console.error('Developer-Prerelease must only receive main or <version>-RC branches (plus dev flags, release tooling, docs and version-only bumps):\n- ' + problems.join('\n- '));
     process.exit(1);
   }
 
   const repo = process.env.GITHUB_REPOSITORY || 'pilafdob/owla-butler';
-  const notes = devNotes({ kind, tag, base, stable, repo, releaseLog: read('RELEASE-NOTES.md') });
+  // The newest merge names the source: a release candidate while its commits are not on main yet.
+  const latestMerge = commits.find(commit => commit.parents.length > 1);
+  const source = kind === 'preview' && latestMerge?.source ? latestMerge.source : 'main';
+  const notes = devNotes({ kind, tag, base, stable, repo, releaseLog: read('RELEASE-NOTES.md'), source });
   const out = process.env.DEV_NOTES_PATH || resolve(root, 'DEV-RELEASE-NOTES.md');
   writeFileSync(out, notes);
   console.log(`Dev release verified: ${tag} (${kind === 'stable' ? 'stable ' + stable : 'preview ' + base + ', stable ' + stable}, dev build ${build}, ${commits.length} commit(s) checked); changelog written to ${out}`);
