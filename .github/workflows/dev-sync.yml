@@ -1,0 +1,65 @@
+# Keeps Developer-Prerelease in step with main. Every push to main is merged
+# into Developer-Prerelease; the CI gates run on the merged tree, and the merge
+# is pushed only when they pass. A merge conflict or a failing gate fails this
+# run and pushes nothing: merge main into Developer-Prerelease by hand, then
+# run this workflow again (Actions > Sync Developer-Prerelease > Run workflow).
+# Dev build entries live in DEV-CHANGELOG.md on Developer-Prerelease, so
+# CHANGELOG.md never conflicts; files the dev branch changes on purpose
+# (dev-flag code in src/main.ts, README.md, CONTRIBUTING.md, workflows) still
+# can, and this run is where that shows up.
+name: Sync Developer-Prerelease
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-developer-prerelease
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Developer-Prerelease
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: Developer-Prerelease
+          fetch-depth: 0
+      - name: Merge main
+        id: merge
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin '+refs/heads/main:refs/remotes/origin/main'
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo 'Developer-Prerelease already contains main.'
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          main_sha="$(git rev-parse --short origin/main)"
+          if ! git merge --no-ff --no-edit -m "Merge main ($main_sha) into Developer-Prerelease" origin/main; then
+            echo "::error::Merging main ($main_sha) into Developer-Prerelease conflicts in: $(git diff --name-only --diff-filter=U | tr '\n' ' '). Merge it by hand, then re-run this workflow."
+            exit 1
+          fi
+          echo 'needed=true' >> "$GITHUB_OUTPUT"
+      - name: Set up Node
+        if: steps.merge.outputs.needed == 'true'
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Run the CI gates on the merged tree
+        if: steps.merge.outputs.needed == 'true'
+        run: |
+          npm ci
+          npm run check
+          npm run lint
+          npm test
+          npm run guard:test
+          npm run build
+          npm run check:release
+      - name: Push the merge
+        if: steps.merge.outputs.needed == 'true'
+        # Fails without retrying if Developer-Prerelease moved during the run; re-run then.
+        run: git push origin HEAD:Developer-Prerelease
