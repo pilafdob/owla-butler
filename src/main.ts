@@ -1857,12 +1857,27 @@ export class ButlerView extends ItemView {
   this.historyPanel?.refresh();
   return chat;
  }
+ /** Smart Assist: replaces a new chat's first-message title with a short generated one. A rename by the user is never overwritten. */
+ private suggestChatTitle(id:string){
+  const signal=this.assistAbort.signal,first=this.history.slice(0,2).map(m=>m.role.toUpperCase()+': '+(m.display??m.content)).join('\n\n');
+  void this.butler.assist.run('chatTitles',{instructions:'Return only a short title of at most six words for this chat, without quotes.',text:first,maxChars:80,signal}).then(value=>{
+   if(!value||signal.aborted)return;
+   const title=value.split('\n')[0].replace(/^["'#\s]+|["'\s]+$/g,'').slice(0,60);
+   if(!title)return;
+   try{
+    const stored=this.chatStore().list().find(chat=>chat.id===id);
+    if(!stored?.autoSaved)return;
+    this.setChatTitle(id,title,true);
+   }catch{/* The chat keeps its first-message title. */}
+  });
+ }
  /** Saves the current conversation under its automatic title, creating or updating its chat. */
  private autoSaveCurrentChat(){
   if(!this.butler.prefs.keepChatHistory)return;
   try{
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId);
    this.currentChatId=result.chat.id;
+   if(result.isNew)this.suggestChatTitle(result.chat.id);
   }catch(error){new Notice(friendlyError(error));}
  }
  refreshModel(){
@@ -4623,7 +4638,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    }},
    ...(Object.keys(features) as Feature[]).map(key=>{
     const [name,desc]=features[key];
-    const pending=['chatTitles','noteSuggestions','riskyEditWarning','contextRanking'].includes(key);
+    const pending=['noteSuggestions','riskyEditWarning','contextRanking'].includes(key);
     return toggle(key,name,(pending?'Planned. ':'')+desc+(heavy(key)?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
