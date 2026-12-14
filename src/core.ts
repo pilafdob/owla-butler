@@ -10,6 +10,8 @@ export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
 export interface ButlerSettings {
  schemaVersion:3;
+ welcomeSeenVersion:string;
+ showWelcomeOnUpdate:boolean;
  smartAssist:boolean;
  followUps:boolean;
  tldr:boolean;
@@ -66,6 +68,7 @@ export interface ButlerSettings {
 }
 export const DEFAULTS:ButlerSettings={
  schemaVersion:3,
+ welcomeSeenVersion:'',showWelcomeOnUpdate:true,
  smartAssist:true,
  followUps:true,
  tldr:true,
@@ -136,6 +139,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
  const automatic=data.automaticProvider===true||data.automaticRouting===true;
  const routingMode:RoutingMode=['cost','balance','intelligence'].includes(String(data.routingMode))?data.routingMode as RoutingMode:'balance';
  return {...DEFAULTS,
+  welcomeSeenVersion:string('welcomeSeenVersion'),showWelcomeOnUpdate:data.showWelcomeOnUpdate!==false,
   smartAssist:data.smartAssist!==false,
   followUps:data.followUps!==false,
   tldr:data.tldr!==false,
