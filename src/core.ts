@@ -10,6 +10,19 @@ export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
 export interface ButlerSettings {
  schemaVersion:3;
+ smartAssist:boolean;
+ followUps:boolean;
+ tldr:boolean;
+ editSummaries:boolean;
+ quickActions:boolean;
+ chatTitles:boolean;
+ noteSuggestions:boolean;
+ tagSuggestions:boolean;
+ riskyEditWarning:boolean;
+ contextRanking:boolean;
+ smartAssistProvider:ProviderId|'automatic'|'';
+ smartAssistModel:string;
+ smartAssistEffort:string;
  provider:ProviderId;
  /** OWLA picks the provider, model and effort per message; `provider` stays the preferred one. */
  automaticProvider:boolean;
@@ -53,6 +66,17 @@ export interface ButlerSettings {
 }
 export const DEFAULTS:ButlerSettings={
  schemaVersion:3,
+ smartAssist:true,
+ followUps:true,
+ tldr:true,
+ editSummaries:true,
+ quickActions:true,
+ chatTitles:true,
+ noteSuggestions:true,
+ tagSuggestions:true,
+ riskyEditWarning:true,
+ contextRanking:true,
+ smartAssistProvider:'',smartAssistModel:'',smartAssistEffort:'',
  provider:'codex',
  automaticProvider:false,
  codexConnected:false,
@@ -112,6 +136,19 @@ export function migrateSettings(value:unknown):ButlerSettings{
  const automatic=data.automaticProvider===true||data.automaticRouting===true;
  const routingMode:RoutingMode=['cost','balance','intelligence'].includes(String(data.routingMode))?data.routingMode as RoutingMode:'balance';
  return {...DEFAULTS,
+  smartAssist:data.smartAssist!==false,
+  followUps:data.followUps!==false,
+  tldr:data.tldr!==false,
+  editSummaries:data.editSummaries!==false,
+  quickActions:data.quickActions!==false,
+  chatTitles:data.chatTitles!==false,
+  noteSuggestions:data.noteSuggestions!==false,
+  tagSuggestions:data.tagSuggestions!==false,
+  riskyEditWarning:data.riskyEditWarning!==false,
+  contextRanking:data.contextRanking!==false,
+  smartAssistProvider:data.smartAssistProvider==='automatic'?'automatic':providers.find(id=>id===data.smartAssistProvider)??'',
+  smartAssistModel:string('smartAssistModel'),
+  smartAssistEffort:string('smartAssistEffort'),
   diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
   storageRoot:string('storageRoot'),
   excludedFolders:string('excludedFolders'),
@@ -179,7 +216,7 @@ export function geminiSavedModel(model:string,reasoning:string):{model:string;re
  return {model:match[1],reasoning:!reasoning||reasoning==='default'||reasoning===match[2]?match[2].toLowerCase():reasoning};
 }
 
-export const PLATFORM_SETTINGS=['provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','geminiConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','geminiExecutable','claudeEnvironmentSignIn','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
+export const PLATFORM_SETTINGS=['smartAssistProvider','smartAssistModel','smartAssistEffort','provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','geminiConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','geminiExecutable','claudeEnvironmentSignIn','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
 export const platformKey=():string=>process.platform==='darwin'?'mac':process.platform==='win32'?'windows':process.platform;
 /** Settings for this platform: its own AI settings, seeded from the shared top level until it has saved once. */
 export function readSettings(value:unknown,platform=platformKey()):ButlerSettings{

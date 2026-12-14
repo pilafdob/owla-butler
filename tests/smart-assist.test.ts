@@ -1,0 +1,171 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DEFAULTS,readSettings,writeSettings} from '../src/core';
+import {PROVIDER_IDS,type ProviderBridge,type ProviderRunOptions} from '../src/provider';
+import {boundedText,chooseSmartAssistEngine,features,SmartAssist,type Feature} from '../src/smart-assist';
+
+const keys=Object.keys(features) as Feature[];
+test('Smart Assist switches migrate on, persist across devices and isolate provider preferences',()=>{
+ const prefs=readSettings({});
+ for(const key of ['smartAssist' as const,...keys]){
+  assert.equal(prefs[key],true);
+  prefs[key]=false;
+ }
+ assert.equal(readSettings({smartAssistProvider:'unknown'}).smartAssistProvider,'');
+ const saved=writeSettings({...prefs,smartAssistProvider:'automatic',smartAssistModel:'small',smartAssistEffort:'low'}, {},'macos');
+ assert.deepEqual(readSettings(saved,'windows'),prefs);
+ const mac=readSettings(saved,'macos');
+ assert.deepEqual([mac.smartAssistProvider,mac.smartAssistModel,mac.smartAssistEffort],['automatic','small','low']);
+});
+for(const key of keys)test('routing matrix for '+key,()=>{
+ for(const platform of ['darwin','win32','linux'] as const)
+ for(const available of [true,false])
+ for(const provider of ['',...PROVIDER_IDS,'automatic'] as const)
+ for(const master of [true,false])
+ for(const enabled of [true,false]){
+  const local=platform==='darwin'&&available&&['followUps','tldr','editSummaries','quickActions','chatTitles','noteSuggestions'].includes(key);
+  const remote=['','siri','gemini'].includes(provider)?null:provider;
+  assert.equal(chooseSmartAssistEngine(key,platform,available,{...DEFAULTS,smartAssist:master,[key]:enabled,smartAssistProvider:provider}),
+   !master||!enabled?null:local?'system':remote);
+ }
+});
+const request={instructions:'Summarize',text:'🌳'.repeat(10000),signal:new AbortController().signal,maxChars:4};
+test('health miss uses selected provider with no tools, images or web and caps both directions',async()=>{
+ const calls:string[]=[];
+ let options!:ProviderRunOptions;
+ const bridge={id:'codex',run:(o:ProviderRunOptions)=>{options=o;return {text:' answer '};}} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>true,
+  resolve:async engine=>{calls.push(engine);return engine==='system'?null:{bridge,model:'small',effort:'low',executable:'',cwd:''};}},'darwin');
+ assert.equal(await assist.run('tldr',request),'answ');
+ assert.deepEqual(calls,['system','codex']);
+ assert.deepEqual([options.tools,options.images,options.web],[[],[],false]);
+ await assert.rejects(options.tool('read_note',{}));
+ assert.equal(options.text.length,16000);
+ assert.equal(Buffer.byteLength(boundedText(request.text,true)),2600);
+});
+test('refuse PCC substitution, skip disabled requests and cancel unresponsive work',async()=>{
+ let runs=0;
+ const bridge={id:'siri',resolveModel:()=>({id:'pcc'}),run:()=>{runs++;}} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,followUps:false}),supported:()=>true,
+  resolve:async()=>({bridge,model:'system',effort:'',executable:'',cwd:''})},'darwin');
+ assert.equal(await assist.run('tldr',request),null);
+ assert.equal(await assist.run('followUps',request),null);
+ assert.equal(runs,0);
+ const cancel=new AbortController();
+ const stalled=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:()=>new Promise(()=>cancel.abort())},'darwin');
+ assert.equal(await stalled.run('tldr',{...request,signal:cancel.signal}),null);
+});
+
+import {changeText,prompts,sectionAt,suggestion,suggestionEdit} from '../src/smart-assist';
+import {wordDiff} from '../src/change-cards';
+
+test('section follows nested headings, ignoring fenced code and YAML',()=>{
+ const text='---\n# property\n---\nIntro\n# A\n## B\n```\n# example\n```\n## C\n# D';
+ assert.equal(sectionAt(text,text.indexOf('example')),'## B\n```\n# example\n```\n');
+ assert.equal(sectionAt(text,text.indexOf('# A')),text.slice(text.indexOf('# A'),text.indexOf('# D')));
+ assert.equal(sectionAt('no headings',5),'no headings');
+});
+test('suggested edits preserve properties, body and snapshot',()=>{
+ const before='---\naliases: []\n---\n# Old\nBody';
+ const title=suggestion('title','# New\nIgnore');
+ const edit=suggestionEdit('title','A.md',before,title);
+ assert.equal(edit.before,before);
+ assert.equal(edit.after,before.replace('# Old','# New'));
+ assert.equal(suggestionEdit('title','A.md','Body',title).after,'# New\n\nBody');
+ const tags=suggestion('tags','#a, #a #school/math #123 #münchen ![[unsafe]]');
+ assert.equal(tags,'#a #school/math #münchen');
+ assert.equal(suggestionEdit('tags','A.md',before,tags).after,before+'\n\n'+tags);
+});
+test('prompts are short, unique and capped at three',()=>{
+ assert.deepEqual(prompts('1. More?\n- More?\n'+ 'x'.repeat(121)+'\nNext?\n* Why?\nHow?'),['More?','Next?','Why?']);
+});
+test('summary input includes the reason and changed words, without collapsed gaps',()=>{
+ const before='secret\n2\n3\n4\n5\n6\nold\n7\n8\n9\n10\n11\n12';
+ const input=changeText(['Update'],wordDiff(before,before.replace('old','new')));
+ assert.match(input,/Update/);assert.match(input,/del: old/);assert.match(input,/add: new/);
+ assert.doesNotMatch(input,/secret/);
+});
+test('deadlines stop both local and provider calls including queued work',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ for(const local of [true,false]){
+  let count=0;
+  let active!:AbortSignal;
+  const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>local,
+   resolve:(_,signal)=>{active=signal;count++;return new Promise(()=>{});}},'darwin');
+  const first=assist.run('tldr',request),queued=assist.run('tldr',request);
+  await Promise.resolve();
+  t.mock.timers.tick(local?15000:45000);
+  assert.deepEqual(await Promise.all([first,queued]),[null,null]);
+  assert.equal(active.aborted,true);assert.equal(count,1);
+ }
+});
+
+import {loadMain} from './helpers/load-main';
+
+class ElementStub{
+ children:ElementStub[]=[];
+ isConnected=true;
+ onclick=()=>{};
+ constructor(public tag='div',public text=''){}
+ createEl(tag:string,options?:{text?:string}){
+  const child=new ElementStub(tag,options?.text);
+  this.children.push(child);return child;
+ }
+ createDiv(options?:{text?:string}){return this.createEl('div',options);}
+ setText(value:string){this.text=value;}
+ remove(){this.isConnected=false;}
+}
+
+test('view fills the collapsed summary, inserts chips without sending and reuses a batch summary',async()=>{
+ const {ButlerView}=await loadMain();
+ const calls:string[]=[];
+ const butler={prefs:{...DEFAULTS,smartAssistProvider:'automatic'},allowedEditable:()=>true,
+  assist:{run:async(key:string)=>{calls.push(key);return key==='followUps'?'Why?\nHow?':'Summary';}}};
+ const view=new ButlerView({app:{}},butler);
+ view.followLatest=false;view.composer={value:'draft',focus:()=>{}};view.resizeComposer=()=>{};
+ const row=new ElementStub(),heading=new ElementStub();
+ view.assistReply(row,heading,'x'.repeat(1201));
+ assert.equal(heading.children[0].tag,'details');
+ assert.equal(heading.children[0].children[0].text,'TL;DR');
+ await Promise.resolve();
+ assert.equal(heading.children[0].children[1].text,'Summary');
+ const chips=row.children[0];
+ chips.children[0].onclick();
+ assert.equal(view.composer.value,'draft\nWhy?');
+ view.clearFollowUps();assert.equal(chips.isConnected,false);
+ const batch={edit:{path:'A.md'},reasons:['reason']};
+ for(let i=0;i<2;i++)view.summarizeEdit(new ElementStub(),batch,wordDiff('a','b'));
+ assert.deepEqual(calls,['tldr','followUps','editSummaries']);
+ assert.deepEqual(view.history,[]);
+});
+
+test('quick action suggestions only stage deferred batches on click and skip excluded notes',async()=>{
+ const {ButlerView}=await loadMain();
+ const batches:any[]=[];
+ const butler={prefs:{...DEFAULTS,smartAssistProvider:'codex'},allowedNote:(path:string)=>path==='A.md',assist:{run:async()=> '#math'},
+  applyProvisional:async(batch:unknown)=>batches.push(batch)};
+ const view=new ButlerView({app:{}},butler);
+ view.feed=new ElementStub();view.scrollToLatest=()=>{};view.renderPendingEdits=()=>{};view.showEditCard=()=>{};
+ butler.prefs.smartAssistProvider='';
+ view.quickAction('tags','A.md','Body','',0);
+ butler.prefs.smartAssistProvider='codex';
+ view.quickAction('tags','B.md','secret','',0);
+ view.quickAction('tags','A.md','Body','',0);
+ await Promise.resolve();
+ assert.equal(view.feed.children.length,1);
+ assert.equal(batches.length,0);
+ view.feed.children[0].children.at(-1).onclick();
+ await Promise.resolve();
+ assert.equal(batches[0].deferred,true);
+ assert.equal(batches[0].edit.after,'Body\n\n#math');
+ assert.deepEqual(view.history,[]);
+});
+
+test('a provider mismatch cannot silently send text to another bridge',async()=>{
+ let runs=0;
+ const bridge={id:'claude',run:()=>{runs++;}} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>false,
+  resolve:async()=>({bridge,model:'other',effort:'low',executable:'',cwd:''})});
+ assert.equal(await assist.run('tagSuggestions',request),null);
+ assert.equal(runs,0);
+});
