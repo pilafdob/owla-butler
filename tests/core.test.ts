@@ -52,6 +52,14 @@ test('invalid persisted setting values fall back to safe defaults',async()=>{
  assert.equal(prefs.codexExecutable,'');assert.equal(prefs.models.codex.model,'');assert.equal(prefs.models.codex.reasoning,'');assert.equal(prefs.excludedFolders,'Private');assert.equal(prefs.webSearch,false);
 });
 
+test('chat history is on by default and survives migrations',async()=>{
+ const {migrateSettings,DEFAULTS}=await import('../src/core');
+ assert.equal(DEFAULTS.keepChatHistory,true);
+ assert.equal(migrateSettings(null).keepChatHistory,true);
+ assert.equal(migrateSettings({schemaVersion:3,webSearch:false}).keepChatHistory,true);
+ assert.equal(migrateSettings({schemaVersion:3,keepChatHistory:false}).keepChatHistory,false);
+});
+
 test('only a saved Codex opt-in enables automatic startup after reload',async()=>{
  const {migrateSettings}=await import('../src/core');
  assert.equal(migrateSettings(null).codexConnected,false);
