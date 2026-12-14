@@ -565,6 +565,13 @@ export default class Butler extends Plugin {
      changed=!prefs.model||!prefs.reasoning;
      prefs.model ||= modelKey(provider,model);
      prefs.reasoning ||= model.defaultReasoningEffort;
+     // A retired saved model resolved to its replacement: save the new
+     // model, and its default effort if the saved one is not offered.
+     if(provider==='codex'&&prefs.model!==modelKey(provider,model)){
+      prefs.model=modelKey(provider,model);
+      if(!model.supportedReasoningEfforts.some(option=>option.reasoningEffort===prefs.reasoning))prefs.reasoning=model.defaultReasoningEffort;
+      changed=true;
+     }
     }
    }
    const enabling=explicit&&!this.isProviderConnected(provider);

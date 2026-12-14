@@ -9,6 +9,7 @@ import type {RoutingMode} from './core';
 import type {ProviderId} from './provider';
 import type {SelectionItem} from './pdf-selection';
 import {record} from './validation';
+import {codexReplacement} from './model-profiles';
 
 const fm='/usr/bin/fm';
 export const FOUNDATION_MODELS_LICENSE_COMMAND='fm license';
@@ -150,7 +151,10 @@ export function routingModels(models:CodexModel[],needsImage:boolean,estimatedTo
 }
 
 export function fallbackRoute(models:CodexModel[],manual:CodexRoute,provider:ProviderId='codex'):CodexRoute{
- const selected=models.find(model=>modelKey(provider,model)===manual.model);
+ // A retired Codex model maps to the current version of its family, not to
+ // the catalogue default (the most costly model).
+ const selected=models.find(model=>modelKey(provider,model)===manual.model)
+  ??(provider==='codex'?codexReplacement(models,manual.model):undefined);
  const model=selected??models.find(model=>model.isDefault)??models[0];
  if(!model)throw Error('No compatible model is available.');
  const effort=selected?.supportedReasoningEfforts.some(option=>option.reasoningEffort===manual.effort)
