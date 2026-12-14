@@ -167,6 +167,8 @@
       }
       review.setAttribute('data-done', '');
       raw.hidden = true;
+      diffBtn.setAttribute('aria-expanded', 'false');
+      diffBtn.textContent = 'View diff';
       setAsks();
       var next = asks.filter(function (a) { return !a.disabled; })[0];
       if (next && demo.contains(document.activeElement)) next.focus();
