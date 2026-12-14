@@ -147,7 +147,8 @@ export default class Butler extends Plugin {
    };
    if(engine==='system'){
     const local=await open('siri').catch(()=>null);
-    if(!local||local.bridge.resolveModel('system')?.id!=='system')return null;
+    if(!local)return null;
+    if(local.bridge.resolveModel('system')?.id!=='system'){local.bridge.disconnect();return null;}
     return {...local,model:'system',effort:'default'};
    }
    const ids=this.automaticCandidates().filter(id=>eligible(id)&&(engine==='automatic'||id===engine));
@@ -555,6 +556,7 @@ export default class Butler extends Plugin {
   this.prefs.enabledProviders={...this.prefs.enabledProviders,[provider]:enabled};
   if(!enabled){
    this.view?.clearWarmup();
+   this.view?.resetAssist();
    this.bridgeFor(provider).disconnect('Switched off in settings');
    if(provider==='siri')this.prefs.siriFallback=false;
    if(this.prefs.provider===provider)this.prefs.provider=this.availableProviders().find(id=>this.isProviderEnabled(id)&&this.isProviderConnected(id))??this.availableProviders().find(id=>this.isProviderEnabled(id))!;
@@ -692,6 +694,7 @@ export default class Butler extends Plugin {
   // The model-unavailability memory is a lasting account fact: only the
   // settings reset clears it, never a disconnect or a reload.
   this.view?.clearWarmup();
+  this.view?.resetAssist();
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
   if(this.activeProvider===provider){
@@ -3334,6 +3337,7 @@ export class ButlerView extends ItemView {
  quickAction(action:QuickAction,path:string,before:string,selection:string,cursor:number){
   const {prefs}=this.butler;
   if(this.closing||!prefs.smartAssist||!prefs.quickActions||!this.butler.allowedNote(path))return;
+  if(action==='tags'&&(!prefs.tagSuggestions||!prefs.smartAssistProvider))return;
   const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
   const signal=this.assistAbort.signal;
   void this.butler.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal}).then(result=>{
@@ -4394,7 +4398,8 @@ class ButlerSettingsTab extends PluginSettingTab {
    }},
    ...(Object.keys(features) as Feature[]).map(key=>{
     const [name,desc]=features[key];
-    return toggle(key,name,desc+(heavy(key)?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
+    const pending=['chatTitles','noteSuggestions','riskyEditWarning','contextRanking'].includes(key);
+    return toggle(key,name,(pending?'Planned. ':'')+desc+(heavy(key)?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];

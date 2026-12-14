@@ -142,10 +142,13 @@ test('view fills the collapsed summary, inserts chips without sending and reuses
 test('quick action suggestions only stage deferred batches on click and skip excluded notes',async()=>{
  const {ButlerView}=await loadMain();
  const batches:any[]=[];
- const butler={prefs:DEFAULTS,allowedNote:(path:string)=>path==='A.md',assist:{run:async()=> '#math'},
+ const butler={prefs:{...DEFAULTS,smartAssistProvider:'codex'},allowedNote:(path:string)=>path==='A.md',assist:{run:async()=> '#math'},
   applyProvisional:async(batch:unknown)=>batches.push(batch)};
  const view=new ButlerView({app:{}},butler);
  view.feed=new ElementStub();view.scrollToLatest=()=>{};view.renderPendingEdits=()=>{};view.showEditCard=()=>{};
+ butler.prefs.smartAssistProvider='';
+ view.quickAction('tags','A.md','Body','',0);
+ butler.prefs.smartAssistProvider='codex';
  view.quickAction('tags','B.md','secret','',0);
  view.quickAction('tags','A.md','Body','',0);
  await Promise.resolve();
@@ -156,4 +159,13 @@ test('quick action suggestions only stage deferred batches on click and skip exc
  assert.equal(batches[0].deferred,true);
  assert.equal(batches[0].edit.after,'Body\n\n#math');
  assert.deepEqual(view.history,[]);
+});
+
+test('a provider mismatch cannot silently send text to another bridge',async()=>{
+ let runs=0;
+ const bridge={id:'claude',run:()=>{runs++;}} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>false,
+  resolve:async()=>({bridge,model:'other',effort:'low',executable:'',cwd:''})});
+ assert.equal(await assist.run('tagSuggestions',request),null);
+ assert.equal(runs,0);
 });
