@@ -64,6 +64,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
         <li><a href="#anatomy">How it works</a></li>
         <li><a href="#privacy">Privacy</a></li>
         <li><a href="#faq">FAQ</a></li>
+        <li><a href="#install" class="nav-install">Install</a></li>
       </ul>
     </nav>
     <div class="bar-actions">
@@ -192,7 +193,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
           </div>
         </div>
       </div>
-      <p class="demo-note"><span class="dot" aria-hidden="true"></span><span data-status role="status" aria-live="polite">Press Accept or Decline, then pick another request.</span> <span class="muted">A simulation in this page: nothing is sent anywhere. The real thing is in the <a href="#tour">feature tour</a>.</span> <button type="button" class="linkish" data-reset hidden>Start over</button></p>
+      <p class="demo-note"><span class="dot" aria-hidden="true"></span><span data-status role="status" aria-live="polite">Press Accept or Decline, then pick another request.</span> <span class="muted">A simulation in this page: nothing is sent anywhere. The real thing is in the <a href="#tour">screenshots below</a>.</span> <button type="button" class="linkish" data-reset hidden>Start over</button></p>
       <noscript><p class="demo-note">This demo needs JavaScript. Without it you see the first proposed change as OWLA shows it: removed lines in red, the new table in green.</p></noscript>
     </section>
   </div>
@@ -694,7 +695,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
       <ol class="steps">
         <li><b>Install a provider CLI and sign in.</b> If it works in your terminal, OWLA can use it.</li>
         <li><b>In Obsidian, open Settings → Community plugins,</b> search for OWLA Butler, install and enable it.</li>
-        <li><b>Open Settings → OWLA Butler</b> and choose your provider. For Codex and Hermes, choose Connect once per vault.</li>
+        <li><b>Open Settings → OWLA Butler</b> and choose your provider. For Codex, Gemini, Hermes Agent and Siri AI, choose Connect once per vault.</li>
         <li><b>Open the bird icon in the sidebar</b> and send a message.</li>
       </ol>
       <div class="cta">
@@ -706,7 +707,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
       <h3>You need</h3>
       <ul class="plain">
         <li>Desktop Obsidian <strong>1.14.5 or newer</strong> on <strong>macOS or Windows</strong>. Linux and mobile are not supported yet.</li>
-        <li>One provider CLI: Codex 0.162.1+, Claude Code 2.1.322+, the Antigravity CLI (<code>agy</code>), OpenCode 2.2+ or Hermes Agent.</li>
+        <li>One provider CLI: Codex 0.162.1+, Claude Code 2.1.322+, the Antigravity CLI (<code>agy</code>), OpenCode 2.2+ or Hermes Agent, or Siri AI (<code>fm</code>) on macOS 27.</li>
         <li>An internet connection for answers, sign-in and model discovery.</li>
       </ul>
       <h3>Manual install</h3>
@@ -731,10 +732,10 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
     <details><summary>Do I need an API key?</summary><p>No. OWLA uses the sign-in of the CLI you already have. For Claude Code it removes <code>ANTHROPIC_API_KEY</code> and <code>CLAUDE_CODE_OAUTH_TOKEN</code> by default so replies use your Claude login; a setting lets Claude Code use them, as it would in your terminal. An API key is billed by Anthropic at API rates, separately from your Claude plan.</p></details>
     <details><summary>How does Gemini work in OWLA?</summary><p>Through Google's own Antigravity CLI. OWLA starts <code>agy acp</code> with the sign-in from <code>agy login</code> and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity.</p></details>
     <details><summary>Is it allowed to use my subscription in OWLA?</summary><p>OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and never reads or shares your sign-in tokens. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason.</p></details>
-    <details><summary>Does it work offline or with local models?</summary><p>No. Answers come from your provider's service, so you need an internet connection. OWLA does not run Ollama or downloaded models. OpenCode and Hermes Agent can route to the providers you connected in them.</p></details>
+    <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
     <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
     <details><summary>Is my whole vault sent to the AI?</summary><p>No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available.</p></details>
-    <details><summary>Does it run in the background?</summary><p>Only while you type and while a reply is running. The process stops 20 seconds after you stop typing and after every reply. Nothing polls in the background.</p></details>
+    <details><summary>Does it run in the background?</summary><p>Only while you type and while a reply is running, and nothing polls in the background. Codex, OpenCode, Hermes Agent and Gemini stop 20 seconds after you stop typing and after every reply; Claude Code starts only for a reply or check; and Siri AI's local <code>fm serve</code> rests for 90 seconds after the last reply.</p></details>
     <details><summary>Why not Linux or mobile?</summary><p>Neither is supported yet. The plugin is desktop-only and built for macOS and Windows.</p></details>
     <details><summary>Where do I report a bug?</summary><p>Open an issue on <a href="https://github.com/pilafdob/owla-butler/issues">GitHub</a>. Remove note content and personal paths before posting logs.</p></details>
   </div>
