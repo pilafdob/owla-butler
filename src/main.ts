@@ -91,6 +91,8 @@ export default class Butler extends Plugin {
  organization!:Organization;
  private splitSync:Promise<void>=Promise.resolve();
  private pending:EditBatch[] = [];
+ /** Downloaded image bytes for pending edits, by vault path. Never persisted. */
+ readonly stagedImages=new Map<string,Uint8Array>();
  private applyingEdit = false;
  private pluginAccessRevision=0;
  private readonly resolvingEdits = new Set<EditBatch>();
@@ -1025,6 +1027,60 @@ export default class Butler extends Plugin {
   }
  }
 
+ /** A vault path for a downloaded image: the Image folder setting, or Obsidian's attachment location for the note. */
+ async imageDestination(title:string,ext:string,notePath:string):Promise<string>{
+  const staged=[...this.stagedImages.keys()].map(path=>path.slice(path.lastIndexOf('/')+1).toLowerCase());
+  const folder=this.prefs.imageFolder;
+  const taken=(name:string)=>staged.includes(name.toLowerCase())||(!!folder&&!!this.app.vault.getAbstractFileByPath(folder+'/'+name));
+  const name=safeImageFileName(title,ext,taken);
+  const path=folder?folder+'/'+name:normalizeVaultPath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
+  this.assertImageDestination(path,ext);
+  if(this.stagedImages.has(path))throw Error('Another staged image already uses '+path+'. Resolve it first.');
+  return path;
+ }
+ /** The image path must be allowed and its nearest existing folder must really be inside the vault (no symlinked folders out of it). */
+ assertImageDestination(path:string,ext:string){
+  if(!allowedPath(path,this.prefs.excludedFolders,ext))throw Error('Images can only be saved in an allowed vault folder. Check the Image folder setting and your excluded folders.');
+  let folder=path.includes('/')?path.slice(0,path.lastIndexOf('/')):'';
+  while(folder&&!this.app.vault.getAbstractFileByPath(folder))folder=folder.includes('/')?folder.slice(0,folder.lastIndexOf('/')):'';
+  if(folder&&(!this.resolvedVaultFolder(folder)||!this.allowedVaultFile(folder)))throw Error('The image folder is not an allowed vault folder.');
+ }
+ /** Writes the images of an accepted edit. A file that is already there is kept only when it is byte-identical. */
+ private async writeStagedImages(batch:EditBatch):Promise<string[]>{
+  const written:string[]=[];
+  try{
+   for(const image of batch.images??[]){
+    const ext=image.path.slice(image.path.lastIndexOf('.')+1);
+    this.assertImageDestination(image.path,ext);
+    const bytes=this.stagedImages.get(image.path);
+    if(await this.app.vault.adapter.exists(image.path)){
+     const existing=bytes&&new Uint8Array(await this.app.vault.adapter.readBinary(image.path));
+     if(bytes&&existing&&existing.length===bytes.length&&existing.every((byte,index)=>byte===bytes[index]))continue;
+     throw Error('A different file now exists at '+image.path+'. Decline and ask for the image again.');
+    }
+    if(!bytes)throw Error('The downloaded image for '+image.path+' is gone after a restart. Decline and ask for it again.');
+    const folder=image.path.includes('/')?image.path.slice(0,image.path.lastIndexOf('/')):'';
+    if(folder&&!this.app.vault.getAbstractFileByPath(folder))await this.app.vault.createFolder(folder);
+    await this.app.vault.createBinary(image.path,bytes.slice().buffer);
+    written.push(image.path);
+   }
+  }catch(error){
+   await this.removeWrittenImages(written);
+   throw error;
+  }
+  return written;
+ }
+ /** Removes images OWLA wrote moments ago for an edit that then failed. */
+ private async removeWrittenImages(paths:string[]){
+  for(const path of paths){try{await this.app.vault.adapter.remove(path);}catch{/* Left in place; the note edit was not applied. */}}
+ }
+ /** Moves the images of an undone edit to the trash, following the user's deletion setting. */
+ async trashImages(batch:EditBatch){
+  for(const image of batch.images??[]){
+   const file=this.app.vault.getAbstractFileByPath(image.path);
+   if(file instanceof TFile&&this.allowedVaultFile(file.path))await this.app.fileManager.trashFile(file);
+  }
+ }
  async restoreEdit(edit:Proposal) {
   await this.writeEdit({...edit,before:edit.after,after:this.restoredText(edit),reason:'Restore OWLA Butler edit'});
  }
@@ -1089,13 +1145,24 @@ export default class Butler extends Plugin {
      }else await this.app.vault.create(edit.path,edit.after);
     }
    }else if(batch.deferred){
-    if(accept&&await this.currentText(batch.edit.path)!==batch.edit.after)await this.apply(batch.edit);
+    if(accept){
+     // Images are written first and removed again if the note edit fails.
+     const written=await this.writeStagedImages(batch);
+     try{
+      if(await this.currentText(batch.edit.path)!==batch.edit.after)await this.apply(batch.edit);
+     }catch(error){
+      await this.removeWrittenImages(written);
+      throw error;
+     }
+    }
+    for(const image of batch.images??[])this.stagedImages.delete(image.path);
    }else if(!accept&&await this.currentText(batch.edit.path)!==batch.edit.before){
     await this.restoreEdit(batch.edit);
    }
    const pending = this.pending.filter(item => item!==batch);
    savePendingEdits(this.vaultStorage(),pending);
    this.pending = pending;
+   for(const image of batch.images??[])this.stagedImages.delete(image.path);
    return true;
   } finally {
    this.resolvingEdits.delete(batch);

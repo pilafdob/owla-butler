@@ -60,6 +60,12 @@ export interface ButlerSettings {
  pluginInterconnectivity:boolean;
  /** Keep chat history: auto-save each finished chat instead of requiring a manual save. */
  keepChatHistory:boolean;
+ /** Image search through Openverse and Wikimedia Commons. Off until the user accepts the privacy notice. */
+ imageSearch:boolean;
+ /** Vault folder for downloaded images; '' uses Obsidian's attachment location. */
+ imageFolder:string;
+ /** Also offer NonCommercial and NoDerivatives licenses. */
+ imageRestrictedLicenses:boolean;
  /** Canvas pictures are taken by laying the canvas over the window for a moment; off keeps Canvas text-only. */
  visualScreenshots:boolean;
  diffView:DiffView;
@@ -108,6 +114,9 @@ export const DEFAULTS:ButlerSettings={
  webSearch:true,
  pluginInterconnectivity:false,
  keepChatHistory:true,
+ imageSearch:false,
+ imageFolder:'',
+ imageRestrictedLicenses:false,
  visualScreenshots:true,
  diffView:'none',
  storageRoot:'',
@@ -192,7 +201,10 @@ export function migrateSettings(value:unknown):ButlerSettings{
    automaticRouting:automatic,
    webSearch:data.webSearch!==false,
    pluginInterconnectivity:data.pluginInterconnectivity===true,
-   keepChatHistory:data.keepChatHistory!==false
+   keepChatHistory:data.keepChatHistory!==false,
+   imageSearch:data.imageSearch===true,
+   imageFolder:string('imageFolder').trim().replace(/^\/+|\/+$/g,''),
+   imageRestrictedLicenses:data.imageRestrictedLicenses===true
   }:{})};
 }
 export function disableAutomaticSelectionOutsideMac(settings:ButlerSettings,platform=process.platform):ButlerSettings{
@@ -316,10 +328,14 @@ export function proposal(path:string,before:string,oldText:string,newText:string
  if(oldText===newText)throw Error('This edit does not change the note.');
  return {path,before,after:before.slice(0,index)+newText+before.slice(index+oldText.length),reason};
 }
+/** An image downloaded for review. Its bytes stay in memory until the edit is accepted. */
+export interface StagedImage {path:string;source:string;}
 export interface EditBatch {
  edit: Proposal;
  reasons: string[];
  deferred?:true;
+ /** Images written to the vault when this (always deferred) edit is accepted. */
+ images?:StagedImage[];
 }
 
 function topHeading(markdown:string) {
@@ -358,7 +374,9 @@ export function stageProposal(
  const next = proposal(path, pending?.edit.after ?? snapshot, oldText, newText, reason, excluded);
  return {
   edit: {...next, before:pending?.edit.before ?? snapshot},
-  reasons: [...(pending?.reasons ?? []), reason]
+  reasons: [...(pending?.reasons ?? []), reason],
+  ...(pending?.deferred ? {deferred:true as const} : {}),
+  ...(pending?.images ? {images:pending.images} : {})
  };
 }
 
