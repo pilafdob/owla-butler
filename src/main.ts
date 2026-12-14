@@ -1497,7 +1497,7 @@ export class ButlerView extends ItemView {
    new Notice('Accept or decline pending changes before starting a new chat.');
    return false;
   }
-  this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.clearWarmup();
+  this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.currentChatId=null;this.clearWarmup();
   this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'New chat');
   return true;
  }
@@ -1739,14 +1739,14 @@ export class ButlerView extends ItemView {
  /** Opens or closes the history panel from the header button. */
  toggleHistory(){if(this.historyPanel?.isOpen())this.historyPanel.close();else this.historyPanel?.open();}
  /** Replaces a saved chat's title; a later Smart Assist feature can call this hook. */
- setChatTitle(id:string,title:string):SavedChat{
-  const chat=this.chatStore().rename(id,title);
+ setChatTitle(id:string,title:string,automatic=false):SavedChat{
+  const chat=this.chatStore().rename(id,title,automatic);
   this.historyPanel?.refresh();
   return chat;
  }
  /** Saves the current conversation under its automatic title, creating or updating its chat. */
  private autoSaveCurrentChat(){
-  if(!this.butler.prefs.keepChatHistory||this.controller)return;
+  if(!this.butler.prefs.keepChatHistory)return;
   try{
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId);
    this.currentChatId=result.chat.id;
@@ -1916,7 +1916,9 @@ export class ButlerView extends ItemView {
    if(index===this.mentionActive)row.addClass('is-active');
    const line=row.createDiv('owla-mention-line');
    setIcon(line.createSpan({cls:'owla-mention-icon'}),match.isFolder?'folder':'file-text');
-   row.createSpan({text:match.path,cls:'owla-mention-path'});
+   line.createSpan({text:match.path,cls:'owla-mention-path'});
+   // Keep focus in the composer so its blur does not close the list before the click lands.
+   row.addEventListener('mousedown',event=>event.preventDefault());
    row.addEventListener('click',()=>{this.mentionActive=index;this.chooseMention();});
   });
   this.composer.setAttribute('aria-activedescendant',list.id+'-'+this.mentionActive);
@@ -3618,7 +3620,7 @@ export class ButlerView extends ItemView {
      try{
       if(pluginTurn.handles(name)){
        output=pluginTurn.invoke(name,args);
-       activity.createDiv({text:'Checked a pilafdob plugin option',cls:'owla-activity'});
+       activity.createDiv({text:'Checked a Pilafdob plugin option',cls:'owla-activity'});
       }else output=await this.tool(name,args,block.content,batches,organization,sourcePath);
       if(name.startsWith('propose_'))toolGuard.changed();
       const repeated=toolGuard.after(name,args,typeof output==='string'?output:output.text);

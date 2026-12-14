@@ -167,3 +167,14 @@ test('auto-save at the cap spares a manually saved chat',()=>{
   assert.equal(listed.length,20);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('an automatic retitle keeps an auto-saved chat evictable; a user rename protects it',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chats-auto-'));
+ const store=new ChatStore(root);
+ const {chat}=store.saveAuto('first',[{role:'user',content:'hi'},{role:'assistant',content:'hello'}]);
+ assert.equal(chat.autoSaved,true);
+ assert.equal(store.rename(chat.id,'Smart title',true).autoSaved,true);
+ assert.equal(store.rename(chat.id,'My name').autoSaved,false);
+ assert.equal(store.list()[0].autoSaved,undefined);
+ rmSync(root,{recursive:true,force:true});
+});

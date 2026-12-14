@@ -53,7 +53,7 @@ export function filterSavedChats(chats:readonly ChatSummary[],query:string):Chat
 /** The first user message as an automatic title: one line, at most 60 characters. */
 export function autoChatTitle(messages:readonly {role:string;content:string;display?:string}[]):string{
  const first=messages.find(message=>message.role==='user');
- const text=(first?.content??'').replace(/\s+/g,' ').trim();
+ const text=(first?.display??first?.content??'').replace(/\s+/g,' ').trim();
  return text.slice(0,60)||'Untitled chat';
 }
 

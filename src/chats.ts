@@ -101,13 +101,14 @@ export class ChatStore{
   return {chat,isNew:true};
  }
  /** Renames a saved chat in place, keeping its id, creation time and messages. */
- rename(id:string,title:string):SavedChat{
+ rename(id:string,title:string,automatic=false):SavedChat{
   if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');
   const existing=this.read(id);
   if(!existing)throw Error('Saved chat not found.');
   const clean=title.trim().replace(/\p{Cc}/gu,' ').slice(0,80);
   if(!clean)throw Error('Enter a chat name.');
-  const chat:SavedChat={...existing,title:clean,autoSaved:false};
+  // An automatic title (Smart Assist) keeps the chat evictable; a user rename protects it.
+  const chat:SavedChat={...existing,title:clean,autoSaved:automatic&&existing.autoSaved===true};
   this.write(chat);
   return chat;
  }

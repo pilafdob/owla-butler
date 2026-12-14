@@ -156,3 +156,7 @@ test('thinking time ends at the first streamed text and is never negative',()=>{
  assert.equal(thoughtSeconds(Number.NaN,1_000),0);
  assert.equal(thoughtSeconds(1_000,Number.POSITIVE_INFINITY),0);
 });
+
+test('autoChatTitle prefers what the user typed over the expanded slash prompt',()=>{
+ assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'/summarize');
+});
