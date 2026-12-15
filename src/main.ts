@@ -4468,15 +4468,17 @@ export class ButlerView extends ItemView {
  this.butler.recordExhaustion(provider);
  const current=this.butler.exhaustionOf(provider),states=this.butler.exhaustedProviders();
  const switched=current.exhausted?this.butler.applyFallback():null;
+ const explained=!!(switched&&switched!==this.butler.prefs.provider)||current.exhausted;
  if(switched&&switched!==this.butler.prefs.provider)this.switchNotice(content,switched);
  else if(current.exhausted)this.exhaustionNotice(content,states.length>1?states:[current],states.length>1);
- if(signal.aborted){
+ if(explained&&!signal.aborted){/* The notice above already says what happened. */}
+ else if(signal.aborted){
   // A stop is the user's choice, not a failure: show the partial reply as Markdown and one quiet note.
   if(text.trim()){content.empty();try{await this.renderReply(content,text,captured?.path);}catch{content.setText(text);}}
   content.createDiv({text:'Stopped',cls:'owla-stopped'});
  }else content.createDiv({text:message,cls:'owla-error'});
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
- if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted?'':'Draft restored · '+message);}
+ if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText('Earlier draft available · '+message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
@@ -4566,7 +4568,7 @@ export class ButlerView extends ItemView {
  }
  private exhaustionNotice(content:HTMLElement,states:ProviderExhaustion[],all:boolean){
   const box=content.createDiv({cls:'owla-error'});
-  box.createEl('p',{text:all?'All connected providers have been exhausted.':this.butler.providerName(states[0].provider)+' usage is depleted.'});
+  if(all)box.createEl('p',{text:'All connected providers have been exhausted.'});
   if(all)box.createEl('p',{text:describeProviders(states)});
   else for(const state of states)box.createEl('p',{text:exhaustionLabel(state)});
   const current=states[0].provider,preferred=this.butler.prefs.fallback;
