@@ -91,7 +91,7 @@ export class WelcomeModal extends Modal {
       this.butler.settingsTab?.openSmartAssist();
      });
     });
-    for(const [key,name] of [['smartAssist','Enable Smart Assist'],['followUps','Follow-up prompts'],['tldr','TL;DR'],['editSummaries','Edit summaries']] as const){
+    for(const [key,name] of [['smartAssist','Enable Smart Assist'],['tldr','TL;DR'],['editSummaries','Edit summaries']] as const){
      new Setting(body).setName(name).addToggle(toggle=>{
       toggle.toggleEl.setAttr('aria-label',name);
       toggle.setValue(prefs[key]).onChange(value=>{

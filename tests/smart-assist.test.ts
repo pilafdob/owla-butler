@@ -23,7 +23,7 @@ for(const key of keys)test('routing matrix for '+key,()=>{
  for(const provider of ['',...PROVIDER_IDS,'automatic'] as const)
  for(const master of [true,false])
  for(const enabled of [true,false]){
-  const local=platform==='darwin'&&available&&['followUps','tldr','editSummaries','quickActions','chatTitles','noteSuggestions'].includes(key);
+  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions'].includes(key);
   const remote=['','siri','gemini'].includes(provider)?null:provider;
   assert.equal(chooseSmartAssistEngine(key,platform,available,{...DEFAULTS,smartAssist:master,[key]:enabled,smartAssistProvider:provider}),
    !master||!enabled?null:local?'system':remote);
@@ -46,17 +46,16 @@ test('health miss uses selected provider with no tools, images or web and caps b
 test('refuse PCC substitution, skip disabled requests and cancel unresponsive work',async()=>{
  let runs=0;
  const bridge={id:'siri',resolveModel:()=>({id:'pcc'}),run:()=>{runs++;}} as unknown as ProviderBridge;
- const assist=new SmartAssist({settings:()=>({...DEFAULTS,followUps:false}),supported:()=>true,
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,tldr:false}),supported:()=>true,
   resolve:async()=>({bridge,model:'system',effort:'',executable:'',cwd:''})},'darwin');
  assert.equal(await assist.run('tldr',request),null);
- assert.equal(await assist.run('followUps',request),null);
  assert.equal(runs,0);
  const cancel=new AbortController();
  const stalled=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:()=>new Promise(()=>cancel.abort())},'darwin');
  assert.equal(await stalled.run('tldr',{...request,signal:cancel.signal}),null);
 });
 
-import {changeText,prompts,sectionAt,suggestion,suggestionEdit} from '../src/smart-assist';
+import {changeText,sectionAt,suggestion,suggestionEdit} from '../src/smart-assist';
 import {wordDiff} from '../src/change-cards';
 
 test('section follows nested headings, ignoring fenced code and YAML',()=>{
@@ -75,9 +74,6 @@ test('suggested edits preserve properties, body and snapshot',()=>{
  const tags=suggestion('tags','#a, #a #school/math #123 #münchen ![[unsafe]]');
  assert.equal(tags,'#a #school/math #münchen');
  assert.equal(suggestionEdit('tags','A.md',before,tags).after,before+'\n\n'+tags);
-});
-test('prompts are short, unique and capped at three',()=>{
- assert.deepEqual(prompts('1. More?\n- More?\n'+ 'x'.repeat(121)+'\nNext?\n* Why?\nHow?'),['More?','Next?','Why?']);
 });
 test('note suggestion prompt includes the title and at most 4000 Unicode characters',()=>{
  const prompt=noteSuggestionPrompt('Example','🌲'.repeat(5000));
@@ -134,7 +130,7 @@ test('view fills the collapsed summary, inserts chips without sending and reuses
  const {ButlerView}=await loadMain();
  const calls:string[]=[];
  const butler={prefs:{...DEFAULTS,smartAssistProvider:'automatic'},allowedEditable:()=>true,
-  assist:{run:async(key:string)=>{calls.push(key);return key==='followUps'?'Why?\nHow?':'Summary';}}};
+  assist:{run:async(key:string)=>{calls.push(key);return 'Summary';}}};
  const view=new ButlerView({app:{}},butler);
  view.followLatest=false;view.composer={value:'draft',focus:()=>{}};view.resizeComposer=()=>{};
  const row=new ElementStub(),heading=new ElementStub();
@@ -143,13 +139,10 @@ test('view fills the collapsed summary, inserts chips without sending and reuses
  assert.equal(heading.children[0].children[0].text,'TL;DR');
  await Promise.resolve();
  assert.equal(heading.children[0].children[1].text,'Summary');
- const chips=row.children[0];
- chips.children[0].onclick();
- assert.equal(view.composer.value,'draft\nWhy?');
- view.clearFollowUps();assert.equal(chips.isConnected,false);
+ assert.equal(row.children.length,0);
  const batch={edit:{path:'A.md'},reasons:['reason']};
  for(let i=0;i<2;i++)view.summarizeEdit(new ElementStub(),batch,wordDiff('a','b'));
- assert.deepEqual(calls,['tldr','followUps','editSummaries']);
+ assert.deepEqual(calls,['tldr','editSummaries']);
  assert.deepEqual(view.history,[]);
 });
 

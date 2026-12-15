@@ -5,7 +5,6 @@ import type {ProviderBridge,ProviderId} from './provider';
 import type {WordDiff} from './change-cards';
 
 export const features={
- followUps:['Follow-up prompts','Offer next questions below the latest reply.'],
  tldr:['TL;DR','Summarize long replies in a collapsed line.'],
  editSummaries:['Edit summaries','Describe each pending change above its diff.'],
  quickActions:['Quick actions','Offer shortcuts in the editor context menu.'],
@@ -128,11 +127,6 @@ export function plainPrompt(line:string){
   .trim();
 }
 
-export function prompts(answer:string){
- const lines=answer.split(/\r?\n/).map(plainPrompt);
- // A label such as "Fallback plan:" is a heading, not a question to ask.
- return [...new Set(lines.filter(line=>line&&line.length<=120&&!line.endsWith(':')))].slice(0,3);
-}
 
 export function noteSuggestionPrompt(title:string,note:string){
  return {

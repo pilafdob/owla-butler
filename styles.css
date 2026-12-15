@@ -736,3 +736,14 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .setting-item-control button.owla-model-choice { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .owla-edit-title { overflow-wrap: anywhere; min-width: 0; }
 .owla-chip span:has(> svg) { flex: none; min-width: 0; }
+
+/* History fills the chat area edge to edge, in the sidebar's own colour. */
+.owla-history-overlay { background: var(--background-secondary); }
+.owla-history-panel { width: 100%; background: transparent; }
+.owla-history-head { padding: 8px 12px; }
+.owla-history-search, .owla-root input.owla-history-search { width: calc(100% - 20px); margin: 8px 10px 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); }
+.owla-root input.owla-history-search:focus { outline: none; border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
+.owla-history-list { padding: 4px 6px 8px; }
+.owla-status:empty { display: none; }
+.owla-history-actions { display: flex; align-items: center; gap: 2px; }
+.owla-history-actions button:disabled { opacity: .4; }

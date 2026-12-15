@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {suggestionEdit,missingTags,prompts} from '../src/smart-assist';
+import {suggestionEdit,missingTags,noteSuggestionPrompts} from '../src/smart-assist';
 import {riskyEditReasons} from '../src/risky-edit';
 
 test('tag suggestions skip tags the note has and go into the frontmatter list',()=>{
@@ -12,8 +12,8 @@ test('tag suggestions skip tags the note has and go into the frontmatter list',(
  assert.equal(suggestionEdit('tags','A.md','Body\n','#terns').after,'Body\n\n#terns');
 });
 
-test('follow-up prompts are plain text and skip label lines',()=>{
- assert.deepEqual(prompts('**Fallback plan:**\n- What is the **backup** for [[Tide plan|the tide]]?\n2. Who checks `Friday`?'),['What is the backup for the tide?','Who checks Friday?']);
+test('note suggestions are plain text',()=>{
+ assert.deepEqual(noteSuggestionPrompts('- Summarize **this** note\n2. Link [[Tide plan|the tide]] notes'),['Summarize this note','Link the tide notes']);
 });
 
 test('renaming a heading is not reported as removing one',()=>{

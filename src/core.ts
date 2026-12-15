@@ -13,7 +13,6 @@ export interface ButlerSettings {
  welcomeSeenVersion:string;
  showWelcomeOnUpdate:boolean;
  smartAssist:boolean;
- followUps:boolean;
  tldr:boolean;
  editSummaries:boolean;
  quickActions:boolean;
@@ -76,7 +75,6 @@ export const DEFAULTS:ButlerSettings={
  schemaVersion:3,
  welcomeSeenVersion:'',showWelcomeOnUpdate:true,
  smartAssist:true,
- followUps:true,
  tldr:true,
  editSummaries:true,
  quickActions:true,
@@ -150,7 +148,6 @@ export function migrateSettings(value:unknown):ButlerSettings{
  return {...DEFAULTS,
   welcomeSeenVersion:string('welcomeSeenVersion'),showWelcomeOnUpdate:data.showWelcomeOnUpdate!==false,
   smartAssist:data.smartAssist!==false,
-  followUps:data.followUps!==false,
   tldr:data.tldr!==false,
   editSummaries:data.editSummaries!==false,
   quickActions:data.quickActions!==false,
