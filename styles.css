@@ -793,3 +793,6 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::
  .owla-user { margin-bottom: 16px; }
  .owla-user .owla-message-hover-actions { top: auto; bottom: -14px; right: 8px; border: 1px solid var(--background-modifier-border); background: var(--background-primary); box-shadow: var(--shadow-s); }
 }
+.owla-change-row > .owla-change-undo { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; background: transparent; box-shadow: none; color: var(--text-muted); }
+.owla-change-row > .owla-change-undo:hover:enabled { color: var(--text-normal); background: var(--background-modifier-hover); }
+.owla-change-row > .owla-change-undo svg { width: 16px; height: 16px; }

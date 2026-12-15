@@ -1876,7 +1876,7 @@ export class ButlerView extends ItemView {
    if(extra.undo===null){undoButton?.remove();undoButton=undefined;}
    else if(extra.undo){
     const undo=extra.undo;
-    undoButton??=row.createEl('button',{cls:'owla-change-undo',text:'Undo',attr:{type:'button','aria-label':'Undo the accepted edit to '+path}});
+    if(!undoButton){undoButton=row.createEl('button',{cls:'owla-change-undo clickable-icon',attr:{type:'button','aria-label':'Undo the accepted edit to '+path}});setIcon(undoButton,'undo-2');setTooltip(undoButton,'Undo');undoButton.setAttribute('aria-label','Undo the accepted edit to '+path);}
     undoButton.disabled=false;
     undoButton.onclick=()=>{
      const control=undoButton;if(!control||control.disabled)return;
@@ -3380,7 +3380,7 @@ export class ButlerView extends ItemView {
   this.status.setText(state?'':message);
  }
 
- async decideEdit(batch: EditBatch, keep: boolean, quiet=false):Promise<boolean> {
+ async decideEdit(batch: EditBatch, keep: boolean):Promise<boolean> {
   const edit = batch.edit;
   const diff = this.editWordDiff(edit);
   try {
@@ -3433,7 +3433,7 @@ export class ButlerView extends ItemView {
   try {
    for (const batch of [...this.butler.pendingEdits]) {
     if (!this.butler.pendingEdits.includes(batch)) continue;
-    if (!await this.decideEdit(batch, keep, true)) break;
+    if (!await this.decideEdit(batch, keep)) break;
     done++;
    }
   } finally {
