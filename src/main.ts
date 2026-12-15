@@ -1500,10 +1500,7 @@ export class ButlerView extends ItemView {
   setIcon(header.createSpan('owla-logo'), 'owla-bird');
   const titleId = 'owla-title-' + randomUUID();
   header.createDiv().createDiv({text:'OWLA',cls:'owla-title',attr:{id:titleId}});
-  const connect = header.createEl('button', {cls:'owla-connect'});
-  connect.createSpan({cls:'owla-connection-dot'});
-  this.connectButton = connect;
-  connect.onclick = () => void this.butler.connect({explicit:true}).catch(e => new Notice(friendlyError(e)));
+  // No status dot in the header: connections are managed in Settings, and the reply shows its own progress.
   const reset = header.createEl('button', {cls:'owla-icon-button'});
   setIcon(reset, 'square-pen');
   reset.setAttribute('aria-label','New chat');
