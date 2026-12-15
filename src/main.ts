@@ -1360,10 +1360,8 @@ export class ButlerView extends ItemView {
   this.butler.view=this;this.contentEl.empty();this.contentEl.addClass('owla-root');
   // Windows mtime has millisecond granularity: a same-ms same-size edit could
   // alias the cache key. Every change Obsidian sees invalidates that file.
-  this.registerEvent(this.app.vault.on('modify',file=>{
-   this.pdfCache.invalidate(file.path);
-   if(this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path===file.path)this.scheduleNoteSuggestions();
-  }));
+  // Note suggestions do not follow edits: typing and saving must never start new Smart Assist requests.
+  this.registerEvent(this.app.vault.on('modify',file=>{this.pdfCache.invalidate(file.path);}));
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('rename',()=>{this.mentionVault=null;}));
@@ -3537,7 +3535,7 @@ export class ButlerView extends ItemView {
  private scheduleNoteSuggestions(){
   const view=this.app.workspace.getActiveViewOfType(MarkdownView);
   const file=view?.file;
-  const identity=file?file.path+'\0'+file.stat.mtime:'';
+  const identity=file?.path??'';
   if(identity===this.noteSuggestionIdentity)return;
   this.noteSuggestionIdentity=identity;
   this.clearNoteSuggestions();
