@@ -650,3 +650,9 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 @media (prefers-reduced-motion: reduce) {
   .owla-welcome, .owla-welcome * { transition: none; }
 }
+
+/* Image edit preview on a pending card */
+.owla-image-preview { margin: var(--size-4-2) 0; padding: var(--size-4-1); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.owla-image-preview img { display: block; max-width: 100%; max-height: 180px; margin: 0 auto; object-fit: contain; border-radius: var(--radius-s); }
+.owla-image-preview figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--size-4-1) var(--size-4-2); margin-top: var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+.owla-image-missing { color: var(--text-muted); font-size: var(--font-ui-smaller); }

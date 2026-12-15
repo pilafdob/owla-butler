@@ -17,11 +17,16 @@ function startOfDay(value:number):number{
 }
 
 /** A short, local label for when a saved chat was created: Today, Yesterday, or a date. */
-/** The time shown under a chat in history: its group heading already says Today or Yesterday, so those show the time of day. */
+/** The date under a chat in history, matching groupChatsByDate: Today shows the time, the previous 7 days show "Yesterday" or the weekday with the time, older chats the date. */
 export function chatRowDate(created:string,now=Date.now()):string{
- const label=relativeChatDate(created,now);
- if(label!=='Today'&&label!=='Yesterday')return label;
- return new Date(created).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ const stamp=new Date(created).getTime();
+ if(!Number.isFinite(stamp))return '';
+ const days=Math.round((startOfDay(now)-startOfDay(stamp))/DAY_MS);
+ const time=new Date(stamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ if(days<=0)return time;
+ if(days===1)return 'Yesterday, '+time;
+ if(days<=7)return new Date(stamp).toLocaleDateString([],{weekday:'short'})+', '+time;
+ return new Date(stamp).toLocaleDateString();
 }
 export function relativeChatDate(created:string,now=Date.now()):string{
  const stamp=new Date(created).getTime();

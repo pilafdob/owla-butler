@@ -161,9 +161,11 @@ test('autoChatTitle prefers what the user typed over the expanded slash prompt',
  assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'/summarize');
 });
 
-test('chatRowDate shows the time for today and yesterday, the date otherwise',()=>{
+test('chatRowDate matches the history groups: time today, Yesterday or weekday this week, date otherwise',()=>{
  const now=new Date(2026,11,15,12).getTime();
- assert.match(chatRowDate(new Date(2026,11,15,9,5).toISOString(),now),/9|09/);
- assert.notEqual(chatRowDate(new Date(2026,11,14,9,5).toISOString(),now),'Yesterday');
+ assert.match(chatRowDate(new Date(2026,11,15,9,5).toISOString(),now),/^0?9.05/);
+ assert.match(chatRowDate(new Date(2026,11,14,9,5).toISOString(),now),/^Yesterday, 0?9.05/);
+ assert.match(chatRowDate(new Date(2026,11,11,9,5).toISOString(),now),new RegExp('^'+new Date(2026,11,11).toLocaleDateString([],{weekday:'short'})+', '));
  assert.equal(chatRowDate(new Date(2026,11,1).toISOString(),now),new Date(2026,11,1).toLocaleDateString());
+ assert.equal(chatRowDate('nope',now),'');
 });

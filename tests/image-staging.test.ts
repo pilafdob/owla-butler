@@ -195,3 +195,40 @@ test('image downloads accept any type at low priority (Openverse 406s on image-o
  assert.match(IMAGE_ACCEPT,/^image\/webp,image\/png,image\/jpeg,image\/gif,\*\/\*;q=0\.8$/);
  assert.equal(imageRequestUrl('https://thumb.wikimedia.org/a.jpg').hostname,'thumb.wikimedia.org');
 });
+
+test('Undo trashes an accepted image only while it is the unchanged file OWLA wrote',async()=>{
+ const {TFile}=require('obsidian');
+ for(const change of [false,true]){
+  const {butler,files,cleanup}=makeButler();
+  try{
+   const batch=imageBatch();butler.pending=[batch];butler.stagedImages.set('Attachments/owl.png',PNG);
+   assert.equal(await butler.resolveEdit(batch,true),true);
+   if(change)files.set('Attachments/owl.png',new Uint8Array([...PNG,9]));
+   const file=Object.assign(Object.create(TFile.prototype),{path:'Attachments/owl.png'});
+   const trashed:string[]=[];
+   butler.app.vault.getAbstractFileByPath=(p:string)=>p==='Attachments/owl.png'?file:null;
+   butler.app.vault.readBinary=async()=>files.get('Attachments/owl.png')!.slice().buffer;
+   butler.app.fileManager.trashFile=async(f:{path:string})=>{trashed.push(f.path);};
+   butler.allowedVaultFile=()=>true;
+   await butler.trashImages(batch);
+   assert.deepEqual(trashed,change?[]:['Attachments/owl.png']);
+  }finally{cleanup();}
+ }
+});
+
+test('Undo never trashes an identical file that was already in the vault',async()=>{
+ const {TFile}=require('obsidian');
+ const {butler,files,cleanup}=makeButler();
+ try{
+  files.set('Attachments/owl.png',PNG.slice());
+  const batch=imageBatch();butler.pending=[batch];butler.stagedImages.set('Attachments/owl.png',PNG);
+  assert.equal(await butler.resolveEdit(batch,true),true);
+  const trashed:string[]=[];
+  butler.app.vault.getAbstractFileByPath=()=>Object.assign(Object.create(TFile.prototype),{path:'Attachments/owl.png'});
+  butler.app.vault.readBinary=async()=>files.get('Attachments/owl.png')!.slice().buffer;
+  butler.app.fileManager.trashFile=async(f:{path:string})=>{trashed.push(f.path);};
+  butler.allowedVaultFile=()=>true;
+  await butler.trashImages(batch);
+  assert.deepEqual(trashed,[]);
+ }finally{cleanup();}
+});

@@ -95,6 +95,8 @@ export default class Butler extends Plugin {
  private pending:EditBatch[] = [];
  /** Downloaded image bytes for pending edits, by vault path. Never persisted. */
  readonly stagedImages=new Map<string,Uint8Array>();
+ /** SHA-256 of each image file OWLA wrote on Accept, so Undo trashes only files it wrote and that are unchanged. */
+ private readonly writtenImages=new Map<string,string>();
  private applyingEdit = false;
  private pluginAccessRevision=0;
  private readonly resolvingEdits = new Set<EditBatch>();
@@ -1067,6 +1069,7 @@ export default class Butler extends Plugin {
     if(folder&&!this.app.vault.getAbstractFileByPath(folder))await this.app.vault.createFolder(folder);
     await this.app.vault.createBinary(image.path,bytes.slice().buffer);
     written.push(image.path);
+    this.writtenImages.set(image.path,createHash('sha256').update(bytes).digest('hex'));
    }
   }catch(error){
    await this.removeWrittenImages(written);
@@ -1076,14 +1079,22 @@ export default class Butler extends Plugin {
  }
  /** Removes images OWLA wrote moments ago for an edit that then failed. */
  private async removeWrittenImages(paths:string[]){
-  for(const path of paths){try{await this.app.vault.adapter.remove(path);}catch{/* Left in place; the note edit was not applied. */}}
+  for(const path of paths){this.writtenImages.delete(path);try{await this.app.vault.adapter.remove(path);}catch{/* Left in place; the note edit was not applied. */}}
  }
  /** Moves the images of an undone edit to the trash, following the user's deletion setting. */
  async trashImages(batch:EditBatch){
+  const kept:string[]=[];
   for(const image of batch.images??[]){
    const file=this.app.vault.getAbstractFileByPath(image.path);
-   if(file instanceof TFile&&this.allowedVaultFile(file.path))await this.app.fileManager.trashFile(file);
+   if(!(file instanceof TFile)||!this.allowedVaultFile(file.path))continue;
+   // Only a file OWLA wrote for this edit, still byte-identical, is trashed. A file that was already there or was changed since stays.
+   const hash=this.writtenImages.get(image.path);
+   const current=hash&&createHash('sha256').update(new Uint8Array(await this.app.vault.readBinary(file))).digest('hex');
+   if(!hash||current!==hash){kept.push(file.path);continue;}
+   await this.app.fileManager.trashFile(file);
+   this.writtenImages.delete(image.path);
   }
+  if(kept.length)new Notice('Kept '+kept.join(', ')+' because it changed after OWLA added it or was not added by OWLA.');
  }
  async restoreEdit(edit:Proposal) {
   await this.writeEdit({...edit,before:edit.after,after:this.restoredText(edit),reason:'Restore OWLA Butler edit'});
@@ -2162,7 +2173,7 @@ export class ButlerView extends ItemView {
  }
  private renderMention(){
   const list=this.mentionList;
-  list.empty();
+  list.empty();list.removeClass('owla-hidden');
   this.mentionMatches.forEach((match,index)=>{
    const row=list.createDiv({cls:'owla-mention-item'});
    row.setAttribute('role','option');
@@ -3546,6 +3557,19 @@ export class ButlerView extends ItemView {
      for(const reason of warnings)list.createEl('li',{text:reason});
     }
    }
+   for(const image of batch.images??[]){
+    // Show the downloaded picture itself, so it can be judged before Accept writes anything.
+    const bytes=this.butler.stagedImages.get(image.path);
+    const figure=card.createEl('figure',{cls:'owla-image-preview'});
+    if(bytes){
+     const url=URL.createObjectURL(new Blob([bytes.slice()]));
+     const img=figure.createEl('img',{attr:{src:url,alt:'Image to add: '+image.path.slice(image.path.lastIndexOf('/')+1)}});
+     img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+    }else figure.createDiv({text:'The downloaded image is gone after a restart. Decline and ask for it again.',cls:'owla-image-missing'});
+    const caption=figure.createEl('figcaption');
+    caption.createSpan({text:image.path});
+    if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
+   }
    const diff = this.editWordDiff(edit);
    this.summarizeEdit(card,batch,diff);
    if (diff) this.renderWordDiff(card, diff);
@@ -3687,9 +3711,10 @@ export class ButlerView extends ItemView {
   if(!suggestions.length||this.hasChatMessages()||this.controller||this.closing)return;
   const row=this.noteSuggestionRow=this.feed.createDiv({cls:'owla-assist owla-follow-ups owla-note-suggestions',attr:{role:'group','aria-label':'Suggested actions for this note'}});
   for(const prompt of suggestions){
-   const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Fill composer with suggestion: '+prompt}});
+   const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Add suggestion to composer: '+prompt}});
    button.onclick=()=>{
-    this.composer.value=prompt;
+    // Add to an unfinished draft instead of replacing it, as follow-up prompts do.
+    this.composer.value=this.composer.value.trim()?this.composer.value.replace(/\s+$/,'')+'\n'+prompt:prompt;
     this.resizeComposer();this.composer.focus();
    };
   }
@@ -3892,8 +3917,9 @@ export class ButlerView extends ItemView {
   activity.empty();
   if(thoughtMs>0){
    const details=activity.createEl('details',{cls:'owla-tool-block'});
-   details.createEl('summary',{text:'Thought for '+thoughtMs+' s'});
-   details.createDiv({cls:'owla-tool-content',text:'OWLA thought before writing the reply.'});
+   // Measured from sending to the first reply text, so it is not only thinking: say what it is.
+   details.createEl('summary',{text:'Reply started after '+thoughtMs+' s'});
+   details.createDiv({cls:'owla-tool-content',text:'Time from sending until the first words of the reply, including connecting, thinking and tool calls.'});
   }
   for(const group of groupToolCalls(toolBlocks)){
    const details=activity.createEl('details',{cls:'owla-tool-block'});
@@ -5177,6 +5203,8 @@ export class ChatHistoryPanel{
    this.chats=this.view.chatStore().list();
    this.query='';
    this.build();
+   // build() keeps an existing search field, so clear it too or it would show a filter that no longer applies.
+   this.search.value='';
    this.render();
    this.overlay.removeClass('owla-hidden');
    this.overlay.addClass('is-open');
