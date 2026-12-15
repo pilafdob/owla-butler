@@ -27,5 +27,5 @@ export const WHATS_NEW_5 = [
  {title:'Edit cards',description:'Review colour-coded states and inline word differences, choose Accept all or Decline all, or use Undo on a single edit.'},
  {title:'Smart Assist',description:'Get follow-up chips, TL;DR, edit summaries, chat titles and OWLA Quick Actions in the editor’s right-click menu.'},
  {title:'Smart Assist model',description:'Choose one model for Smart Assist across features on Windows and Macs without Apple Intelligence.'},
- // Placeholder: Image search — add a release entry when the feature ships.
+ {title:'Image search',description:'Turn on image search in General settings to let the assistant add openly licensed images from Openverse and Wikimedia Commons, with attribution, after your review.'},
 ] as const;

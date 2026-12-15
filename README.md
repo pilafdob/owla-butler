@@ -115,6 +115,8 @@ Paste screenshots, drop files or use **+ → Attach file**. Add whole PDFs from 
 
 Web search is enabled by default so the assistant can check current facts when needed. Turn it off in settings if unwanted. Selected note contents, attachments and recent chat are processed by the selected provider; web queries may draw on that context. Responses expose readable activity, used note/page sources and linked web references. Source links do not guarantee that every interpretation is correct.
 
+**Image search** (off by default, desktop only) lets the assistant find openly licensed images on Openverse and Wikimedia Commons and stage one in a note. OWLA does the searching and downloading itself: the model sees titles, creators and licenses, never download addresses. Only PNG, JPEG, WebP and GIF files up to 10 MB are accepted, checked by their content rather than their name; SVG is refused. The image and an embed with an attribution line (title, creator, license and source) appear as a normal review card, and nothing is saved until you accept. Undo moves the image to the trash. By default only public domain, CC0, CC BY and CC BY-SA images are offered; a setting adds NonCommercial and NoDerivatives licenses. Images are saved in Obsidian's attachment folder unless you choose an **Image folder**. Turning it on shows what is shared: **Openverse and Wikimedia receive your search terms and your IP address**.
+
 ### The + menu and slash commands
 
 The **+** button at the left of the composer adds context: **Attach file**, **Add note**, **Add folder** and **Add current selection** (the text selected in the last focused note). **Commands** opens the slash command list.

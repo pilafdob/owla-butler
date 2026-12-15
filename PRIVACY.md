@@ -18,6 +18,8 @@ OWLA is a cloud-backed assistant. When you press **Send**, OWLA passes the follo
 
 OWLA does not upload your whole vault. Smart Assist can make separate requests without pressing **Send**. If web search is on (it is by default), the assistant's search queries can include that context. You can turn web search off in settings.
 
+**Image search** is off by default. When you turn it on and the assistant searches for images, OWLA sends the search terms from your computer to [Openverse](https://openverse.org) (run by WordPress.org, [privacy policy](https://wordpress.org/about/privacy/)) and [Wikimedia Commons](https://commons.wikimedia.org) (run by the Wikimedia Foundation, [privacy policy](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy)), and downloads the chosen image from them. Both services receive your IP address and the search terms, which the assistant writes and which can be based on your notes and chat. No other service is contacted, no cookies are sent, and the downloaded image stays in memory until you accept it.
+
 ## Smart Assist
 
 Smart Assist is on by default. Disable it or individual features under **Settings → OWLA Butler → Smart Assist Features**. On supported Macs, light features use Apple Intelligence’s on-device system model when available. Elsewhere they require a separately selected Smart Assist provider. No provider is selected by default. Tag suggestions always require a provider.

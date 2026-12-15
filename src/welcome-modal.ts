@@ -71,6 +71,7 @@ export class WelcomeModal extends Modal {
     for(const text of [
      'OWLA has no server or telemetry. Your provider can receive your message, recent chat, active note including unsaved edits, attachments and content requested through tools.',
      'Web search is on by default. Queries can include note context. You can turn it off in General, but Gemini can still search independently.',
+     'Image search is off by default. If you turn it on, Openverse and Wikimedia Commons receive your search terms and your IP address.',
      'Light Smart Assist features prefer Apple Intelligence on device. Otherwise your chosen provider can receive reply and edit excerpts or text from Quick Actions. Tag suggestions always require a provider.',
     ])body.createEl('p',{text});
     body.createEl('a',{text:'Read the privacy notice on GitHub',href:'https://github.com/pilafdob/owla-butler/blob/main/PRIVACY.md',cls:'external-link',attr:{target:'_blank',rel:'noopener noreferrer'}});
