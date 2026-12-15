@@ -1,5 +1,5 @@
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
-import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath} from 'obsidian';
+import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
@@ -48,6 +48,8 @@ import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
+import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
+import {httpsGet,imageSearchFetch} from './image-fetch';
 import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,relativeChatDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
@@ -415,6 +417,8 @@ export default class Butler extends Plugin {
   specs.push(...visualToolSpecs(this.visualFeatures()));
   // Obsidian's PDF exporter exists only in the desktop app.
   if(Platform.isDesktopApp)specs.push(...PDF_EXPORT_TOOL_SPECS);
+  // Image search contacts Openverse and Wikimedia, so it is offered only after the user turned it on.
+  if(Platform.isDesktopApp&&this.prefs.imageSearch)specs.push(...IMAGE_TOOL_SPECS);
   return {specs,pluginTurn};
  }
  async setPluginInterconnectivity(enabled:boolean){
@@ -1033,7 +1037,7 @@ export default class Butler extends Plugin {
   const folder=this.prefs.imageFolder;
   const taken=(name:string)=>staged.includes(name.toLowerCase())||(!!folder&&!!this.app.vault.getAbstractFileByPath(folder+'/'+name));
   const name=safeImageFileName(title,ext,taken);
-  const path=folder?folder+'/'+name:normalizeVaultPath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
+  const path=folder?folder+'/'+name:normalizePath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
   this.assertImageDestination(path,ext);
   if(this.stagedImages.has(path))throw Error('Another staged image already uses '+path+'. Resolve it first.');
   return path;
@@ -1174,6 +1178,10 @@ const STYLE_SCHEMA={type:'object',properties:{strokeColor:{type:'string'},backgr
 /** Canvas, Bases and Excalidraw tools, for the features enabled under Plugin interconnectivity. */
 /** export_pdf checks the layout and stages an export the user confirms; propose_page_breaks stages print fixes through the diff review. */
 const PDF_LAYOUT_SCHEMA={pageSize:{type:'string',enum:['A3','A4','A5','Legal','Letter','Tabloid']},landscape:{type:'boolean'},margin:{type:'string',enum:['default','minimal','none']},downscalePercent:{type:'integer'},includeName:{type:'boolean'},breaksBefore:{type:'array',items:{type:'string'}}};
+const IMAGE_TOOL_SPECS:ToolSpec[]=[
+ {type:'function',name:'search_images',description:'Search openly licensed images on Openverse and Wikimedia Commons. Returns ids with title, creator, license, source and size; never URLs. Use short, concrete English search terms. Then stage one with propose_image.',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}},
+ {type:'function',name:'propose_image',description:'Download an image from the latest search_images results and stage it for review in a Markdown note: OWLA saves the file in the image folder and inserts an embed with an attribution line. after is an exact, unique passage of the note to insert after; empty after appends. Nothing is saved until the user accepts. Read the note first.',inputSchema:{type:'object',properties:{id:{type:'string'},path:{type:'string'},after:{type:'string'},reason:{type:'string'}},required:['id','path','after','reason'],additionalProperties:false}},
+];
 const PDF_EXPORT_TOOL_SPECS:ToolSpec[]=[
  {type:'function',name:'export_pdf',description:'Offer the user a PDF export of a Markdown note with Obsidian\'s own Export to PDF. OWLA prints a temporary copy of the note, never the note itself, and fixes the print layout in that copy: images are sized to fit inside the page, the title is printed once, and page breaks go before stranded headings and split tables or code blocks (plus any heading in breaksBefore). The copy is deleted after the export and the note is not changed. Returns the planned fixes and what the estimate cannot fix. Nothing is written now: the user confirms the export from a card in chat after this reply. The PDF is saved next to the note (or at output, an allowed vault path), never over an existing file. After printing, OWLA reads the PDF back, adds page breaks to the copy for headings that really ended up stranded and prints again (at most twice), then reports the result with the next message. Options default to the user\'s last Export to PDF settings. Do not use propose_page_breaks to prepare an export.',inputSchema:{type:'object',properties:{path:{type:'string'},output:{type:'string'},...PDF_LAYOUT_SCHEMA,reason:{type:'string'}},required:['path','reason'],additionalProperties:false}},
  {type:'function',name:'propose_page_breaks',description:'Only when the user asks for page breaks saved in the note itself: stage print page breaks in a Markdown note for review. export_pdf already fixes layout in a temporary copy, so this is never needed for an export. before lists heading titles: a page break goes before each heading (and the headings directly above it), so the heading starts a new page with its content. lines lists 1-based note lines for problems without a heading. remove=true first removes the page breaks OWLA added earlier. Text is never changed; only <div class="owla-page-break"> markers are added or removed. Read the note first.',inputSchema:{type:'object',properties:{path:{type:'string'},before:{type:'array',items:{type:'string'}},lines:{type:'array',items:{type:'integer'}},remove:{type:'boolean'},reason:{type:'string'}},required:['path','reason'],additionalProperties:false}},
@@ -1391,6 +1399,11 @@ export class ButlerView extends ItemView {
  /** Sanitize-observer stops for rendered replies; a cleared feed discards them
   * so detached reply DOM is not retained until the view closes (performance audit 8). */
  private readonly replyStops=new Set<()=>void>();
+ private imageSearchSession?:ImageSearchSession;
+ /** Created on first use, so it reads the plugin version after construction. */
+ private get imageSearch(){return this.imageSearchSession??=new ImageSearchSession(imageSearchFetch(this.imageUserAgent()));}
+ private readonly imageResults=new Map<string,ImageResult>();
+ imageUserAgent(){return 'OWLA-Butler/'+this.butler.manifest.version+' (https://github.com/pilafdob/owla-butler)';}
  private replyCleanupRegistered=false;
  private noteSuggestionTimer?:ReturnType<typeof nodeTimeout>;
  private noteSuggestionAbort?:AbortController;
@@ -2924,6 +2937,43 @@ export class ButlerView extends ItemView {
    log.createDiv({text:'Proposed outline change for '+path,cls:'owla-activity'});
    return 'Outline change queued for this note: '+result.summary+this.headingLinkCheck(path,base,result.text)+this.linkCheck(path,pending.edit.before,pending.edit.after,batches)+' Further changes use the staged preview.';
   }
+  if(name==='search_images'){
+   if(!p.imageSearch||!Platform.isDesktopApp)throw Error('Image search is off in OWLA settings.');
+   if(typeof args.query!=='string'||!args.query.trim())throw Error('Provide a search query.');
+   const query=args.query.trim().slice(0,200);
+   log.createDiv({text:'Searching Openverse and Wikimedia Commons…',cls:'owla-activity'});
+   const results=await this.imageSearch.search(query,{includeRestricted:p.imageRestrictedLicenses,signal:this.controller?.signal});
+   for(const result of results)this.imageResults.set(result.id,result);
+   if(!results.length)return 'No openly licensed images were found. Try other search terms.';
+   return JSON.stringify(results.map(({id,title,creator,license,source,width,height})=>({id,title,creator,license,source,width,height})));
+  }
+  if(name==='propose_image'){
+   if(!batches)throw Error('No active request permits edit proposals.');
+   if(!p.imageSearch||!Platform.isDesktopApp)throw Error('Image search is off in OWLA settings.');
+   const {id,path,after,reason}=args;
+   if(typeof id!=='string'||typeof path!=='string'||typeof after!=='string'||typeof reason!=='string'||!reason.trim())throw Error('Provide id, path, after and reason as strings.');
+   const result=this.imageResults.get(id);
+   if(!result)throw Error('Unknown image id. Use an id from the latest search_images results.');
+   const snapshot=this.snapshots.get(path);
+   if(isExcalidrawPath(path)||(snapshot!==undefined&&isExcalidrawNote(snapshot)))throw Error('Images can only be added to Markdown notes.');
+   if(snapshot===undefined)throw Error('Read this note before proposing an image.');
+   if(batches.get(path)?.edit.create)throw Error('Add images to a new note after it is created.');
+   log.createDiv({text:'Downloading image…',cls:'owla-activity'});
+   const download=await httpsGet(this.imageSearch.downloadUrlFor(id),{maxBytes:MAX_IMAGE_BYTES,signal:this.controller?.signal,userAgent:this.imageUserAgent(),accept:'image/png,image/jpeg,image/webp,image/gif'});
+   const image=validateDownload(download.bytes,download.contentType);
+   if(epoch!==this.attachmentEpoch||this.controller?.signal.aborted)throw Error('Stopped.');
+   const target=await this.butler.imageDestination(result.title,image.ext,path);
+   const block=embedMarkdown(target)+'\n'+attributionLine(result);
+   const change=after?{oldText:after,newText:after+'\n\n'+block+'\n'}:{oldText:'',newText:block+'\n'};
+   const pending=stageProposal(snapshot,{path,...change,reason},batches.get(path),p.excludedFolders);
+   assertNoteTitle(pending.edit,this.butler.inlineTitle());
+   // An image edit is always a draft: the note and the file change only on Accept.
+   pending.deferred=true;
+   pending.images=[...(pending.images??[]),{path:target,source:result.landingUrl}];
+   this.butler.stagedImages.set(target,image.bytes);
+   batches.set(path,pending);
+   return 'Image staged for review: '+target+', with an attribution line. Nothing is saved until the user accepts.';
+  }
   if (name==='propose_edit') {
    if (!batches) throw Error('No active request permits edit proposals.');
    const {path,oldText,newText,reason} = args;
@@ -3278,6 +3328,7 @@ export class ButlerView extends ItemView {
      }
      try {
       await this.butler.restoreEdit(edit);
+      await this.butler.trashImages(batch);
       if (this.latestUndo === latest) this.latestUndo = null;
       changeCard?.('Edit undone', open, {undo:null});
       new Notice('Accepted edit undone.');
@@ -4877,6 +4928,32 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.descEl.createEl('p',{text:this.privacyText()});
   }},
   {name:'Allow web search',desc:'The assistant can search the web when needed. Search queries may be based on the context you provide. Siri AI does not search the web. Gemini is not fully covered by this switch: Antigravity runs its own web search without asking, so OWLA cannot block it. With the switch off, OWLA tells Gemini not to search and stops the reply if it searches anyway, but that search has already been sent to Google.',visible:general(),render:setting=>{setting.addToggle(t=>t.setValue(this.butler.prefs.webSearch).onChange(async value=>{this.butler.view?.clearWarmup();this.butler.prefs.webSearch=value;await this.butler.save();}));}},
+  {name:'Image search',desc:'',visible:general(),render:setting=>{
+   const desc=setting.descEl;
+   desc.createSpan({text:'Lets the assistant find openly licensed images and stage them in a note for your review. '});
+   desc.createEl('strong',{text:'Privacy. '});
+   desc.createSpan({text:'When it searches, your search terms and your IP address are sent to Openverse (run by WordPress.org) and Wikimedia Commons (run by the Wikimedia Foundation), and the chosen image is downloaded from them. See their privacy policies: '});
+   desc.createEl('a',{text:'Openverse',href:'https://wordpress.org/about/privacy/',cls:'external-link'});
+   desc.createSpan({text:', '});
+   desc.createEl('a',{text:'Wikimedia',href:'https://foundation.wikimedia.org/wiki/Policy:Privacy_policy',cls:'external-link'});
+   desc.createSpan({text:'. Off by default. Desktop only.'});
+   setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.imageSearch).onChange(async value=>{
+    if(!value){this.butler.prefs.imageSearch=false;await this.butler.save();this.update();return;}
+    toggle.setValue(false);
+    new ImageSearchPrivacyModal(this.app,this.butler,async()=>{this.butler.prefs.imageSearch=true;await this.butler.save();this.update();}).open();
+   }));
+  }},
+  {name:'Image folder',desc:'Where accepted images are saved. Leave empty to use the attachment folder from Obsidian\'s Files and links settings.',visible:general(()=>this.butler.prefs.imageSearch),render:setting=>{
+   setting.addText(text=>text.setPlaceholder('Attachment folder').setValue(this.butler.prefs.imageFolder).onChange(async value=>{
+    const folder=value.trim().replace(/^\/+|\/+$/g,'');
+    if(folder&&!allowedPath(folder,this.butler.prefs.excludedFolders,null)){text.inputEl.setAttr('aria-invalid','true');return;}
+    text.inputEl.removeAttribute('aria-invalid');
+    this.butler.prefs.imageFolder=folder;await this.butler.save();
+   }));
+  }},
+  {name:'Include NonCommercial and NoDerivatives images',desc:'Off: only public domain, CC0, CC BY and CC BY-SA images. On: also CC BY-NC, CC BY-ND and their combinations, which limit how you may use or change the image.',visible:general(()=>this.butler.prefs.imageSearch),render:setting=>{
+   setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.imageRestrictedLicenses).onChange(async value=>{this.butler.prefs.imageRestrictedLicenses=value;await this.butler.save();}));
+  }},
   {name:"Show what's new after updates",desc:'Open the welcome dialog after major and minor updates.',visible:general(),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.showWelcomeOnUpdate).onChange(async value=>{
     this.butler.prefs.showWelcomeOnUpdate=value;
@@ -5172,6 +5249,21 @@ export class ChatHistoryPanel{
  }
 }
 class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});new Setting(this.contentEl).setName('Chat name').addText(t=>t.setValue(this.name).onChange(v=>this.name=v));new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(()=>{this.accept(this.name);this.close();}));}onClose(){this.contentEl.empty();}}
+/** Shown before image search is turned on: it is the only OWLA feature that contacts these services. */
+class ImageSearchPrivacyModal extends Modal{
+ constructor(app:App,butler:Butler,private accept:()=>Promise<void>){super(app);butler.ownModal(this);}
+ onOpen(){
+  this.setTitle('Turn on image search?');
+  this.contentEl.createEl('p',{text:'Image search sends requests from your computer to two outside services:'});
+  const list=this.contentEl.createEl('ul');
+  list.createEl('li',{text:'Openverse, run by WordPress.org, and Wikimedia Commons, run by the Wikimedia Foundation, receive your search terms and your IP address each time the assistant searches for images.'});
+  list.createEl('li',{text:'When the assistant stages an image, OWLA downloads it from them. The file and the note change are saved only if you accept.'});
+  list.createEl('li',{text:'The assistant writes the search terms, so they may be based on your notes and your chat.'});
+  this.contentEl.createEl('p',{text:'OWLA itself collects nothing. You can turn image search off at any time.'});
+  new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Turn on').setCta().onClick(()=>{this.close();void this.accept();}));
+ }
+ onClose(){this.contentEl.empty();}
+}
 class ConfirmModal extends Modal{constructor(app:App,butler:Butler,private heading:string,private message:string,private action:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle(this.heading);this.contentEl.createEl('p',{text:this.message});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText(this.action).setDestructive().onClick(()=>{this.close();this.accept();}));}onClose(){this.contentEl.empty();}}
 class ChatDeleteModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Delete saved chat?');this.contentEl.createEl('p',{text:'Delete “'+this.name+'” from local saved chats? This cannot be undone. Notes are not affected.'});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Delete chat').setDestructive().onClick(()=>{this.accept();this.close();}));}onClose(){this.contentEl.empty();}}
 

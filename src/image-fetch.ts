@@ -3,6 +3,7 @@
 // cookies, and stops reading as soon as a response is larger than its limit.
 import {request as httpsRequest} from 'node:https';
 import type {IncomingMessage} from 'node:http';
+import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout} from 'node:timers';
 import type {ImageFetch} from './image-search';
 
 /** The only hosts image search contacts: Openverse's API (search and image proxy) and Wikimedia Commons. */
@@ -30,7 +31,7 @@ export function httpsGet(raw:string,options:HttpsOptions,requester:Requester=htt
   let settled=false;
   const finish=(error:Error|null,result?:HttpsResult)=>{
    if(settled)return;settled=true;
-   clearTimeout(timer);options.signal?.removeEventListener('abort',onAbort);
+   clearNodeTimeout(timer);options.signal?.removeEventListener('abort',onAbort);
    if(error)reject(error);else resolve(result as HttpsResult);
   };
   const req=requester(url,{method:'GET',headers:{'User-Agent':options.userAgent,Accept:options.accept,'Accept-Encoding':'identity'}},(res:IncomingMessage)=>{
@@ -51,7 +52,7 @@ export function httpsGet(raw:string,options:HttpsOptions,requester:Requester=htt
    res.on('error',error=>finish(error));
   });
   const onAbort=()=>{req.destroy();finish(Error('Stopped.'));};
-  const timer=setTimeout(()=>{req.destroy();finish(Error('Image search timed out.'));},options.timeoutMs??TIMEOUT_MS);
+  const timer=nodeTimeout(()=>{req.destroy();finish(Error('Image search timed out.'));},options.timeoutMs??TIMEOUT_MS);
   options.signal?.addEventListener('abort',onAbort,{once:true});
   req.on('error',error=>finish(error));
   req.end();
