@@ -99,10 +99,12 @@
 
 <main id="main">
 
-<!-- Hero: one sentence and the way in -->
-<section class="hero" id="top">
-  <div class="wrap">
-    <div class="hero-top">
+<!-- Hero and walkthrough in one: on wide screens the headline sits above the steps on the left
+     and the window is pinned on the right from the first screen. The window stays pinned while
+     the steps scroll past; the last step hands it over. Simulated in this page: nothing is sent anywhere. -->
+<section class="walk" id="try" aria-labelledby="walk-title">
+  <div class="wrap walk-grid">
+    <div class="walk-intro" id="top">
       <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
       <div class="hero-side">
         <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
@@ -113,16 +115,7 @@
         <p class="fine">Free, MIT licence. Desktop Obsidian 1.14.5 or newer, macOS or Windows.</p>
       </div>
     </div>
-  </div>
-</section>
-
-<!-- Walkthrough: the window stays pinned while the steps scroll past; the last step hands it over.
-     Simulated in this page: nothing is sent anywhere. -->
-<section class="walk" id="try" aria-labelledby="walk-title">
-  <div class="wrap">
     <h2 id="walk-title" class="walk-title">Follow one edit, then make your own</h2>
-  </div>
-  <div class="wrap walk-grid">
     <div class="walk-stage">
       <section class="demo" aria-label="A simulated OWLA Butler window" data-ready="false" data-scene="staged">
         <div class="win">
@@ -176,6 +169,7 @@
                   <li><span class="box" aria-hidden="true"></span>Do we need a permit for the rain barrel?</li>
                 </ul>
               </div>
+              <p class="n-p n-scratch" data-scratch contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Type in the note"></p>
             </div>
 
             <!-- Sidebar: the OWLA 5.0 chat -->
@@ -190,6 +184,7 @@
                   <div class="card-head"><span class="card-title" data-card-title>Pending changes</span><span class="pill" data-pill>Pending</span></div>
                   <div class="card-path" data-card-path>Projects/Garden Redesign.md</div>
                   <p class="card-reason" data-card-reason>Budget as a table with a total row</p>
+                  <p class="card-problem" data-card-problem hidden></p>
                   <div class="wdiff" data-wdiff></div>
                   <div class="card-actions" data-actions>
                     <button type="button" class="act act-accept" data-act="accept">Accept</button>
@@ -252,7 +247,7 @@
       <li class="walk-step" data-step="play">
         <div class="cap">
         <h3>Your turn</h3>
-        <p>The window is live now. Undo the table, or pick one of the requests under the composer and press Accept, Decline or View diff on what comes back. Each request changes a different part of the note, and accepted changes stay while you try the next.</p>
+        <p>The window is live now. Undo the table, or pick one of the requests under the composer and press Accept, Decline or View diff on what comes back. Each request changes a different part of the note, and accepted changes stay while you try the next.<span class="hint-wide"> You can type in the note too, even while an edit is waiting.</span></p>
         <p class="muted small">A simulation in this page: nothing is sent anywhere. Real captures are in the <a href="#tour">screenshots</a>.</p></div>
       </li>
     </ol>
@@ -269,7 +264,7 @@
         <h3>The composer</h3>
         <div class="spec-win composer-spec" aria-hidden="true">
           <div class="ex-user"><span>Summarise the attached files and cite their filenames.</span><span class="hover-acts"><span title="Copy">Copy</span><span title="Edit and resend">Edit</span></span></div>
-          <p class="stream"><span class="stream-dot"></span><span data-spec-elapsed>Writing · 7 s</span></p>
+          <p class="stream is-still"><span class="stream-dot"></span><span data-spec-elapsed>Writing · 7 s</span></p>
           <div class="ex-lines"><i></i><i></i><i class="short"></i></div>
           <span class="jump"><svg width="14" height="14"><use href="#i-down"/></svg></span>
           <div class="cbox">
@@ -350,6 +345,31 @@
   <div class="wrap">
     <h2>Built from Obsidian's own parts</h2>
     <p class="section-lede">OWLA does not draw a second app inside Obsidian. Where Obsidian already has a way to show, move, check or print something, OWLA calls it, so the sidebar looks and behaves like the rest of your vault.</p>
+    <div class="native-grid">
+    <figure class="obs-panel">
+      <div class="obs-controls" role="group" aria-label="Obsidian appearance for the sample sidebar">
+        <div class="obs-row"><span class="obs-label" id="obs-base-label">Base color scheme</span>
+          <span class="seg obs-seg" role="group" aria-labelledby="obs-base-label"><button type="button" data-obs-base="dark" aria-pressed="true">Dark</button><button type="button" data-obs-base="light" aria-pressed="false">Light</button></span></div>
+        <div class="obs-row"><label class="obs-label" for="obs-accent">Accent color</label>
+          <span class="obs-accent"><input type="color" id="obs-accent" value="#8a5cf5" data-obs-accent><button type="button" class="linkish" data-obs-reset hidden>Restore default</button></span></div>
+      </div>
+      <div class="obs theme-dark" data-obs aria-hidden="true">
+        <div class="obs-side">
+          <div class="obs-user">Make the open questions tasks I can tick off.</div>
+          <p class="obs-reply">I’ve staged an edit that turns both open questions into tasks.</p>
+          <div class="owla-edit-card" data-state="pending">
+            <div class="owla-edit-header"><span class="owla-edit-title">Pending changes</span><span class="owla-state-pill">Pending</span></div>
+            <div class="owla-edit-path">Garden/Herb Bed.md</div>
+            <p>Open questions as tasks</p>
+            <div class="owla-word-diff">- <ins class="owla-diff-add">[ ] </ins>Does lavender survive the shady end?
+- <ins class="owla-diff-add">[ ] </ins>Do we need a permit for the rain barrel?</div>
+            <div class="owla-edit-actions"><span class="obs-btn mod-cta">Accept</span><span class="obs-btn">Decline</span></div>
+          </div>
+          <div class="owla-composer-wrap"><span class="owla-composer">Ask about your note…</span><span class="owla-send"><svg width="14" height="14"><use href="#i-up"/></svg></span></div>
+        </div>
+      </div>
+      <figcaption class="small muted">The sample sidebar is drawn with OWLA's own card and composer rules, using Obsidian's theme variables filled with Obsidian's default values. Change the two settings Obsidian puts under Appearance and the sidebar follows, as it does in the app.</figcaption>
+    </figure>
     <dl class="native">
       <div><dt>Your theme</dt><dd>The sidebar is styled with Obsidian's theme variables: background, borders, accent, text sizes, fonts. Switch themes or go light and OWLA follows. Its icons are Obsidian's own icon set.</dd></div>
       <div><dt>Replies render like notes</dt><dd>Answers go through Obsidian's Markdown renderer, so wikilinks, callouts, Mermaid and maths look as they do in your notes. A link in a reply opens the note in Obsidian.</dd></div>
@@ -360,6 +380,7 @@
       <div><dt>Checked by Obsidian</dt><dd>A proposed base runs through Obsidian's Bases engine before you see it, with the rows it will list. A PDF comes from Obsidian's own Export to PDF, read back afterwards to fix headings left at the bottom of a page.</dd></div>
       <div><dt>Where you already click</dt><dd>Right-click selected text or a table in a note, a file or folder in the file explorer, or a page in a PDF to hand it to OWLA. The PDF menu works in popout windows too. Commands are in the palette: open chat, add selection, add table, review or undo the last edit, saved chats.</dd></div>
     </dl>
+    </div>
   </div>
 </section>
 
@@ -788,7 +809,7 @@
 <section id="history" class="section">
   <div class="wrap">
     <h2>How OWLA got here</h2>
-    <p class="section-lede">1.0.0 shipped on 4 November 2026: one provider, Codex, on macOS. 4.0.0 shipped 38 days later with six providers on macOS and Windows. In between came 41 stable releases, and since 21 November every release has gone out first as a -dev prerelease for testing. The <a href="https://github.com/pilafdob/owla-butler/blob/main/CHANGELOG.md">changelog</a> has every line.</p>
+    <p class="section-lede">1.0.0 shipped on 4 November 2026: one provider, Codex, on macOS. 4.0.0 shipped 38 days later with six providers on macOS and Windows. Counting both, there were 41 stable releases, not counting the withdrawn 3.3.0 and 3.3.1, and since 21 November every release has gone out first as a -dev prerelease for testing. The <a href="https://github.com/pilafdob/owla-butler/blob/main/CHANGELOG.md">changelog</a> has every line.</p>
 
     <div class="ruler" data-ruler hidden aria-hidden="true">
       <div class="ruler-now"><b data-ruler-name></b> <span data-ruler-dates></span></div>
@@ -798,7 +819,7 @@
 
     <ol class="eras">
       <li class="era" id="v1" data-name="1.0 to 1.6" data-releases="1.0.0:2026-11-04 1.0.1:2026-11-05 1.2.0:2026-11-05 1.2.1:2026-11-05 1.2.2:2026-11-06 1.3.0:2026-11-08 1.4.0:2026-11-09 1.5.0:2026-11-10 1.5.1:2026-11-11 1.6.0:2026-11-11 1.6.1:2026-11-11">
-        <div class="era-head"><span class="era-v">1.0–1.6</span><span class="era-d">4–11 Nov · 11 releases</span></div>
+        <div class="era-head"><span class="era-v">1.0–1.6</span><span class="era-d"><time datetime="2026-11-04">4</time>–<time datetime="2026-11-11">11 Nov</time> · 11 releases</span></div>
         <div class="era-body">
           <h3>Codex on a Mac</h3>
           <p>The internal 0.x builds started on local models; 1.0.0 replaced them with Codex and your ChatGPT login. From day one it sent the open note with unsaved text, staged every edit with a recovery snapshot, and saved chats.</p>
@@ -811,14 +832,14 @@
         </div>
       </li>
       <li class="era" id="v2" data-name="2.0" data-releases="2.0.0:2026-11-11">
-        <div class="era-head"><span class="era-v">2.0</span><span class="era-d">11 Nov</span></div>
+        <div class="era-head"><span class="era-v">2.0</span><span class="era-d"><time datetime="2026-11-11">11 Nov</time></span></div>
         <div class="era-body">
           <h3>Plugins talk to each other</h3>
           <p>Plugin Interconnectivity, off unless you turn it on: OWLA searches Nicons icons and stages Pinup and Folder2Graph changes for review. Automatic model selection loses its experimental label.</p>
         </div>
       </li>
       <li class="era" id="v3" data-name="3.0" data-releases="3.0.0:2026-11-12 3.0.1:2026-11-12 3.0.2:2026-11-12">
-        <div class="era-head"><span class="era-v">3.0</span><span class="era-d">12 Nov · 3 releases</span></div>
+        <div class="era-head"><span class="era-v">3.0</span><span class="era-d"><time datetime="2026-11-12">12 Nov</time> · 3 releases</span></div>
         <div class="era-body">
           <h3>Three providers and an Automatic choice</h3>
           <p>OpenCode and Claude Code join Codex, with the same tools, review flow and Obsidian skills on each. A new Automatic provider lets Apple's on-device model classify each request, picks provider, model and effort from strengths, cost and usage left, and says why under the reply.</p>
@@ -830,7 +851,7 @@
         </div>
       </li>
       <li class="era" id="v31" data-name="3.1" data-releases="3.1.0:2026-11-12 3.1.1:2026-11-13 3.1.2:2026-11-13 3.1.3:2026-11-13 3.1.4:2026-11-13 3.1.5:2026-11-13 3.1.6:2026-11-13 3.1.7:2026-11-14 3.1.8:2026-11-14 3.1.9:2026-11-14">
-        <div class="era-head"><span class="era-v">3.1</span><span class="era-d">12–14 Nov · 10 releases</span></div>
+        <div class="era-head"><span class="era-v">3.1</span><span class="era-d"><time datetime="2026-11-12">12</time>–<time datetime="2026-11-14">14 Nov</time> · 10 releases</span></div>
         <div class="era-body">
           <h3>Windows, and smarter routing</h3>
           <p>3.1.0 brings Windows: <code>.exe</code> and <code>.cmd</code> launchers, per-user storage, process-tree cleanup. Nine patches in two days follow.</p>
@@ -841,8 +862,8 @@
           </ul>
         </div>
       </li>
-      <li class="era" id="v34" data-name="3.2 to 3.4" data-releases="3.2.0:2026-11-15 3.3.2:2026-11-16 3.4.0:2026-11-16">
-        <div class="era-head"><span class="era-v">3.2–3.4</span><span class="era-d">15–16 Nov · 3 releases</span></div>
+      <li class="era" id="v34" data-name="3.2 to 3.4" data-releases="3.2.0:2026-11-15 3.3.0:2026-11-15:withdrawn 3.3.1:2026-11-15:withdrawn 3.3.2:2026-11-16 3.4.0:2026-11-16">
+        <div class="era-head"><span class="era-v">3.2–3.4</span><span class="era-d"><time datetime="2026-11-15">15</time>–<time datetime="2026-11-16">16 Nov</time> · 3 releases</span></div>
         <div class="era-body">
           <h3>A step back, then a harder shell</h3>
           <p>3.3.0 and 3.3.1 broke things and were withdrawn. 3.3.2 shipped the exact 3.2.0 code under a higher number, so stuck installs updated back to a working version. 3.4.0 then brought the security work over in small steps.</p>
@@ -855,21 +876,21 @@
         </div>
       </li>
       <li class="era" id="v35" data-name="3.5" data-releases="3.5.0:2026-11-16 3.5.1:2026-11-16">
-        <div class="era-head"><span class="era-v">3.5</span><span class="era-d">16 Nov · 2 releases</span></div>
+        <div class="era-head"><span class="era-v">3.5</span><span class="era-d"><time datetime="2026-11-16">16 Nov</time> · 2 releases</span></div>
         <div class="era-body">
           <h3>Canvas, Bases and Excalidraw</h3>
           <p>OWLA reads and changes canvases, bases and drawings through review. It can look at a canvas or drawing the way Obsidian draws it, and every base runs through Obsidian's Bases engine first. A selection you add now stays visible on the message that carried it.</p>
         </div>
       </li>
       <li class="era" id="v36" data-name="3.6" data-releases="3.6.1:2026-11-17 3.6.2:2026-11-17 3.6.3:2026-11-18">
-        <div class="era-head"><span class="era-v">3.6</span><span class="era-d">17–18 Nov · 3 releases</span></div>
+        <div class="era-head"><span class="era-v">3.6</span><span class="era-d"><time datetime="2026-11-17">17</time>–<time datetime="2026-11-18">18 Nov</time> · 3 releases</span></div>
         <div class="era-body">
           <h3>Hermes Agent, sealed in</h3>
           <p>Hermes Agent becomes the fourth provider, with its own private configuration and only OWLA's tools. 3.6.3 closes two gaps: Hermes could attach to your own running Hermes daemon, and Codex read your global instructions and skills. Both now run in homes of their own.</p>
         </div>
       </li>
       <li class="era" id="v37" data-name="3.7" data-releases="3.7.0:2026-11-20 3.7.1:2026-11-21 3.7.2:2026-11-22">
-        <div class="era-head"><span class="era-v">3.7</span><span class="era-d">20–22 Nov · 3 releases</span></div>
+        <div class="era-head"><span class="era-v">3.7</span><span class="era-d"><time datetime="2026-11-20">20</time>–<time datetime="2026-11-22">22 Nov</time> · 3 releases</span></div>
         <div class="era-body">
           <h3>Tables, citations and handwriting</h3>
           <ul>
@@ -881,7 +902,7 @@
         </div>
       </li>
       <li class="era" id="v38" data-name="3.8" data-releases="3.8.0:2026-11-25 3.8.1:2026-11-25">
-        <div class="era-head"><span class="era-v">3.8</span><span class="era-d">25 Nov · 2 releases, after 6 dev builds</span></div>
+        <div class="era-head"><span class="era-v">3.8</span><span class="era-d"><time datetime="2026-11-25">25 Nov</time> · 2 releases, after 6 dev builds</span></div>
         <div class="era-body">
           <h3>PDF export, Siri AI and tabbed settings</h3>
           <ul>
@@ -894,14 +915,14 @@
         </div>
       </li>
       <li class="era" id="v39" data-name="3.9" data-releases="3.9.0:2026-12-03 3.9.1:2026-12-12">
-        <div class="era-head"><span class="era-v">3.9</span><span class="era-d">3–12 Dec · 2 releases</span></div>
+        <div class="era-head"><span class="era-v">3.9</span><span class="era-d"><time datetime="2026-12-03">3</time>–<time datetime="2026-12-12">12 Dec</time> · 2 releases</span></div>
         <div class="era-body">
           <h3>The + menu and slash commands</h3>
           <p>One <b>+</b> button replaces Attach and Add note. Typing <code>/</code> opens 20 commands: 15 ready-made requests such as <code>/summarize</code> and <code>/mermaid</code>, and 5 that run at once, such as <code>/new</code> and <code>/undo</code>. 3.9.1 updates <code>cross-spawn</code> for three Windows advisories and gets npm-installed Claude Code chatting again on Windows.</p>
         </div>
       </li>
       <li class="era" id="v4" data-name="4.0" data-releases="4.0.0:2026-12-12">
-        <div class="era-head"><span class="era-v">4.0</span><span class="era-d">12 Dec</span></div>
+        <div class="era-head"><span class="era-v">4.0</span><span class="era-d"><time datetime="2026-12-12">12 Dec</time></span></div>
         <div class="era-body">
           <h3>Gemini, and every provider's terms checked</h3>
           <p>Gemini arrives through Google's Antigravity CLI, in its ask-first Default mode, with OWLA's tools on a local server guarded by a fresh token for each connection. After each session OWLA deletes its own Antigravity conversation. A review of each provider's terms leads OWLA to refuse Hermes's Anthropic provider and to link every provider's terms in settings.</p>

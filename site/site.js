@@ -51,6 +51,10 @@
     var status = demo.querySelector('[data-status]'), reset = demo.querySelector('[data-reset]');
     var tab = $('[data-path-tab]');
     var typed = $('[data-typed]'), ph = $('[data-ph]');
+    var problem = $('[data-card-problem]'), scratch = $('[data-scratch]');
+    // What the note's own text was when the card was proposed and when the last edit was accepted.
+    var atProposal = '', atAccept = '';
+    var FRESH = 'The note changed since this proposal. Ask for a fresh edit; your newer text was preserved.';
 
     // Word diffs as OWLA 5.0 builds them (diffLines, then diffWordsWithSpace), with its word counts.
     var S = {
@@ -143,6 +147,8 @@
       cardPath.textContent = org ? 'Projects/Garden Redesign.md → Garden/Herb Bed.md' : notePath();
       cardReason.textContent = S[key].reason;
       actions.hidden = false;
+      problem.hidden = true;
+      atProposal = scratch ? scratch.textContent : '';
       raw.hidden = true;
       diffBtn.setAttribute('aria-expanded', 'false');
       diffBtn.textContent = 'View diff';
@@ -179,6 +185,7 @@
     var resetNote = function () {
       Object.keys(blocks).forEach(function (b) { delete blocks[b].dataset.state; });
       tab.textContent = 'Garden Redesign';
+      if (scratch) scratch.textContent = '';
       done = {};
       pending = null;
       delete demo.dataset.focus;
@@ -296,8 +303,19 @@
       var key = pending || (demo.dataset.scene !== 'play' ? 'budget' : null);
       if (!key) return;
       if (demo.dataset.scene !== 'play') { scrollToPlay(); return; }
+      if (accept && (card.dataset.state === 'stale' || card.dataset.state === 'failed')) {
+        // As in OWLA: the write checks the note first and refuses, keeping what the visitor typed.
+        // The edit stays pending, so Decline still clears it.
+        card.dataset.state = 'failed';
+        pill.textContent = 'Failed';
+        problem.textContent = FRESH;
+        problem.hidden = false;
+        status.textContent = 'Refused. The note changed after the proposal, so OWLA wrote nothing and kept your text. Decline it, then ask again for a fresh edit.';
+        return;
+      }
       pending = null;
       if (accept) {
+        atAccept = scratch ? scratch.textContent : '';
         done[key] = true;
         setBlocks(key, 'accepted');
         if (key === 'path') tab.textContent = 'Herb Bed';
@@ -315,6 +333,7 @@
     var undo = function () {
       var key = last;
       if (!key || !done[key] || S[key].org) return;
+      if (scratch && scratch.textContent !== atAccept) { status.textContent = 'Undo refused: ' + FRESH; return; }
       done[key] = false;
       setBlocks(key, null);
       showRow(key, 'undone');
@@ -323,6 +342,18 @@
       var next = asks.filter(function (a) { return !a.disabled; })[0];
       if (next) next.focus();
     };
+
+    // Typing in the note while an edit waits makes the card out of date; putting the text back clears it.
+    if (scratch) scratch.addEventListener('input', function () {
+      if (demo.dataset.scene !== 'play' || !pending || S[pending].org || card.hidden || card.dataset.state === 'failed') return;
+      var stale = scratch.textContent !== atProposal;
+      if ((card.dataset.state === 'stale') === stale) return;
+      card.dataset.state = stale ? 'stale' : 'pending';
+      pill.textContent = stale ? 'Out of date' : 'Pending';
+      problem.textContent = 'The note changed since this edit was proposed. Accepting may be refused; ask for a fresh edit if it is.';
+      problem.hidden = !stale;
+      status.textContent = stale ? 'You changed the note, so the card is out of date. OWLA checks the note again before it writes anything.' : 'The note matches the proposal again, so the card is back to Pending.';
+    });
 
     demo.addEventListener('click', function (e) {
       var b = e.target.closest('button');
@@ -343,20 +374,22 @@
     var steps = Array.prototype.slice.call(document.querySelectorAll('.walk-step'));
     var stage = document.querySelector('.walk-stage');
     var wide = window.matchMedia('(min-width: 1100px)');
-    var current = null;
+    var current;
     var scrollToPlay = function () {
       var p = steps[steps.length - 1];
       if (p) p.scrollIntoView({ block: wide.matches ? 'center' : 'end', behavior: reduce.matches ? 'auto' : 'smooth' });
     };
     var pick = function () {
       var line = wide.matches ? innerHeight * 0.5 : stage.getBoundingClientRect().bottom + 60;
-      var active = steps[0];
+      // Above the first step the window shows the staged edit, so the first screen already shows a pending card.
+      // (On narrow screens the first step sits right under the window, so it is active from the start.)
+      var active = null;
       steps.forEach(function (s) { if (s.getBoundingClientRect().top <= line) active = s; });
-      if (active === current) return;
+      if (active === current && current !== undefined) return;
       if (current) current.classList.remove('is-active');
       current = active;
-      active.classList.add('is-active');
-      scene(active.dataset.step);
+      if (active) active.classList.add('is-active');
+      scene(active ? active.dataset.step : 'staged');
     };
     var queued = false;
     var onScroll = function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; pick(); }); };
@@ -369,8 +402,6 @@
     demo.dataset.ready = 'true';
   }
 
-  // A transition skipped because another one started rejects its promises; the DOM update still happens.
-  var quiet = function (vt) { var no = function () {}; vt.ready.catch(no); vt.finished.catch(no); vt.updateCallbackDone.catch(no); };
 
   /* ---------- Tabs (providers and feature tour) ----------
      Roving tabindex, selection follows focus, panels found by aria-labelledby. */
@@ -397,8 +428,8 @@
     var change = function (t) {
       if (t === wanted) return;
       wanted = t;
-      if (document.startViewTransition && !reduce.matches) quiet(document.startViewTransition(function () { select(t, false); }));
-      else select(t, false);
+      // Tabs switch instantly: they are pressed often, and a fade would only slow them down.
+      select(t, false);
     };
     list.addEventListener('click', function (e) {
       var t = e.target.closest('[role="tab"]');
@@ -467,7 +498,7 @@
     themeBtn.addEventListener('click', function () {
       var light = meta.content !== 'light';
       var go = function () { applyTheme(light); };
-      if (document.startViewTransition && !reduce.matches) quiet(document.startViewTransition(go)); else go();
+      go();
       try { if (light) localStorage.setItem('owla-theme', 'light'); else localStorage.removeItem('owla-theme'); } catch (e) {}
     });
     window.addEventListener('storage', function (e) { if (e.key === 'owla-theme') applyTheme(e.newValue === 'light'); });
@@ -484,6 +515,42 @@
     new IntersectionObserver(function (entries, obs) {
       if (entries[0].isIntersecting) { runSheet(); obs.disconnect(); }
     }, { threshold: 0.6 }).observe(sheet);
+  }
+
+  /* ---------- Native: the sample sidebar follows Obsidian's two appearance settings ----------
+     Obsidian stores the accent as --accent-h, --accent-s and --accent-l; the theme derives the rest. */
+  var obs = document.querySelector('[data-obs]');
+  if (obs) {
+    var baseBtns = Array.prototype.slice.call(document.querySelectorAll('[data-obs-base]'));
+    var accentIn = document.querySelector('[data-obs-accent]'), accentReset = document.querySelector('[data-obs-reset]');
+    var DEFAULT_ACCENT = accentIn.value;
+    baseBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        obs.classList.toggle('theme-dark', b.dataset.obsBase === 'dark');
+        obs.classList.toggle('theme-light', b.dataset.obsBase === 'light');
+        baseBtns.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      });
+    });
+    var setAccent = function (hex) {
+      var r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, bl = parseInt(hex.slice(5, 7), 16) / 255;
+      var max = Math.max(r, g, bl), min = Math.min(r, g, bl), l = (max + min) / 2, h = 0, sat = 0, d = max - min;
+      if (d) {
+        sat = d / (1 - Math.abs(2 * l - 1));
+        h = max === r ? ((g - bl) / d) % 6 : max === g ? (bl - r) / d + 2 : (r - g) / d + 4;
+        h = Math.round(h * 60 + 360) % 360;
+      }
+      if (hex.toLowerCase() === DEFAULT_ACCENT) { obs.style.removeProperty('--accent-h'); obs.style.removeProperty('--accent-s'); obs.style.removeProperty('--accent-l'); }
+      else {
+        obs.style.setProperty('--accent-h', String(h));
+        obs.style.setProperty('--accent-s', Math.round(sat * 100) + '%');
+        obs.style.setProperty('--accent-l', Math.round(l * 100) + '%');
+      }
+      accentReset.hidden = hex.toLowerCase() === DEFAULT_ACCENT;
+    };
+    // Start on the page's own scheme; after that the two settings are independent.
+    if (document.querySelector('meta[name="color-scheme"]').content === 'light') baseBtns[1].click();
+    accentIn.addEventListener('input', function () { setAccent(accentIn.value); });
+    accentReset.addEventListener('click', function () { accentIn.value = DEFAULT_ACCENT; setAccent(DEFAULT_ACCENT); });
   }
 
   /* ---------- Version history: the day ruler ----------
@@ -512,6 +579,8 @@
         var dot = document.createElement('i');
         dot.dataset.era = era.id;
         dot.title = p[0];
+        // A withdrawn release is drawn struck through, in the diff's red for removed.
+        if (p[2] === 'withdrawn') { dot.className = 'pulled'; dot.title = p[0] + ', withdrawn'; }
         cols[day].appendChild(dot);
         if (!(era.id in firstDay)) firstDay[era.id] = day;
       });
@@ -557,18 +626,30 @@
     spy();
   }
 
-  /* ---------- The 5.0 composer specimen: its timer runs while it is on screen ---------- */
+  /* ---------- The 5.0 composer specimen ----------
+     Each time it comes into view its timer runs once, from 0 to 9 s, then holds still:
+     nothing on the page moves on its own for more than a few seconds. */
   var specTime = document.querySelector('[data-spec-elapsed]');
   if (specTime && 'IntersectionObserver' in window) {
-    var specTimer = 0, sec = 0;
+    var specLine = specTime.parentNode, specTimer = 0, sec = 0;
+    var specStop = function () { clearInterval(specTimer); specTimer = 0; specLine.classList.add('is-still'); };
     var specTick = function () {
-      sec = (sec + 1) % 16;
-      specTime.textContent = (sec < 5 ? 'Thinking' : 'Writing') + ' · ' + sec + ' s';
+      sec += 1;
+      specTime.textContent = (sec < 4 ? 'Thinking' : 'Writing') + ' · ' + sec + ' s';
+      if (sec >= 9) specStop();
     };
     new IntersectionObserver(function (entries) {
-      clearInterval(specTimer);
-      if (entries[0].isIntersecting && !reduce.matches) specTimer = setInterval(specTick, 1000);
+      specStop();
+      if (entries[0].isIntersecting && !reduce.matches) { sec = 0; specTick(); specLine.classList.remove('is-still'); specTimer = setInterval(specTick, 1000); }
     }).observe(specTime);
+  }
+
+  /* ---------- The demo video plays only when asked and pauses when it leaves the screen ---------- */
+  if ('IntersectionObserver' in window) {
+    var videoWatch = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (!e.isIntersecting && !e.target.paused) e.target.pause(); });
+    });
+    document.querySelectorAll('video').forEach(function (v) { videoWatch.observe(v); });
   }
 
   /* ---------- Copy button ---------- */
