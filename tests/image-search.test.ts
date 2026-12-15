@@ -838,3 +838,9 @@ test('attributionLine drops non-https link targets',()=>{
  });
  assert.equal(line,'Image: T, CC0, via Openverse');
 });
+
+test('parseWikimedia accepts thumbnails on thumb.wikimedia.org (current Commons API)',()=>{
+ const parsed=parseWikimedia({query:{pages:{'21':{title:'File:Chalk.jpg',imageinfo:[{url:'https://upload.wikimedia.org/wikipedia/commons/1/17/Chalk.jpg',thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Chalk.jpg/1600px-Chalk.jpg',extmetadata:{LicenseShortName:{value:'CC BY-SA 3.0'}}}]}}}});
+ assert.equal(parsed.downloads.get('wm:21'),'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Chalk.jpg/1600px-Chalk.jpg');
+ assert.equal(parseWikimedia({query:{pages:{'22':{title:'File:X.jpg',imageinfo:[{thumburl:'https://thumb.wikimedia.org.evil.example/x.jpg'}]}}}}).results.length,0);
+});

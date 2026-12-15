@@ -49,7 +49,7 @@ import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLi
 import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
-import {httpsGet,imageSearchFetch} from './image-fetch';
+import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
 import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,relativeChatDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
@@ -2959,7 +2959,10 @@ export class ButlerView extends ItemView {
    if(snapshot===undefined)throw Error('Read this note before proposing an image.');
    if(batches.get(path)?.edit.create)throw Error('Add images to a new note after it is created.');
    log.createDiv({text:'Downloading image…',cls:'owla-activity'});
-   const download=await httpsGet(this.imageSearch.downloadUrlFor(id),{maxBytes:MAX_IMAGE_BYTES,signal:this.controller?.signal,userAgent:this.imageUserAgent(),accept:'image/png,image/jpeg,image/webp,image/gif'});
+   // Openverse answers 406 to an image-only Accept for some thumbnails, so allow any type at low priority; validateDownload checks the bytes.
+   let download;
+   try{download=await httpsGet(this.imageSearch.downloadUrlFor(id),{maxBytes:MAX_IMAGE_BYTES,signal:this.controller?.signal,userAgent:this.imageUserAgent(),accept:IMAGE_ACCEPT});}
+   catch(error){if(this.controller?.signal.aborted)throw error;throw Error('The download of this image failed ('+(error instanceof Error?error.message:String(error))+'). Try another result from search_images.');}
    const image=validateDownload(download.bytes,download.contentType);
    if(epoch!==this.attachmentEpoch||this.controller?.signal.aborted)throw Error('Stopped.');
    const target=await this.butler.imageDestination(result.title,image.ext,path);

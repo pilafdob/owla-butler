@@ -8,7 +8,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {loadMain} from './helpers/load-main';
-import {httpsGet,imageRequestUrl,imageSearchFetch} from '../src/image-fetch';
+import {httpsGet,imageRequestUrl,imageSearchFetch,IMAGE_ACCEPT} from '../src/image-fetch';
 import {stageProposal} from '../src/core';
 import {loadPendingEdits,savePendingEdits} from '../src/recovery';
 
@@ -189,4 +189,9 @@ test('image destinations respect excluded and hidden folders and avoid staged na
   await assert.rejects(butler.imageDestination('Owl','png','A.md'),/allowed vault folder/);
   assert.throws(()=>butler.assertImageDestination('../outside/owl.png','png'),/allowed vault folder/);
  }finally{cleanup();}
+});
+
+test('image downloads accept any type at low priority (Openverse 406s on image-only Accept)',()=>{
+ assert.match(IMAGE_ACCEPT,/^image\/webp,image\/png,image\/jpeg,image\/gif,\*\/\*;q=0\.8$/);
+ assert.equal(imageRequestUrl('https://thumb.wikimedia.org/a.jpg').hostname,'thumb.wikimedia.org');
 });

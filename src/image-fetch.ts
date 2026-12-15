@@ -7,8 +7,10 @@ import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout} from 'node:t
 import type {ImageFetch} from './image-search';
 
 /** The only hosts image search contacts: Openverse's API (search and image proxy) and Wikimedia Commons. */
-export const IMAGE_HOSTS=new Set(['api.openverse.org','commons.wikimedia.org','upload.wikimedia.org']);
+export const IMAGE_HOSTS=new Set(['api.openverse.org','commons.wikimedia.org','upload.wikimedia.org','thumb.wikimedia.org']);
 export const MAX_SEARCH_JSON_BYTES=2*1024*1024;
+/** Accept header for image downloads. Openverse refuses (406) some thumbnails unless any type is allowed; the bytes are checked afterwards. */
+export const IMAGE_ACCEPT='image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8';
 const TIMEOUT_MS=20000;
 
 export interface HttpsResult{status:number;contentType:string;bytes:Uint8Array;}

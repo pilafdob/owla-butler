@@ -32,6 +32,7 @@ export interface ImageSearchOptions{
 }
 
 export const MAX_IMAGE_RESULTS=12;
+const WIKIMEDIA_IMAGE_HOSTS=new Set(['upload.wikimedia.org','thumb.wikimedia.org']);
 export const MAX_IMAGE_BYTES=10*1024*1024;
 
 const LICENSE_LABELS:Record<LicenseId,string>={
@@ -146,12 +147,12 @@ function httpsUrl(value:unknown):string|null{
  }
 }
 
-/** An absolute https URL on Wikimedia's upload host. */
+/** An absolute https URL on Wikimedia's upload or thumbnail host (Commons now serves thumbnails from thumb.wikimedia.org). */
 function uploadHttpsUrl(value:unknown):string|null{
  const url=httpsUrl(value);
  if(!url)return null;
  try{
-  return new URL(url).hostname==='upload.wikimedia.org'?url:null;
+  return WIKIMEDIA_IMAGE_HOSTS.has(new URL(url).hostname)?url:null;
  }catch{
   return null;
  }
