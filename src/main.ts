@@ -1437,6 +1437,7 @@ export class ButlerView extends ItemView {
  private noteSuggestionTimer?:ReturnType<typeof nodeTimeout>;
  private noteSuggestionAbort?:AbortController;
  private noteSuggestionRow?:HTMLElement;
+ private noteSuggestionKey='';
  private noteSuggestionIdentity='';
  private readonly noteSuggestionCache=new Map<string,{mtime:number;prompts:string[]}>();
  private newChatHeader!:HTMLElement;private newChatButton!:HTMLButtonElement;
@@ -1752,7 +1753,7 @@ export class ButlerView extends ItemView {
    new Notice('Accept or decline pending changes before starting a new chat.');
    return false;
   }
-  this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.currentChatId=null;this.clearWarmup();
+  this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   return true;
@@ -1822,12 +1823,19 @@ export class ButlerView extends ItemView {
  }
  private replyHeading(row:HTMLElement,working=false){
   const heading=row.createDiv('owla-reply-heading');
-  // No speaker label: the reply's position and the progress line already say who is writing.
-  if(working)heading.addClass('is-working');
+  // Only a reply still being written shows the animated name; finished replies carry no label.
+  if(working){
+   heading.addClass('is-working');
+   const name=heading.createDiv('owla-speaker');
+   name.createSpan({cls:'owla-visually-hidden',text:'OWLA'});
+   for(const letter of 'OWLA')name.createSpan({cls:'owla-speaking-letter',text:letter,attr:{'aria-hidden':'true'}});
+  }
   return heading;
  }
  private changeCard(container:HTMLElement,path:string,status:string,activate:(()=>void)|null,folder=false):ChangeCardUpdate{
   const row=container.createDiv('owla-change-row');
+  // Only a change first shown in this chat rises in; re-rendered rows stay still.
+  if(!this.enteredCards.has('row:'+path)){this.enteredCards.add('row:'+path);row.addClass('owla-enter');}
   const button=row.createEl('button',{cls:'owla-change-card',attr:{type:'button'}});
   const icon=button.createSpan({cls:'owla-change-icon',attr:{'aria-hidden':'true'}});
   setIcon(icon,folder?'folder':'file-text');
@@ -2677,7 +2685,7 @@ export class ButlerView extends ItemView {
    const comments=[...(pending?.comments??[]),comment];
    pending?.card.remove();
    const reply=log.closest('.owla-assistant');
-   const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card');
+   const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card owla-enter');
    this.annotationDrafts.set(source,{comments,card});
    card.createEl('p',{text:'PDF comments · '+source+'\n'+comments.map(item=>'Page '+item.page+' · '+item.text).join('\n')});
    const review=card.createEl('button',{text:'Review annotated copy…'});
@@ -3059,7 +3067,7 @@ export class ButlerView extends ItemView {
  private stagePdfExport(log:HTMLElement,file:TFile,options:PdfExportOptions,requested:string|undefined,copy:ExportCopy,breaksBefore:string[]){
   this.pdfExportDrafts.get(file.path)?.remove();
   const reply=log.closest('.owla-assistant');
-  const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card');
+  const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card owla-enter');
   this.pdfExportDrafts.set(file.path,card);
   card.createEl('p',{text:'Export to PDF · '+file.path});
   card.createEl('p',{text:options.pageSize+(options.landscape?' landscape':'')+' · margin '+options.margin+' · '+options.downscalePercent+'%'+(copy.changes.length?' · layout fixed in a temporary copy, the note is not changed':'')+(copy.remaining.length?' · estimated layout: '+copy.remaining.length+' possible problem'+(copy.remaining.length===1?'':'s'):'')});
@@ -3506,7 +3514,16 @@ export class ButlerView extends ItemView {
   this.sendBtn.disabled = waiting && !this.controller;
   this.refreshMessageActions();
   if(this.awaitingReview)this.clearWarmup();
-  if(!this.pendingRebuildQueued){this.pendingRebuildQueued=true;queueMicrotask(()=>{this.pendingRebuildQueued=false;this.rebuildPendingArea();});}
+  if(!this.pendingRebuildQueued){this.pendingRebuildQueued=true;queueMicrotask(()=>{this.pendingRebuildQueued=false;this.rebuildPendingArea();this.markEnteringCards();});}
+ }
+ /** Cards seen for the first time in this chat get the entrance animation; rebuilt ones don't. */
+ private enteredCards=new Set<string>();
+ private markEnteringCards(){
+  for(const card of this.pendingArea?.querySelectorAll?.<HTMLElement>(':scope > .owla-edit-card')??[]){
+   const key='card:'+(card.querySelector('.owla-edit-title')?.textContent??card.textContent?.slice(0,120)??'');
+   if(this.enteredCards.has(key))continue;
+   this.enteredCards.add(key);card.addClass('owla-enter');
+  }
  }
  private rebuildPendingArea(){
   if(this.closing||!this.pendingArea)return;
@@ -3734,9 +3751,12 @@ export class ButlerView extends ItemView {
   },800);
  }
  private renderNoteSuggestions(suggestions:string[]){
+  // The same suggestions stay in place, so their entrance doesn't replay.
+  if(this.noteSuggestionRow?.isConnected&&this.noteSuggestionKey===suggestions.join('\n')&&!this.hasChatMessages()&&!this.controller)return;
   this.noteSuggestionRow?.remove();this.noteSuggestionRow=undefined;
   if(!suggestions.length||this.hasChatMessages()||this.controller||this.closing)return;
   const row=this.noteSuggestionRow=this.feed.createDiv({cls:'owla-assist owla-follow-ups owla-note-suggestions',attr:{role:'group','aria-label':'Suggested actions for this note'}});
+  this.noteSuggestionKey=suggestions.join('\n');
   for(const prompt of suggestions){
    const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Add suggestion to composer: '+prompt}});
    button.onclick=()=>{
@@ -3881,11 +3901,11 @@ export class ButlerView extends ItemView {
  if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.resizeComposer();
  if(!replayTurn){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
- const sentRow=this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);
+ const sentRow=this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);sentRow.addClass('owla-enter');
  if(keptAttachments&&!sentRow.querySelector('.owla-sent-attachments'))sentRow.insertBefore(keptAttachments,sentRow.querySelector('.owla-message-image'));
  const answer=this.feed.createDiv('owla-assistant');
  const heading=this.replyHeading(answer,true);
- const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});streamStatus.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=streamStatus.createSpan({text:formatElapsedLabel(0,false)});
+ const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});streamStatus.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=streamStatus.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});
  const disclosure=answer.createEl('details',{cls:'owla-working'});
  const summary=disclosure.createEl('summary',{text:'Working'});
  const activity=disclosure.createDiv('owla-activities');
@@ -3941,7 +3961,8 @@ export class ButlerView extends ItemView {
   disclosure.addClass('owla-sources');
   disclosure.open=false;
  };
- this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);let streamTimer:ReturnType<typeof nodeTimeout>|undefined;const stream=content.createSpan('owla-stream-text');const streamNode=content.ownerDocument.createTextNode('');stream.appendChild(streamNode);
+ this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);let streamTimer:ReturnType<typeof nodeTimeout>|undefined;const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
+const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
  try{
  this.annotationDrafts.clear();
  const {specs,pluginTurn}=this.butler.buildToolSpecs();
@@ -4198,7 +4219,7 @@ export class ButlerView extends ItemView {
   try{
    const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();pendingText+=delta;updateStreamStatus();if(!streamTimer)streamTimer=nodeTimeout(()=>{streamTimer=undefined;if(epoch!==this.attachmentEpoch||this.closing)return;const follow=this.followLatest;streamNode.appendData(pendingText);pendingText='';const scroll=()=>{if(follow)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);},50);},onActivity:message=>activity.createDiv({text:message,cls:'owla-activity'}),tool:(name,args)=>{
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();pendingText+=delta;updateStreamStatus();if(!streamTimer)streamTimer=nodeTimeout(()=>{streamTimer=undefined;if(epoch!==this.attachmentEpoch||this.closing)return;const follow=this.followLatest;appendStream(pendingText);pendingText='';const scroll=()=>{if(follow)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);},50);},onActivity:message=>activity.createDiv({text:message,cls:'owla-activity'}),tool:(name,args)=>{
     toolsUsed=true;
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
@@ -4266,7 +4287,7 @@ export class ButlerView extends ItemView {
      }
      if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
      pendingText='';text='';
-     try{streamNode.data='';}catch{/* Ignore non-mutable text node. */}
+     stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
      try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
@@ -4318,7 +4339,7 @@ export class ButlerView extends ItemView {
    }
    if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
    pendingText='';text='';
-   try{streamNode.data='';}catch{/* Text nodes may not be mutable in this renderer; ignore. */}
+   stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
    // A retry that cannot connect reports the original failure, not the connect error.
@@ -4461,7 +4482,7 @@ export class ButlerView extends ItemView {
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText('Earlier draft available · '+message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));

@@ -758,3 +758,26 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-welcome .modal-content { padding: 0 3px 3px; margin: 0 -3px; }
 .owla-welcome-page { padding: 4px 8px; margin: 0 -8px; }
 .owla-welcome-page:focus-visible { box-shadow: inset 0 0 0 1px var(--background-modifier-border-focus); border-radius: var(--radius-m); }
+
+/* Motion: "Ink settle". Streamed text comes into focus, the working label carries a light sweep,
+   suggestions, the sent message and new edit cards rise into place. Nothing else moves; all of it
+   is off with reduced motion. The stream-dot pulse and letter bounce above are unchanged. */
+.owla-speaker { display: flex; gap: 1px; font-weight: var(--font-semibold); }
+@media (prefers-reduced-motion: no-preference) {
+ .owla-stream-chunk.is-new { animation: owla-ink .5s cubic-bezier(.2,.7,.2,1) both; }
+ .owla-stream-label {
+  background: linear-gradient(90deg, var(--text-muted) 0 35%, var(--interactive-accent) 50%, var(--text-muted) 65% 100%) 0 0 / 260% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: owla-label-sweep 1.9s linear infinite;
+ }
+ .owla-note-suggestions button { animation: owla-rise .38s cubic-bezier(.2,.7,.2,1) both; animation-delay: 120ms; }
+ .owla-note-suggestions button:nth-child(2) { animation-delay: 190ms; }
+ .owla-note-suggestions button:nth-child(3) { animation-delay: 260ms; }
+ .owla-note-suggestions button:nth-child(n+4) { animation-delay: 330ms; }
+ .owla-user.owla-enter { animation: owla-rise .3s cubic-bezier(.2,.7,.2,1) both; }
+ .owla-edit-card.owla-enter, .owla-change-row.owla-enter { animation: owla-lift .45s cubic-bezier(.2,.7,.2,1) both; }
+}
+@keyframes owla-ink { from { opacity: 0; filter: blur(4px); } }
+@keyframes owla-label-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes owla-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes owla-lift { from { opacity: 0; transform: translateY(8px) scale(.985); } }
