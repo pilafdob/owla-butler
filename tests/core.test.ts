@@ -346,3 +346,18 @@ test('a platforms block keeps modern settings readable when the top-level versio
  assert.equal(migrateSettings({schemaVersion:2,model:'legacy-codex'}).models.codex.model,'legacy-codex');
  assert.equal(migrateSettings({schemaVersion:2,model:'legacy-codex',models:{codex:{model:'chosen',reasoning:''}}}).models.codex.model,'chosen');
 });
+
+test('revertRegion undoes only the edited span and keeps newer typing', async () => {
+ const {revertRegion}=await import('../src/core');
+ const before='# Plan\nWind 22 knots at noon.\nTide low.\n',after='# Plan\nWind 25 knots at noon.\nTide low.\n';
+ assert.equal(revertRegion(before,after,after),before);
+ assert.equal(revertRegion(before,after,after+'Confirm with Ada.\n'),before+'Confirm with Ada.\n');
+ assert.equal(revertRegion(before,after,'# Plan\nWind 25 knots at noon. Confirm with Ada.\nTide low.\n'),'# Plan\nWind 22 knots at noon. Confirm with Ada.\nTide low.\n');
+ assert.equal(revertRegion(before,after,'Something else entirely'),null);
+});
+
+test('a new note drops an opening heading that only repeats its filename', async () => {
+ const {withoutFilenameHeading}=await import('../src/core');
+ assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Arrival brief\n\n- [ ] Tickets\n'),'- [ ] Tickets\n');
+ assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Before boarding\n\n- [ ] Tickets\n'),'# Before boarding\n\n- [ ] Tickets\n');
+});

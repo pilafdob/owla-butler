@@ -68,11 +68,13 @@ export function wordDiff(before:string,after:string):WordDiff{
   let oldText='',newText='';
   if(hunk.removed){oldText=hunk.value;if(hunks[index+1]?.added){newText=hunks[index+1].value;index++;}}
   else newText=hunk.value;
-  removed+=words(oldText);added+=words(newText);
   if(oldText&&newText&&oldText.length+newText.length<=WORD_DIFF_LIMIT){
    const parts:DiffPart[]=diffWordsWithSpace(oldText,newText).map(part=>({type:part.added?'add':part.removed?'del':'same',text:part.value}));
+   // Count the words that really changed, not every word on a changed line.
+   for(const part of parts){if(part.type==='add')added+=words(part.text);else if(part.type==='del')removed+=words(part.text);}
    blocks.push({kind:'change',parts});
   }else{
+   removed+=words(oldText);added+=words(newText);
    const parts:DiffPart[]=[];
    if(oldText)parts.push({type:'del',text:oldText});
    if(newText)parts.push({type:'add',text:newText});

@@ -118,9 +118,20 @@ export function changeText(reasons:string[],diff:WordDiff){
   ?block.parts.map(part=>part.type+': '+part.text):[]).join('\n');
 }
 
+/** Model output as plain text for a button: no list markers, emphasis, code ticks or link syntax. */
+export function plainPrompt(line:string){
+ return line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,'')
+  .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g,'$2')
+  .replace(/\[([^\]]*)\]\([^)]*\)/g,'$1')
+  .replace(/(\*\*|__|\*|`)/g,'')
+  .replace(/^#+\s*/,'')
+  .trim();
+}
+
 export function prompts(answer:string){
- const lines=answer.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,'').trim());
- return [...new Set(lines.filter(line=>line&&line.length<=120))].slice(0,3);
+ const lines=answer.split(/\r?\n/).map(plainPrompt);
+ // A label such as "Fallback plan:" is a heading, not a question to ask.
+ return [...new Set(lines.filter(line=>line&&line.length<=120&&!line.endsWith(':')))].slice(0,3);
 }
 
 export function noteSuggestionPrompt(title:string,note:string){
@@ -131,7 +142,7 @@ export function noteSuggestionPrompt(title:string,note:string){
 }
 
 export function noteSuggestionPrompts(answer:string){
- const lines=answer.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim());
+ const lines=answer.split(/\r?\n/).map(plainPrompt);
  return [...new Set(lines.filter(line=>line&&line.length<=80))].slice(0,3);
 }
 
@@ -159,9 +170,56 @@ export function suggestion(action:QuickAction,result:string){
  return result;
 }
 
+/** Tags already in a note, from its frontmatter and its body, lowercased without #. */
+export function noteTags(text:string){
+ const tags=new Set<string>();
+ const front=frontmatterBlock(text);
+ const list=front.match(/^tags:\s*(.*)$/m);
+ if(list){
+  const inline=list[1].trim();
+  if(inline)for(const tag of inline.replace(/^\[|\]$/g,'').split(/[,\s]+/))if(tag)tags.add(tag.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());
+  const rest=front.slice((list.index??0)+list[0].length).split('\n');
+  for(const line of rest.slice(1)){const item=line.match(/^\s+-\s*(.+)$/);if(!item)break;tags.add(item[1].trim().replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());}
+ }
+ for(const match of text.slice(front.length).matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu))tags.add(match[1].toLowerCase());
+ return tags;
+}
+
+/** The suggested tags the note does not have yet. */
+export function missingTags(text:string,suggested:string){
+ const have=noteTags(text);
+ return suggested.split(/\s+/).filter(tag=>tag&&!have.has(tag.replace(/^#/,'').toLowerCase())).join(' ');
+}
+
+/** Adds tags where the note keeps them: its frontmatter list when it has one, otherwise the end of the note. */
+function addTags(before:string,value:string){
+ const front=frontmatterBlock(before);
+ const names=value.split(/\s+/).filter(Boolean).map(tag=>tag.replace(/^#/,''));
+ const list=front.match(/^tags:[ \t]*(.*)$/m);
+ if(list&&list.index!==undefined){
+  const inline=list[1].trim();
+  const at=list.index;
+  let block:string;
+  if(inline.startsWith('['))block='tags: ['+[inline.replace(/^\[|\]$/g,'').trim(),...names].filter(Boolean).join(', ')+']';
+  else if(inline)block='tags: ['+[...inline.split(/[,\s]+/).filter(Boolean),...names].join(', ')+']';
+  else{
+   const rest=front.slice(at+list[0].length);
+   const items=rest.match(/^(?:\n[ \t]+-[^\n]*)*/)?.[0]??'';
+   const indent=items.match(/\n([ \t]+)-/)?.[1]??'  ';
+   const head=front.slice(0,at+list[0].length+items.length);
+   return head+names.map(name=>'\n'+indent+'- '+name).join('')+before.slice(head.length);
+  }
+  return before.slice(0,at)+block+before.slice(at+list[0].length);
+ }
+ return null;
+}
+
 export function suggestionEdit(action:'title'|'tags',path:string,before:string,value:string):Proposal{
  const reason=quickActions[action][0];
- if(action==='tags')return proposal(path,before,'',value,reason);
+ if(action==='tags'){
+  const after=addTags(before,value);
+  return after===null?proposal(path,before,'',value,reason):{path,before,after,reason};
+ }
  const start=frontmatterBlock(before).length;
  const body=before.slice(start);
  const after=before.slice(0,start)+(start&&!before.slice(0,start).endsWith('\n')?'\n':'')+'# '+value+

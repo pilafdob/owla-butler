@@ -60,7 +60,8 @@ export function riskyEditReasons(before:string,after:string,path:string):string[
   }
  }
 
- const headings=lostHeadings(before,after).length;
+ // A heading replaced by another (a rename) is not a lost section; broken heading links are checked separately.
+ const headings=Math.max(0,lostHeadings(before,after).length-lostHeadings(after,before).length);
  if(headings)reasons.push('Removes '+headings+' heading'+(headings===1?'':'s'));
 
  const links=removedOccurrences(before,after,WIKILINK)+removedOccurrences(before,after,MARKDOWN_LINK);

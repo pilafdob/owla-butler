@@ -348,6 +348,16 @@ function topHeading(markdown:string) {
  }
 }
 
+/** A new note's opening heading that only repeats its filename (Obsidian already shows the name as the inline title) is dropped. */
+export function withoutFilenameHeading(path:string,content:string):string{
+ const heading=topHeading(content);
+ if(!heading)return content;
+ const normalize=(title:string)=>title.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+ if(normalize(heading.title)!==normalize(path.slice(path.lastIndexOf('/')+1).replace(/\.md$/i,'')))return content;
+ const at=content.indexOf(heading.source);
+ return (content.slice(0,at)+content.slice(at+heading.source.length).replace(/^(?:[ \t]*\r?\n)+/,'')).replace(/^(?:[ \t]*\r?\n)+/,'')||content;
+}
+
 export function assertNoteTitle(edit:Proposal, inlineTitle:boolean|undefined):void {
  if (inlineTitle===false) return;
  const before = topHeading(edit.before);
@@ -380,6 +390,28 @@ export function stageProposal(
  };
 }
 
+/**
+ * Undo one edit in a note the user has changed since: find the edited region
+ * of `after` in `current` by its surrounding text and put `before`'s text back
+ * there. Returns null when the region cannot be found exactly once, so the
+ * caller never guesses and never overwrites newer text.
+ */
+export function revertRegion(before:string,after:string,current:string):string|null{
+ if(current===after)return before;
+ const max=Math.min(before.length,after.length);
+ let start=0;while(start<max&&before[start]===after[start])start++;
+ let end=0;while(end<max-start&&before[before.length-1-end]===after[after.length-1-end])end++;
+ const added=after.slice(start,after.length-end),removed=before.slice(start,before.length-end);
+ for(const reach of [40,20,8,0]){
+  const left=after.slice(Math.max(0,start-reach),start),right=after.slice(after.length-end,after.length-end+reach);
+  const needle=left+added+right;
+  if(!needle)continue;
+  const at=current.indexOf(needle);
+  if(at<0||current.indexOf(needle,at+1)>=0)continue;
+  return current.slice(0,at)+left+removed+right+current.slice(at+needle.length);
+ }
+ return null;
+}
 export function assertFresh(current:string,expected:string):void {if(current!==expected)throw Error('The note changed since this proposal. Ask for a fresh edit; your newer text was preserved.');}
 export function stripFence(text:string):string {const match=text.trim().match(/^```(?:markdown|md|latex)?\r?\n([\s\S]*?)\r?\n```$/);return (match?match[1]:text.trim()).replace(/\$\$([^\n]*?)\$\$/g,(_all:string,body:string)=>'$$\n'+body.trim()+'\n$$');}
 export function formatTranscription(text:string):string {

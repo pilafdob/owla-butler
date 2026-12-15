@@ -4,7 +4,7 @@ import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
-import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
+import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
 import {CodexBridge,ToolOutput,ChatMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
@@ -13,7 +13,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,features,heavy,eligible,boundedText,changeText,prompts,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,missingTags,features,heavy,eligible,boundedText,changeText,prompts,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -85,6 +85,7 @@ type PdfAttachment={name:string;source:string;file:File|TFile;page?:number};
 type TextAttachment={name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
+const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
 export default class Butler extends Plugin {
  private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly geminiBridge=new GeminiBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
@@ -1097,6 +1098,17 @@ export default class Butler extends Plugin {
   if(kept.length)new Notice('Kept '+kept.join(', ')+' because it changed after OWLA added it or was not added by OWLA.');
  }
  async restoreEdit(edit:Proposal) {
+  const plain=edit.path.toLowerCase().endsWith('.md')&&!isExcalidrawPath(edit.path)&&!isExcalidrawNote(edit.before)&&!isExcalidrawNote(edit.after);
+  if(plain){
+   // The user may have typed in the note since: undo only OWLA's part and keep their newer text.
+   const current=await this.currentText(edit.path);
+   if(noteText(current)!==noteText(edit.after)){
+    const reverted=revertRegion(noteText(edit.before),noteText(edit.after),noteText(current));
+    if(reverted===null)throw Error('This note changed after the edit, so it can\'t be undone without losing newer text. Choose Accept to keep the note as it is.');
+    await this.writeEdit({...edit,before:current,after:reverted,reason:'Restore OWLA Butler edit'});
+    return;
+   }
+  }
   await this.writeEdit({...edit,before:edit.after,after:this.restoredText(edit),reason:'Restore OWLA Butler edit'});
  }
  /** The text that undoes an edit: the original, except for drawings, which need a version-aware revert. */
@@ -1452,7 +1464,11 @@ export class ButlerView extends ItemView {
   // Windows mtime has millisecond granularity: a same-ms same-size edit could
   // alias the cache key. Every change Obsidian sees invalidates that file.
   // Note suggestions do not follow edits: typing and saving must never start new Smart Assist requests.
-  this.registerEvent(this.app.vault.on('modify',file=>{this.pdfCache.invalidate(file.path);}));
+  this.registerEvent(this.app.vault.on('modify',file=>{
+   this.pdfCache.invalidate(file.path);
+   // A pending edit turns stale as soon as its note is saved with other text.
+   for(const batch of this.butler.pendingEdits)if(batch.edit.path===file.path)void this.checkPendingFreshness(batch);
+  }));
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('rename',()=>{this.mentionVault=null;}));
@@ -1713,7 +1729,7 @@ export class ButlerView extends ItemView {
   header.after(panel);
   panel.createEl('p',{text:this.controller?'Stop the current reply and start a new chat?':'Start a new chat? Draft text and attachments will be cleared.'});
   const close=()=>{panel.remove();this.resetPrompt=undefined;trigger.focus();};
-  const row=panel.createDiv('owla-message-actions');
+  const row=panel.createDiv('owla-prompt-actions');
   const cancel=row.createEl('button',{text:'Cancel'});
   cancel.onclick=close;
   row.createEl('button',{text:this.controller?'Stop and start new':'New chat'}).onclick=()=>{if(this.newChat())trigger.focus();};
@@ -1760,7 +1776,7 @@ export class ButlerView extends ItemView {
   const messageActions=line.createDiv('owla-message-hover-actions');
   this.copyButton(messageActions, text, 'Copy sent message');
   const edit=messageActions.createEl('button',{cls:'owla-copy-button owla-rewrite-action',attr:{type:'button','aria-label':'Edit and resend'}});
-  setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.pendingEdit={row};this.composer.value=text;this.closeSlash();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
+  setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.pendingEdit={row,...(message?{turn:message}:{})};this.composer.value=text;this.closeSlash();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
   if(files.length){
    const attachments=row.createDiv('owla-sent-attachments');
    for(const {label,icon,detail,tooltip} of files){
@@ -1798,12 +1814,8 @@ export class ButlerView extends ItemView {
  }
  private replyHeading(row:HTMLElement,working=false){
   const heading=row.createDiv('owla-reply-heading');
-  const name=heading.createDiv('owla-speaker');
-  if(working){
-   heading.addClass('is-working');
-   name.createSpan({cls:'owla-visually-hidden',text:'OWLA'});
-   for(const letter of 'OWLA')name.createSpan({cls:'owla-speaking-letter',text:letter,attr:{'aria-hidden':'true'}});
-  }else name.setText('OWLA');
+  // No speaker label: the reply's position and the progress line already say who is writing.
+  if(working)heading.addClass('is-working');
   return heading;
  }
  private changeCard(container:HTMLElement,path:string,status:string,activate:(()=>void)|null,folder=false):ChangeCardUpdate{
@@ -1821,7 +1833,9 @@ export class ButlerView extends ItemView {
    const current=extra.state??cardState(label);
    row.dataset.state=current;
    pill.setText(CARD_STATE_LABEL[current]);
-   state.setText(extra.detail?label+' · '+extra.detail:label);
+   // The pill already names the state; repeat the label only when it adds something.
+   const shown=REDUNDANT_CARD_LABELS.has(label)?'':label;
+   state.setText([shown,extra.detail].filter(Boolean).join(' · '));
    button.disabled=!action;
    button.onclick=action;
    if(extra.undo===null){undoButton?.remove();undoButton=undefined;}
@@ -2319,7 +2333,7 @@ export class ButlerView extends ItemView {
   this.conversionQueue=work.catch(()=>{});
   try {await work;} finally {
    this.converting--;this.renderAttachments();this.renderPendingEdits();
-   if(!this.converting)this.status.setText('Attachments ready');
+   if(!this.converting&&this.status.getText().startsWith('Preparing '))this.status.setText('');
   }
  }
  private attachmentName(name:string){
@@ -2870,7 +2884,7 @@ export class ButlerView extends ItemView {
    if(isExcalidrawNote(content)||isExcalidrawJson(content))throw Error('Draft Excalidraw drawings with propose_excalidraw, not note content.');
    const path=this.butler.newNotePath(requestedPath,sourcePath,vaultRoot);
    if(batches.has(path)&&!batches.get(path)?.edit.create)throw Error('An edit is already staged for this path.');
-   const edit:Proposal={path,before:'',after:content,reason,create:true};
+   const edit:Proposal={path,before:'',after:this.butler.inlineTitle()===false?content:withoutFilenameHeading(path,content),reason,create:true};
    await this.butler.validateNewNote(edit);
    if(epoch!==this.attachmentEpoch||this.controller?.signal.aborted)throw Error('Stopped.');
    batches.set(path,{edit,reasons:[reason]});
@@ -3350,7 +3364,6 @@ export class ButlerView extends ItemView {
       await this.butler.trashImages(batch);
       if (this.latestUndo === latest) this.latestUndo = null;
       changeCard?.('Edit undone', open, {undo:null});
-      new Notice('Accepted edit undone.');
       return true;
      } catch (e) {
       new Notice(friendlyError(e));
@@ -3364,9 +3377,8 @@ export class ButlerView extends ItemView {
     if (keep) this.latestUndo = null;
     changeCard?.(keep ? 'Created' : edit.create ? 'Draft declined' : 'Edit declined', !keep && edit.create ? null : open, {detail});
    }
-   if (!quiet) new Notice(keep ? (edit.create ? 'Created ' + edit.path : 'Changes accepted.') : 'Changes declined.');
    this.renderPendingEdits();
-   if (!this.awaitingReview) this.status.setText('Ready for your next message');
+   if (!this.awaitingReview) this.status.setText('');
    return true;
   } catch (e) {
    const message = friendlyError(e);
@@ -3479,6 +3491,7 @@ export class ButlerView extends ItemView {
   if(this.butler.prefs.diffView==='split'&&(pendingChanged||!this.app.workspace.getLeavesOfType(DIFF_VIEW).length))this.butler.syncSplitDiff();
   const waiting = this.awaitingReview || this.converting>0;
   this.composer.disabled = waiting;
+  this.contentEl?.toggleClass?.('owla-composer-locked', waiting);
   this.composer.placeholder = waiting
    ? this.converting ? 'Preparing attachments…' : 'Accept or decline pending changes to continue…'
    : 'Ask about your note, or paste a screenshot…';
@@ -3534,8 +3547,9 @@ export class ButlerView extends ItemView {
   if (pendingEdits.length > 1) {
    const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-label':'All pending edits'}});
    bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count'});
-   const acceptAll = bar.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
-   const declineAll = bar.createEl('button',{text:'Decline all',attr:{type:'button'}});
+   const both = bar.createDiv('owla-bulk-actions');
+   const acceptAll = both.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
+   const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy();
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
@@ -3657,7 +3671,7 @@ export class ButlerView extends ItemView {
    await change.apply();
    this.pluginDrafts.delete(change);
    update('Plugin change applied',null);
-   if(!this.awaitingReview)this.status.setText('Plugin change applied');
+   if(!this.awaitingReview)this.status.setText('');
   }catch(e){new Notice(friendlyError(e));}
   finally{
    this.applyingPluginChange=false;
@@ -3746,7 +3760,7 @@ export class ButlerView extends ItemView {
   }
   if(!prefs.followUps)return;
   const signal=this.followAbort.signal;
-  void this.butler.assist.run('followUps',{instructions:'Write three short follow-up prompts the reader could ask next, one per line. No numbering or introduction.',text,maxChars:360,signal}).then(value=>{
+  void this.butler.assist.run('followUps',{instructions:'Write three short questions the reader might ask next that this reply does not already answer. One per line, plain text.',text,maxChars:360,signal}).then(value=>{
    if(!value||signal.aborted||!answer.isConnected)return;
    const options=prompts(value);
    if(!options.length)return;
@@ -3754,6 +3768,7 @@ export class ButlerView extends ItemView {
    for(const prompt of options){
     const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Add prompt to composer: '+prompt}});
     button.onclick=()=>{
+     if(this.composer.disabled)return;
      this.composer.value+=(this.composer.value?'\n':'')+prompt;
      this.resizeComposer();this.composer.focus();
     };
@@ -3768,7 +3783,7 @@ export class ButlerView extends ItemView {
   let result=this.editSummaries.get(batch);
   if(!result){
    const text=diff?changeText(batch.reasons,diff):batch.reasons.join('; ');
-   result=this.butler.assist.run('editSummaries',{instructions:'Describe the proposed edit in one short plain-language line. Start with a verb like Adds.',text,maxChars:150,signal});
+   result=this.butler.assist.run('editSummaries',{instructions:'In one short line, say what this edit changes. For a replacement name old and new, like: Wind 22 → 25 knots.',text,maxChars:150,signal});
    this.editSummaries.set(batch,result);
   }
   const line=card.createDiv('owla-assist owla-edit-summary');
@@ -3785,8 +3800,9 @@ export class ButlerView extends ItemView {
   const signal=this.assistAbort.signal;
   void this.butler.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal}).then(result=>{
    if(!result||signal.aborted||!this.butler.allowedNote(path))return;
-   const value=suggestion(action,result);
+   const value=action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result);
    if(!value)return;
+   this.clearNoteSuggestions();
    const answer=this.feed.createDiv('owla-assistant');
    this.replyHeading(answer);
    answer.createDiv({cls:'owla-message-content',text:value});
@@ -3876,12 +3892,14 @@ export class ButlerView extends ItemView {
   if('file' in file)this.pdfAttachments.set(file.name,file.file);
   else this.textAttachments.set(file.name,file);
  }
+ const keptAttachments=replayTurn?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
  if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.pendingEdit=undefined;}
  if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.resizeComposer();
  if(!replayTurn){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
  this.clearFollowUps();
- this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);
+ const sentRow=this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);
+ if(keptAttachments&&!sentRow.querySelector('.owla-sent-attachments'))sentRow.insertBefore(keptAttachments,sentRow.querySelector('.owla-message-image'));
  const answer=this.feed.createDiv('owla-assistant');
  const heading=this.replyHeading(answer,true);
  const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});streamStatus.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=streamStatus.createSpan({text:formatElapsedLabel(0,false)});
@@ -4190,7 +4208,7 @@ export class ButlerView extends ItemView {
  const isAutoTurn=choosesProvider||(automatic&&!override);
  while(true){
   const attemptInstructions=prefixToolNames(baseInstructions,provider);
-  this.status.setText(this.butler.providerName(provider)+' is responding…');
+  this.status.setText('');
   turnStartMs=Date.now();turnStartedAt=turnStartMs;
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
@@ -4440,7 +4458,7 @@ export class ButlerView extends ItemView {
   actions.createEl('button',{text:'Append to note…'}).onclick =
    () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append Codex response',this.butler.prefs.excludedFolders),changes);
  }
- this.status.setText(this.awaitingReview ? 'Accept or decline pending changes' : 'Done · '+this.butler.providerName(provider));
+ this.status.setText('');
  if(switched)this.switchNotice(content,switched);
  if(this.followLatest){const scroll=()=>{if(this.followLatest)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);}
 
@@ -4450,9 +4468,13 @@ export class ButlerView extends ItemView {
  const switched=current.exhausted?this.butler.applyFallback():null;
  if(switched&&switched!==this.butler.prefs.provider)this.switchNotice(content,switched);
  else if(current.exhausted)this.exhaustionNotice(content,states.length>1?states:[current],states.length>1);
- content.createDiv({text:message,cls:'owla-error'});
+ if(signal.aborted){
+  // A stop is the user's choice, not a failure: show the partial reply as Markdown and one quiet note.
+  if(text.trim()){content.empty();try{await this.renderReply(content,text,captured?.path);}catch{content.setText(text);}}
+  content.createDiv({text:'Stopped',cls:'owla-stopped'});
+ }else content.createDiv({text:message,cls:'owla-error'});
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
- if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText('Draft restored · '+message);}
+ if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted?'':'Draft restored · '+message);}
  else{this.status.setText('Earlier draft available · '+message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
@@ -4717,6 +4739,8 @@ class ButlerSettingsTab extends PluginSettingTab {
   if(!el?.isConnected)return;
   const bridge=this.bridgeOf(provider),rows=usageWindows(bridge.usage),name=this.butler.providerName(provider);
   el.empty();
+  // A failed refresh is said first, before any cached numbers.
+  if(bridge.usageError&&rows.length)el.createEl('p',{text:'Refresh failed. These are the last reported limits.',cls:'owla-setting-note'});
   if(!rows.length)el.createEl('p',{text:bridge.usageError?'Usage unavailable: '+bridge.usageError:name+' has not reported usage limits yet.'});
   for(const row of rows){
    const card=el.createDiv('owla-usage-card');
@@ -4728,7 +4752,6 @@ class ButlerSettingsTab extends PluginSettingTab {
   const resets=bridge.usage?.rateLimitResetCredits?.availableCount;
   if(typeof resets==='number')el.createEl('p',{text:'Available rate-limit resets: '+resets});
   if(bridge.usageUpdatedAt)el.createEl('p',{text:'Reported by '+name+' · updated '+new Date(bridge.usageUpdatedAt).toLocaleString(),cls:'setting-item-description'});
-  if(bridge.usageError&&rows.length)el.createEl('p',{text:'Refresh failed; showing the last reported limits.'});
  }
  private async refreshUsage(provider:ProviderId){
   const bridge=this.bridgeOf(provider);
@@ -4823,6 +4846,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     catch(e){new Notice(friendlyError(e));}
     finally{pending=false;update();}
    };
+   setting.settingEl.addClass('owla-wrap-controls');
    setting.addButton(b=>{connect=b.setButtonText(connectLabel).setCta().onClick(()=>run(()=>this.butler.connect({explicit:true,provider})));})
    .addButton(b=>{verify=b.setButtonText('Verify connection').setCta().onClick(()=>run(()=>this.butler.verifyProvider(provider)));})
    .addButton(b=>{disconnect=b.setButtonText('Disconnect').onClick(()=>run(()=>this.butler.disconnectProvider(provider)));});
@@ -4860,10 +4884,12 @@ class ButlerSettingsTab extends PluginSettingTab {
  private assistSettings():SettingDefinitionItem[]{
   const prefs=this.butler.prefs,visible=this.on('automatic');
   const save=async()=>{this.butler.view?.resetAssist(true);await this.butler.save();this.update();};
-  const toggle=(key:Feature|'smartAssist',name:string,desc:string):SettingDefinitionItem=>({
+  const toggle=(key:Feature|'smartAssist',name:string,desc:string,blocked=false):SettingDefinitionItem=>({
    name,desc,visible,render:setting=>{
     setting.addToggle(control=>{
      control.toggleEl.setAttr('aria-label',name);
+     // A feature that cannot run shows as off and disabled; the stored choice is kept for later.
+     if(blocked){control.setValue(false).setDisabled(true);return;}
      control.setValue(prefs[key]).onChange(async value=>{prefs[key]=value;await save();});
     });
    }
@@ -4892,6 +4918,8 @@ class ButlerSettingsTab extends PluginSettingTab {
     const models=()=>this.bridgeOf(chosen).selectableModels;
     setting.addButton(button=>{
      button.buttonEl.setAttr('aria-label','Choose Smart Assist model');
+     button.buttonEl.addClass('owla-model-choice');
+     if(prefs.smartAssistModel)setTooltip(button.buttonEl,prefs.smartAssistModel);
      button.setButtonText(prefs.smartAssistModel||'Choose model').onClick(async()=>{
       try{
        if(!models().length)await this.butler.connect({provider:chosen,automatic:true});
@@ -4917,7 +4945,8 @@ class ButlerSettingsTab extends PluginSettingTab {
    ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').map(key=>{
     const [name,desc]=features[key];
     // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
-    return toggle(key,name,desc+(heavy(key)&&key!=='riskyEditWarning'?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this.':''):''));
+    const needsModel=heavy(key)&&key!=='riskyEditWarning';
+    return toggle(key,name,desc+(needsModel?(provider?' Uses your Smart Assist model.':' Needs a Smart Assist model.'):''),needsModel&&!provider);
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];
@@ -5060,6 +5089,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     catch(e){new Notice(friendlyError(e));}
     finally{pending=false;update();}
    };
+   setting.settingEl.addClass('owla-wrap-controls');
    setting.addButton(b=>{connect=b.setButtonText('Connect Codex').setCta().onClick(()=>run(()=>this.butler.connect({explicit:true,provider:'codex'})));})
    .addButton(b=>{verify=b.setButtonText('Verify connection').setCta().onClick(()=>run(()=>this.butler.verifyProvider('codex')));})
    .addButton(b=>{signIn=b.setButtonText('Sign in').onClick(()=>run(()=>this.butler.signInToCodex()));})

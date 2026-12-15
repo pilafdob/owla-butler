@@ -18,7 +18,7 @@ const render=(blocks:DiffBlock[])=>blocks.map(block=>block.kind==='change'?block
 test('wordDiff marks changed words inside a line',()=>{
  const diff=wordDiff('The quick brown fox\n','The slow brown fox\n');
  assert.equal(render(diff.blocks),'The [-quick-]{+slow+} brown fox\n');
- assert.equal(diff.added,4);assert.equal(diff.removed,4);
+ assert.equal(diff.added,1);assert.equal(diff.removed,1);
 });
 
 test('wordDiff rebuilds both texts from its parts',()=>{

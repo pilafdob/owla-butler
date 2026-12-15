@@ -680,5 +680,58 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-history-row button.owla-history-open:hover, .owla-history-row button.owla-history-open:focus-visible, .owla-history-row button.owla-history-menu:hover, .owla-history-row button.owla-history-menu:focus-visible { background: var(--background-modifier-hover); }
 
 /* No "OWLA" eyebrow above finished replies: the name only animates while OWLA is working. */
-.owla-reply-heading:not(.is-working) > .owla-speaker { display: none; }
-.owla-reply-heading:not(.is-working):not(:has(> :not(.owla-speaker))) { display: none; }
+
+/* Round 2 live and visual audit fixes. */
+.owla-reply-heading:empty { display: none; }
+.owla-working:not(:has(.owla-activities > *)) { display: none; }
+.owla-stopped { margin-top: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.owla-composer-locked .owla-follow-ups button { opacity: .5; pointer-events: none; }
+.owla-composer:disabled { opacity: 1; }
+.owla-composer:disabled::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* Bulk review: part of the list, not floating over it; the two decisions stay together. */
+.owla-bulk-bar { position: static; box-shadow: none; }
+.owla-bulk-count { flex: 1 1 auto; min-width: 0; }
+.owla-bulk-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+
+/* Edit cards. */
+.owla-edit-path { overflow-wrap: anywhere; }
+.owla-root .owla-message-actions button.mod-cta { background: var(--interactive-accent); color: var(--text-on-accent); }
+.owla-root .owla-message-actions button.mod-cta:hover:enabled { background: var(--interactive-accent-hover); }
+.owla-edit-card .owla-message-actions button, .owla-bulk-bar button { height: 25px; padding: 2px 8px; font-size: var(--font-ui-smaller); }
+.owla-word-diff del + ins, .owla-word-diff ins + del { margin-inline-start: 2px; }
+.owla-word-diff ins, .owla-word-diff del { padding: 0 1px; border-radius: 2px; }
+.owla-change-row > .owla-change-card:disabled { opacity: 1; cursor: default; }
+
+/* Replies: tables scroll instead of breaking words; code blocks hold their copy button. */
+.owla-message-content table :is(th, td) { overflow-wrap: normal; word-break: normal; }
+.owla-message-content pre { position: relative; padding: 8px 10px; border-radius: var(--radius-s); background: var(--code-background); }
+.owla-message-content pre .copy-code-button { position: absolute; top: 4px; right: 4px; margin: 0; }
+
+/* Sent message: Copy and Edit float over the corner instead of reserving a column. */
+@media (hover: hover) {
+ .owla-user { position: relative; }
+ .owla-user .owla-message-hover-actions { position: absolute; top: 4px; right: 4px; padding: 1px; border-radius: var(--radius-s); background: var(--background-secondary); }
+}
+
+/* Composer chips use the room they have; a queued chip keeps its name. */
+.owla-chip span { max-width: none; flex: 0 1 auto; min-width: 0; }
+.owla-chip .owla-chip-pending { flex: none; }
+.owla-chip { flex-wrap: wrap; }
+
+/* New-chat confirmation. */
+.owla-prompt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+/* History. */
+.owla-history-overlay { overflow: hidden; }
+.owla-history-panel { box-shadow: none; }
+.owla-history-group-label { color: var(--text-muted); }
+.owla-sent-attachment-detail { color: var(--text-muted); font-style: normal; }
+
+/* Settings. */
+.owla-setting-note { color: var(--text-normal); border-inline-start: 2px solid var(--text-warning); padding-inline-start: var(--size-4-2); }
+.owla-settings-tablist { border-bottom: 0; }
+.owla-settings-tablist button.owla-settings-tab { background: transparent; box-shadow: none; border: 0; border-radius: var(--radius-s); color: var(--text-muted); font-weight: normal; }
+.owla-settings-tablist button.owla-settings-tab:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.owla-settings-tablist button.owla-settings-tab.is-active { background: var(--background-modifier-hover); color: var(--text-normal); font-weight: var(--font-semibold); box-shadow: inset 0 -2px 0 var(--interactive-accent); }
+.setting-item-control button.owla-model-choice { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
