@@ -85,7 +85,7 @@ type PdfAttachment={name:string;source:string;file:File|TFile;page?:number};
 type TextAttachment={name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
-const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed']);
+const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
 export default class Butler extends Plugin {
  private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly geminiBridge=new GeminiBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
@@ -1483,6 +1483,14 @@ export class ButlerView extends ItemView {
    // A pending edit turns stale as soon as its note is saved with other text.
    for(const batch of this.butler.pendingEdits)if(batch.edit.path===file.path)void this.checkPendingFreshness(batch);
   }));
+  // Typing in the note marks its pending edit out of date right away, before Obsidian saves it.
+  let freshnessTimer:number|undefined;
+  this.registerEvent(this.app.workspace.on('editor-change',(_editor,info)=>{
+   const path=info?.file?.path;
+   if(!path||!this.butler.pendingEdits.some(batch=>batch.edit.path===path))return;
+   window.clearTimeout(freshnessTimer);
+   freshnessTimer=window.setTimeout(()=>{for(const batch of this.butler.pendingEdits)if(batch.edit.path===path)void this.checkPendingFreshness(batch);},250);
+  }));
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('rename',()=>{this.mentionVault=null;}));
@@ -1677,7 +1685,11 @@ export class ButlerView extends ItemView {
    }
    new TurnRouteModal(this.app,this.butler,items,initial,route=>{
     this.nextRoute=route;
-    this.automaticLabel.setText(route?'Next message · '+route.model+' · '+route.effort:'Automatic selection');
+    // The model leads, so a narrow pane cuts the effort, not the model's name; the tooltip has it all.
+    this.automaticLabel.setText(route?route.model+' · '+route.effort:'Automatic selection');
+    const full=route?'Next message uses '+route.model+' at '+route.effort+' effort':'Automatic selection';
+    this.automaticLabel.setAttribute('aria-label',route?full:'Automatic model and reasoning effort');
+    setTooltip(this.automaticLabel,full);
    },skipped).open();
   }catch(error){new Notice(friendlyError(error));}
   finally{this.selectingRoute=false;}
@@ -3474,9 +3486,10 @@ export class ButlerView extends ItemView {
   const expected = batch.deferred ? edit.before : edit.after;
   const plain = edit.path.toLowerCase().endsWith('.md') && !isExcalidrawPath(edit.path) && !isExcalidrawNote(edit.before);
   const same = plain ? noteText(current) === noteText(expected) : current === expected;
-  if (!same) { this.markPendingCard(batch, 'stale', 'The note changed after this edit was proposed.'); return; }
+  if (!same) { this.markPendingCard(batch, 'stale', 'The note changed after this edit was proposed.'); this.editCards.get(batch)?.('', undefined, {state:'stale'}); return; }
   if (this.cardProblems.get(batch)?.state !== 'stale') return;
   this.cardProblems.delete(batch);
+  this.editCards.get(batch)?.('', undefined, {state:'pending'});
   const card = this.pendingCards.get(batch);
   if (!card) return;
   card.dataset.state = 'pending';
@@ -3798,12 +3811,14 @@ export class ButlerView extends ItemView {
   let result=this.editSummaries.get(batch);
   if(!result){
    const text=diff?changeText(batch.reasons,diff):batch.reasons.join('; ');
-   result=this.butler.assist.run('editSummaries',{instructions:'In one short line, say what this edit changes. For a replacement name old and new, like: Wind 22 → 25 knots.',text,maxChars:150,signal});
+   result=this.butler.assist.run('editSummaries',{instructions:'In one short line, say what this proposed edit changes in the note. For a replacement name old and new, like: Wind 22 → 25 knots. Describe only the change shown; do not mention tools, access or whether it was applied.',text,maxChars:150,signal});
    this.editSummaries.set(batch,result);
   }
   const line=card.createDiv('owla-assist owla-edit-summary');
   void result.then(value=>{
-   if(value&&!signal.aborted)line.setText(value.replace(/\s+/g,' '));
+   // A summary that talks about itself (no tools, can't edit, as an AI…) describes nothing: drop it.
+   const meta=/\b(?:I|I'm|I am)\b.*\b(?:can(?:no|')t|couldn(?:')?t|unable|don(?:')?t have|no access)\b|\b(?:tools?|as an AI)\b/i;
+   if(value&&!signal.aborted&&!meta.test(value))line.setText(value.replace(/\s+/g,' '));
    else line.remove();
   });
  }
@@ -4491,7 +4506,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  }else content.createDiv({text:message,cls:'owla-error'});
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
- else{this.status.setText('Earlier draft available · '+message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
+ else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
@@ -4962,7 +4977,9 @@ class ButlerSettingsTab extends PluginSettingTab {
     const [name,desc]=features[key];
     // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
     const needsModel=heavy(key)&&key!=='riskyEditWarning';
-    return toggle(key,name,desc+(needsModel?(provider?' Uses your Smart Assist model.':' Needs a Smart Assist model.'):''),needsModel&&!provider);
+    // Automatic counts as ready; a chosen provider must be switched on and connected.
+    const ready=provider==='automatic'||assistModelReady();
+    return toggle(key,name,desc+(needsModel?(ready?' Uses your Smart Assist model.':' Needs a connected Smart Assist model.'):''),needsModel&&!ready);
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];
@@ -5311,7 +5328,6 @@ export class ChatHistoryPanel{
    const empty=this.list.createDiv({cls:'owla-history-empty'});
    empty.setAttribute('role','status');
    empty.createEl('p',{text:'No saved chats yet.'});
-   empty.createEl('p',{text:'Each finished chat is saved automatically; rename it from the row menu.'});
    return;
   }
   const filtered=filterSavedChats(this.chats,this.query);
@@ -5319,7 +5335,6 @@ export class ChatHistoryPanel{
    const empty=this.list.createDiv({cls:'owla-history-empty'});
    empty.setAttribute('role','status');
    empty.createEl('p',{text:'No chats match “'+this.query.trim()+'”.'});
-   empty.createEl('p',{text:'Clear the search to see every saved chat.'});
    return;
   }
   for(const group of groupChatsByDate(filtered)){
