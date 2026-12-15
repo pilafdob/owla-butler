@@ -204,6 +204,8 @@ export default class Butler extends Plugin {
    path=>this.allowedVaultFile(path),()=>this.prefs.excludedFolders,()=>this.automaticLinksEnabled(),()=>this.recoverableTrashEnabled(),
    path=>this.currentText(path),(path,before,after)=>this.writeEdit({path,before,after,reason:'Restore organization link updates'}));
   this.organization.load();
+  this.applyMotionPreference();
+  if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
   this.registerView(DIFF_VIEW,leaf=>new SplitDiffView(leaf,this));
   this.registerView(VIEW,leaf=>new ButlerView(leaf,this));
@@ -805,7 +807,12 @@ export default class Butler extends Plugin {
  save(){const snapshot=structuredClone(this.prefs);this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>this.saveData(writeSettings(snapshot,await this.loadData())));return this.saveQueue;}
  /** Temporary export_pdf copies that exist right now; deleted after each export, and here on unload if an export was cut short. */
  readonly exportCopies=new Set<string>();
- onunload(){// OWLA's own temporary export copies are removed outright (see exportPdf).
+ /** OWLA's own Reduce motion switch, on top of the system setting: a body class turns every OWLA animation off. */
+ applyMotionPreference(doc?:Document){
+  const docs=doc?[doc]:[globalThis.document,...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
+  for(const d of new Set(docs))d?.body?.toggleClass?.('owla-reduce-motion',this.prefs.reduceMotion);
+ }
+ onunload(){globalThis.document?.body?.removeClass?.('owla-reduce-motion');// OWLA's own temporary export copies are removed outright (see exportPdf).
   this.welcomeStopped=true;
   for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
@@ -5030,6 +5037,13 @@ class ButlerSettingsTab extends PluginSettingTab {
   }},
   {name:'Include NonCommercial and NoDerivatives images',desc:'Off: only public domain, CC0, CC BY and CC BY-SA images. On: also CC BY-NC, CC BY-ND and their combinations, which limit how you may use or change the image.',visible:general(()=>this.butler.prefs.imageSearch),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.imageRestrictedLicenses).onChange(async value=>{this.butler.prefs.imageRestrictedLicenses=value;await this.butler.save();}));
+  }},
+  {name:'Reduce motion',desc:'Turn off OWLA animations, such as streamed text coming into focus and cards rising into place. Your system setting to reduce motion is always respected too.',visible:general(),render:setting=>{
+   setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.reduceMotion).onChange(async value=>{
+    this.butler.prefs.reduceMotion=value;
+    this.butler.applyMotionPreference();
+    await this.butler.save();
+   }));
   }},
   {name:"Show what's new after updates",desc:'Open the welcome dialog after major and minor updates.',visible:general(),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.showWelcomeOnUpdate).onChange(async value=>{

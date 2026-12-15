@@ -361,3 +361,14 @@ test('a new note drops an opening heading that only repeats its filename', async
  assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Arrival brief\n\n- [ ] Tickets\n'),'- [ ] Tickets\n');
  assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Before boarding\n\n- [ ] Tickets\n'),'# Before boarding\n\n- [ ] Tickets\n');
 });
+test('revertRegion never rewrites unrelated numbers that share a digit with the edit', async () => {
+ const {revertRegion}=await import('../src/core');
+ const before='Wind limit is 22 knots.\nWe found 5 empty nests.\n';
+ const after='Wind limit is 25 knots.\nWe found 5 empty nests.\n';
+ // The user replaced OWLA's 25 with 28: the edit is gone, so nothing may be reverted.
+ assert.equal(revertRegion(before,after,'Wind limit is 28 knots.\nWe found 5 empty nests.\n'),null);
+ // Typing elsewhere keeps the revert exact.
+ assert.equal(revertRegion(before,after,'Wind limit is 25 knots.\nWe found 5 empty nests. Ada\n'),'Wind limit is 22 knots.\nWe found 5 empty nests. Ada\n');
+ const b2='Salinity 8 ppt. Depth is 8 m.',a2='Salinity 9 ppt. Depth is 8 m.';
+ assert.equal(revertRegion(b2,a2,'Salinity 7 ppt. Depth is 9 m.'),null);
+});

@@ -12,6 +12,7 @@ export interface ButlerSettings {
  schemaVersion:3;
  welcomeSeenVersion:string;
  showWelcomeOnUpdate:boolean;
+ reduceMotion:boolean;
  smartAssist:boolean;
  tldr:boolean;
  editSummaries:boolean;
@@ -73,7 +74,7 @@ export interface ButlerSettings {
 }
 export const DEFAULTS:ButlerSettings={
  schemaVersion:3,
- welcomeSeenVersion:'',showWelcomeOnUpdate:true,
+ welcomeSeenVersion:'',showWelcomeOnUpdate:true,reduceMotion:false,
  smartAssist:true,
  tldr:true,
  editSummaries:true,
@@ -146,7 +147,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
  const automatic=data.automaticProvider===true||data.automaticRouting===true;
  const routingMode:RoutingMode=['cost','balance','intelligence'].includes(String(data.routingMode))?data.routingMode as RoutingMode:'balance';
  return {...DEFAULTS,
-  welcomeSeenVersion:string('welcomeSeenVersion'),showWelcomeOnUpdate:data.showWelcomeOnUpdate!==false,
+  welcomeSeenVersion:string('welcomeSeenVersion'),showWelcomeOnUpdate:data.showWelcomeOnUpdate!==false,reduceMotion:data.reduceMotion===true,
   smartAssist:data.smartAssist!==false,
   tldr:data.tldr!==false,
   editSummaries:data.editSummaries!==false,
@@ -398,8 +399,13 @@ export function revertRegion(before:string,after:string,current:string):string|n
  const max=Math.min(before.length,after.length);
  let start=0;while(start<max&&before[start]===after[start])start++;
  let end=0;while(end<max-start&&before[before.length-1-end]===after[after.length-1-end])end++;
+ // Widen the change to whole words: 22 → 25 is "22" → "25", never "2" → "5", which could match any 5.
+ const word=/[\p{L}\p{N}_]/u;
+ while(start>0&&word.test(after[start-1]))start--;
+ while(end>0&&word.test(after[after.length-end]))end--;
  const added=after.slice(start,after.length-end),removed=before.slice(start,before.length-end);
- for(const reach of [40,20,8,0]){
+ // The change must be found with surrounding text; a bare word could be anywhere in the note.
+ for(const reach of [40,20,8]){
   const left=after.slice(Math.max(0,start-reach),start),right=after.slice(after.length-end,after.length-end+reach);
   const needle=left+added+right;
   if(!needle)continue;
