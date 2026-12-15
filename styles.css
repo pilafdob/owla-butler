@@ -638,33 +638,40 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
   align-items: center;
   gap: var(--size-4-2);
 }
-.owla-welcome-nav,
 .owla-welcome-footer {
   flex: none;
   justify-content: space-between;
   flex-wrap: wrap;
+  row-gap: var(--size-4-3);
+  padding-top: var(--size-4-3);
+  border-top: 1px solid var(--background-modifier-border);
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
+.owla-welcome-nav { margin-inline-start: auto; }
+.owla-welcome-progress { margin-inline-end: var(--size-4-1); white-space: nowrap; }
 .owla-welcome-page {
-  height: min(23rem, 52vh);
+  max-height: min(23rem, 56vh);
   min-height: 0;
   overflow: auto;
-  padding: var(--size-4-3);
-  background: var(--background-secondary);
+  padding: 2px;
   color: var(--text-normal);
-  border-radius: var(--radius-m);
   line-height: var(--line-height-normal);
 }
 .owla-welcome-page.owla-more-below {
   mask-image: linear-gradient(to bottom, var(--text-normal) calc(100% - var(--size-4-5)), transparent);
 }
 .owla-welcome-page h3 { margin: 0 0 var(--size-4-3); }
-.owla-welcome-page ul { padding-inline-start: var(--size-4-5); }
+.owla-welcome-page ul { margin: 0; padding-inline-start: var(--size-4-5); }
+.owla-welcome-page p { margin: 0 0 var(--size-4-2); }
 .owla-welcome-page li + li { margin-top: var(--size-4-2); }
 .owla-welcome-page .setting-item { flex-wrap: wrap; gap: var(--size-4-2); }
 .owla-welcome-footer label { flex: 1 1 10rem; }
-.owla-welcome :focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.owla-welcome :focus-visible { outline: none; }
+.owla-welcome button:focus-visible,
+.owla-welcome input:focus-visible,
+.owla-welcome a:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.owla-welcome-page:focus-visible { box-shadow: inset 0 0 0 2px var(--interactive-accent); border-radius: var(--radius-s); }
 @media (prefers-reduced-motion: reduce) {
   .owla-welcome, .owla-welcome * { transition: none; }
 }
@@ -747,3 +754,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-status:empty { display: none; }
 .owla-history-actions { display: flex; align-items: center; gap: 2px; }
 .owla-history-actions button:disabled { opacity: .4; }
+/* Room for focus rings and the primary button's corners inside the clipped modal content. */
+.owla-welcome .modal-content { padding: 0 3px 3px; margin: 0 -3px; }
+.owla-welcome-page { padding: 4px 8px; margin: 0 -8px; }
+.owla-welcome-page:focus-visible { box-shadow: inset 0 0 0 1px var(--background-modifier-border-focus); border-radius: var(--radius-m); }

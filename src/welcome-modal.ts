@@ -15,10 +15,6 @@ export class WelcomeModal extends Modal {
  onOpen(){
   this.setTitle('Welcome to OWLA Butler');
   this.modalEl.addClass('owla-welcome');
-  const nav=this.contentEl.createDiv('owla-welcome-nav');
-  const back=nav.createEl('button',{text:'Back'});
-  const progress=nav.createSpan({attr:{'aria-live':'polite'}});
-  const next=nav.createEl('button',{text:'Next'});
   const body=this.contentEl.createDiv({cls:'owla-welcome-page',attr:{tabindex:'0',role:'region'}});
   const updateFade=()=>body.toggleClass('owla-more-below',body.scrollHeight-body.scrollTop-body.clientHeight>1);
   body.onscroll=updateFade;
@@ -27,8 +23,9 @@ export class WelcomeModal extends Modal {
   const render=()=>{
    const title=pages[this.page];
    progress.setText(`${this.page+1} of ${pages.length}`);
-   back.disabled=this.page===0;
-   next.disabled=this.page===pages.length-1;
+   const last=this.page===pages.length-1;
+   back.toggleClass('owla-hidden',this.page===0);
+   next.setText(last?'Get started':'Next');
    body.empty();
    body.setAttr('aria-label',title);
    body.createEl('h3',{text:title});
@@ -36,8 +33,6 @@ export class WelcomeModal extends Modal {
    body.scrollTop=0;
    updateFade();
   };
-  back.onclick=()=>{this.page--;render();if(back.disabled)next.focus();};
-  next.onclick=()=>{this.page++;render();if(next.disabled)back.focus();};
   const footer=this.contentEl.createDiv('owla-welcome-footer');
   const label=footer.createEl('label');
   const checkbox=label.createEl('input',{type:'checkbox'});
@@ -47,7 +42,13 @@ export class WelcomeModal extends Modal {
    this.save();
   };
   label.createSpan({text:"Don't show again for updates"});
-  footer.createEl('button',{text:'Get started',cls:'mod-cta'}).onclick=()=>this.close();
+  // One row of navigation: Back and Next, which becomes Get started on the last page.
+  const nav=footer.createDiv('owla-welcome-nav');
+  const progress=nav.createSpan({cls:'owla-welcome-progress',attr:{'aria-live':'polite'}});
+  const back=nav.createEl('button',{text:'Back'});
+  const next=nav.createEl('button',{text:'Next',cls:'mod-cta'});
+  back.onclick=()=>{this.page--;render();if(this.page===0)next.focus();};
+  next.onclick=()=>{if(this.page===pages.length-1){this.close();return;}this.page++;render();};
   render();
  }
  private save(){
@@ -61,7 +62,7 @@ export class WelcomeModal extends Modal {
      'Use your installed assistant CLI — Codex, Claude Code, Gemini via Antigravity, OpenCode or Hermes. Siri AI is also available on macOS 27.',
      'Your open note and selection are included. Beyond that, OWLA reads what you attach or its tools request, respecting excluded folders.',
      'Every suggested note change has a review card. Accept the edit or decline it to revert the change.',
-     'Chat content stays local until you press Send. Smart Assist can send separate requests, and you can turn it off here.'
+     'Chat content stays local until you press Send. Smart Assist can send separate requests. You can turn it off on the Smart Assist page of this guide.'
     ])list.createEl('li',{text});
     break;
    }
