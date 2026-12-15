@@ -796,6 +796,12 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 @keyframes owla-ink { from { opacity: 0; filter: blur(4px); } }
 @keyframes owla-label-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes owla-rise { from { opacity: 0; transform: translateY(6px); } }
+ .owla-home .owla-enter { animation: owla-rise .38s cubic-bezier(.2,.7,.2,1) both; }
+ .owla-home .owla-home-label { animation-delay: 40ms; }
+ .owla-home-row.owla-enter:nth-child(1) { animation-delay: 80ms; }
+ .owla-home-row.owla-enter:nth-child(2) { animation-delay: 140ms; }
+ .owla-home-row.owla-enter:nth-child(3) { animation-delay: 200ms; }
+ .owla-home-row.owla-enter:nth-child(n+4) { animation-delay: 260ms; }
 @keyframes owla-lift { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 
 /* OWLA's Reduce motion setting: the same as the system setting, for OWLA only. The repeated class
@@ -814,8 +820,27 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::
 .owla-change-row > .owla-change-undo svg { width: 16px; height: 16px; }
 /* One card per edit: the reply's row stays hidden while the review card shows the same edit. */
 .owla-change-row.owla-edit-row:is([data-state="pending"], [data-state="stale"]) { display: none; }
-/* Header: the bird alone, with room around it in its tile at every width. */
-.owla-header-spacer { flex: 1 1 auto; min-width: 0; }
-.owla-header .owla-logo svg { width: 60%; height: 60%; }
-/* At narrow widths the tile matches the header buttons beside it. */
-.owla-header .owla-logo { min-width: 30px; min-height: 30px; }
+/* A floor for the sidebar while OWLA is the visible tab in it, so the chat never gets cramped.
+   Obsidian keeps its own drag width; below the floor the sidebar simply stops shrinking.
+   Collapsing the sidebar and other tabs are unaffected. */
+body:not(.is-mobile) .workspace-split.mod-right-split:not(.is-sidedock-collapsed):has(.workspace-leaf:not([style*="display: none"]) > .workspace-leaf-content[data-type="owla-butler-chat"]),
+body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed):has(.workspace-leaf:not([style*="display: none"]) > .workspace-leaf-content[data-type="owla-butler-chat"]) { min-width: 320px; }
+/* The empty chat: OWLA's name and recent chats at the top, note suggestions at the bottom
+   above the composer. Hidden as soon as the chat has a message. */
+.owla-feed:not(:has(.owla-user)) { display: flex; flex-direction: column; }
+.owla-feed:not(:has(.owla-user)) > * { flex-shrink: 0; }
+.owla-feed:not(:has(.owla-user)) > .owla-note-suggestions { margin-top: auto; }
+.owla-feed:has(.owla-user) .owla-home { display: none; }
+.owla-home { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 12px; }
+.owla-home-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.owla-home-bird { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--background-modifier-hover); color: var(--interactive-accent); flex-shrink: 0; }
+.owla-home-bird svg { width: 19px; height: 19px; }
+.owla-home-name { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); letter-spacing: -.2px; color: var(--text-normal); }
+.owla-home-label { font-size: var(--font-ui-smaller); color: var(--text-muted); padding-inline: 8px; }
+.owla-home-recent { display: flex; flex-direction: column; gap: 1px; }
+.owla-home .owla-home-row { display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; width: 100%; height: auto; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-normal); text-align: start; cursor: var(--cursor); }
+.owla-home .owla-home-row:hover { background: var(--background-modifier-hover); }
+.owla-home .owla-home-row:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+.owla-home-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owla-home-date { flex-shrink: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.owla-home .owla-home-all { color: var(--text-accent); }
