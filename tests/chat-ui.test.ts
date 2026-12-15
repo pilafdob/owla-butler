@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -159,4 +159,11 @@ test('thinking time ends at the first streamed text and is never negative',()=>{
 
 test('autoChatTitle prefers what the user typed over the expanded slash prompt',()=>{
  assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'/summarize');
+});
+
+test('chatRowDate shows the time for today and yesterday, the date otherwise',()=>{
+ const now=new Date(2026,11,15,12).getTime();
+ assert.match(chatRowDate(new Date(2026,11,15,9,5).toISOString(),now),/9|09/);
+ assert.notEqual(chatRowDate(new Date(2026,11,14,9,5).toISOString(),now),'Yesterday');
+ assert.equal(chatRowDate(new Date(2026,11,1).toISOString(),now),new Date(2026,11,1).toLocaleDateString());
 });

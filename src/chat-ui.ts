@@ -17,6 +17,12 @@ function startOfDay(value:number):number{
 }
 
 /** A short, local label for when a saved chat was created: Today, Yesterday, or a date. */
+/** The time shown under a chat in history: its group heading already says Today or Yesterday, so those show the time of day. */
+export function chatRowDate(created:string,now=Date.now()):string{
+ const label=relativeChatDate(created,now);
+ if(label!=='Today'&&label!=='Yesterday')return label;
+ return new Date(created).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+}
 export function relativeChatDate(created:string,now=Date.now()):string{
  const stamp=new Date(created).getTime();
  if(!Number.isFinite(stamp))return '';
