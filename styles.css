@@ -208,10 +208,25 @@
   text-underline-offset: 0.15em;
 }
 
-.owla-editor-added {
+/* Added lines form one even, full-width block per change, like removed text:
+   same tint strength and a left bar. The bar is an inset shadow so list and
+   heading indentation (line padding) is left exactly as the theme sets it. */
+.cm-line.owla-editor-added,
+.cm-embed-block.owla-editor-added-block {
  background-color: rgba(var(--color-green-rgb, 60, 160, 90), 0.12);
- box-shadow: inset 0 -1px color-mix(in srgb, var(--color-green) 40%, transparent);
+ box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-green) 40%, transparent);
 }
+/* Text in the block starts where removed text starts. List lines keep the
+   theme's own indent, which already clears the bar. */
+.cm-line.owla-editor-added:not(.HyperMD-list-line) { padding-inline-start: 8px; }
+/* Tables draw with negative side margins and matching padding (room for
+   their edit handles), so the tint skips those 16px sides to line up. */
+.cm-embed-block.cm-table-widget.owla-editor-added-block {
+ box-shadow: none;
+ background: linear-gradient(to right, color-mix(in srgb, var(--color-green) 40%, transparent) 2px, rgba(var(--color-green-rgb, 60, 160, 90), 0.12) 2px) 16px 0 / calc(100% - 32px) 100% no-repeat;
+}
+.cm-line.owla-editor-added-first { padding-top: 4px; }
+.cm-line.owla-editor-added-last { padding-bottom: 4px; }
 .owla-editor-removed {
  white-space: pre-wrap;
  color: var(--text-normal);

@@ -15,6 +15,11 @@ before(async()=>{
 });
 
 /** The decorations as plain ranges; removed widgets carry their text. */
+function lineClasses(deco:DecorationSet){
+ const out:{from:number;cls:string}[]=[];
+ for(const cursor=deco.iter();cursor.value;cursor.next())if(!cursor.value.spec.widget)out.push({from:cursor.from,cls:String(cursor.value.spec.class)});
+ return out;
+}
 function ranges(deco:DecorationSet){
  const out:{from:number;to:number;kind:string;text?:string}[]=[];
  const cursor=deco.iter();
@@ -28,7 +33,8 @@ function ranges(deco:DecorationSet){
 
 const LF_BEFORE='alpha\nbeta\ngamma\n';
 const LF_AFTER='alpha\nBETA\ngamma\n';
-const EXPECTED=[{from:6,to:6,kind:'removed',text:'beta\n'},{from:6,to:11,kind:'added'}];
+// Added lines are line decorations (full-width blocks), so each sits at its line start.
+const EXPECTED=[{from:6,to:6,kind:'removed',text:'beta\n'},{from:6,to:6,kind:'added'}];
 
 test('LF notes keep their exact decoration ranges (POSIX behaviour unchanged)',()=>{
  assert.deepEqual(ranges(diffDecorations(LF_AFTER,LF_BEFORE,LF_AFTER)),EXPECTED);
@@ -67,4 +73,17 @@ test('removed text widgets never carry carriage returns into the DOM',()=>{
  const removed=ranges(diffDecorations(LF_AFTER,before,after)).find(r=>r.kind==='removed');
  assert.equal(removed?.text,'beta\n');
  assert.ok(!removed?.text?.includes('\r'));
+});
+test('a multi-line addition decorates every added line, marking the first and last for even padding',()=>{
+ const before='# Title\nkeep\n',after='# Title\n1. one\n2. two\n> [!note] three\nkeep\n';
+ assert.deepEqual(lineClasses(diffDecorations(after,before,after)),[
+  {from:8,cls:'owla-editor-added owla-editor-added-first'},
+  {from:15,cls:'owla-editor-added'},
+  {from:22,cls:'owla-editor-added owla-editor-added-last'},
+ ]);
+});
+
+test('a one-line addition without a final newline is both first and last',()=>{
+ const before='alpha\n',after='alpha\nomega';
+ assert.deepEqual(lineClasses(diffDecorations(after,before,after)),[{from:6,cls:'owla-editor-added owla-editor-added-first owla-editor-added-last'}]);
 });
