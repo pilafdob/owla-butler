@@ -548,20 +548,26 @@ export default class Butler extends Plugin {
    .map(provider=>({provider,message:exhaustionLabel(this.exhaustionOf(provider))}));
   const results=await Promise.all(candidates.map(async provider=>{
    const bridge=this.bridgeFor(provider),release=bridge.hold();
+   let listed=false;
    try{
-    await this.connect({keepAlive:true,automatic:true,provider,tools});
+    // A hand-picked override only needs the model list: a provider that already reported one is listed
+    // at once and reconnects in the background, and its usage is not re-read before the picker opens.
+    listed=manual&&bridge.selectableModels.length>0;
+    if(listed)void this.connect({keepAlive:true,automatic:true,provider,tools}).catch(()=>{/* Listed from the last report. */});
+    else await this.connect({keepAlive:true,automatic:true,provider,tools});
     const prefs=this.prefs.models[provider];
     if(!bridge.selectableModels.length)throw Error('No models reported.');
     // OpenCode already leaves out models whose pool, plan or region refused them.
     const offeredModels=bridge.selectableModels.filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
     // Codex reports usage only after a reply; refresh a missing or old report so plan usage weighs in.
-    if(!bridge.usage||Date.now()-bridge.usageUpdatedAt>10*60_000){try{await bridge.readUsage(3000);}catch{/* Usage stays unknown. */}}
+    if(!listed&&(!bridge.usage||Date.now()-bridge.usageUpdatedAt>10*60_000)){try{await bridge.readUsage(3000);}catch{/* Usage stays unknown. */}}
     // A usage read can block OpenCode Go's paid models; offer what is left.
     const remaining=(provider==='opencode'||provider==='hermes'?bridge.selectableModels:offeredModels).filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
     return {offer:{provider,models:remaining,usage:bridge.usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
    }catch(error){return {failed:{provider,message:friendlyError(error)}};}
-   finally{await release();}
+   // Releasing waits for a running connection, which a listed provider does not need to wait for.
+   finally{if(listed)void release().catch(()=>{});else await release();}
   }));
   return {offers:results.flatMap(item=>item.offer?[item.offer]:[]),failed:[...exhausted,...results.flatMap(item=>item.failed?[item.failed]:[])]};
  }
@@ -1603,8 +1609,12 @@ export class ButlerView extends ItemView {
   if(this.controller||this.butler.automaticModels)return;
   const provider=this.butler.activeProvider;
   if(!this.butler.isProviderConnected(provider)){new Notice(CONNECT_FIRST);return;}
-  try{await this.butler.connect({provider});}
-  catch(e){if(!this.butler.bridge.models.length){new Notice(friendlyError(e));return;}}
+  // Open at once from the models the provider last reported; a connection check runs alongside.
+  if(this.butler.bridge.models.length)void this.butler.connect({provider}).catch(()=>{/* The picker already shows the known models. */});
+  else{
+   try{await this.butler.connect({provider});}
+   catch(e){if(!this.butler.bridge.models.length){new Notice(friendlyError(e));return;}}
+  }
   const models=this.butler.bridge.models;
   const prefs=this.butler.modelPrefs;
   new ModelPicker(this.app,this.butler,models.map(m=>modelKey(provider,m)),async id=>{
