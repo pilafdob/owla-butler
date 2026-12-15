@@ -283,7 +283,7 @@ export default class Butler extends Plugin {
     };
     menu.addItem(item=>{
      const title='OWLA Quick Actions';
-     item.setTitle(title).setIcon('sparkles');
+     item.setTitle(title).setIcon('owla-bird');
      const nested=item as typeof item&{setSubmenu?:()=>Menu};
      if(typeof nested.setSubmenu==='function')populate(nested.setSubmenu());
      else item.onClick(event=>{
@@ -4875,10 +4875,11 @@ class ButlerSettingsTab extends PluginSettingTab {
      control.setValue(prefs.smartAssistEffort).onChange(async value=>{prefs.smartAssistEffort=value;await save();});
     });
    }},
-   ...(Object.keys(features) as Feature[]).map(key=>{
+   // Context ranking is not built yet, so it gets no switch.
+   ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').map(key=>{
     const [name,desc]=features[key];
-    const pending=key==='contextRanking';
-    return toggle(key,name,(pending?'Planned. ':'')+desc+(heavy(key)?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
+    // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
+    return toggle(key,name,desc+(heavy(key)&&key!=='riskyEditWarning'?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];

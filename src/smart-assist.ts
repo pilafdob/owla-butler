@@ -12,7 +12,7 @@ export const features={
  chatTitles:['Chat titles','Suggest names for chats.'],
  noteSuggestions:['Note suggestions','Suggest actions for the open note in an empty chat.'],
  tagSuggestions:['Tag suggestions','Suggest tags for the open note.'],
- riskyEditWarning:['Risky edit warning','Flag potentially destructive edits.'],
+ riskyEditWarning:['Risky edit warning','Marks an edit card when the edit empties or rewrites a note, or removes much of it, headings, links or properties. Uses fixed rules, not a model.'],
  contextRanking:['Context ranking','Prioritize relevant note excerpts.'],
 } as const;
 export type Feature=keyof typeof features;
