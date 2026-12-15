@@ -42,6 +42,7 @@ import {annotatePdf,validatePdfComments,pdfLink,PdfComment} from './pdf-tools';
 import {createHash} from 'node:crypto';
 import {convertFile} from './attachments';
 import {editorDiff,refreshEditorDiff} from './editor-diff';
+import {livePreview,LivePreviews} from './live-preview';
 import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext,type SlashMatch} from './slash-commands';
 import {Organization,OrganizationReview,RemovalReview,decodeMoves} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
@@ -207,6 +208,7 @@ export default class Butler extends Plugin {
   this.applyMotionPreference();
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
+  this.registerEditorExtension(livePreview(()=>this.view?.previews));
   this.registerView(DIFF_VIEW,leaf=>new SplitDiffView(leaf,this));
   this.registerView(VIEW,leaf=>new ButlerView(leaf,this));
   this.addRibbonIcon('owla-bird','Open OWLA Butler',()=>void this.open());
@@ -1410,6 +1412,7 @@ class EditDiff extends Modal {
 interface ToolCallBlock{name:string;details:HTMLDetailsElement;content:HTMLElement;startedAt:number}
 
 export class ButlerView extends ItemView {
+ readonly previews=new LivePreviews(path=>this.butler.allowedNote(path));
  composer!:HTMLTextAreaElement;private feed!:HTMLElement;private pendingArea!:HTMLElement;private chips!:HTMLElement;private status!:HTMLElement;private sendBtn!:HTMLButtonElement;private modelLabel!:HTMLElement;private automaticLabel!:HTMLButtonElement;private scrollLatestBtn!:HTMLButtonElement;
  private readonly historyRows=new WeakMap<HTMLElement,ChatMessage>();private pendingEdit?:ReplacementDraft;private followLatest=true;
  private nextRoute?:CodexRoute;
@@ -2419,6 +2422,7 @@ export class ButlerView extends ItemView {
   this.images.forEach((im,i)=>chip(im.name,()=>this.images.splice(i,1),'image',im.url));
  }
  stop(){
+  this.previews.clear();
   this.controller?.abort();
   this.pdfCache.destroyAll();
   this.feed?.querySelector('.owla-reply-heading.is-working')?.removeClass('is-working');
@@ -2935,8 +2939,7 @@ export class ButlerView extends ItemView {
    const change=updateProperties(base,set as Record<string,unknown>,remove as string[],{parse:parseYaml,stringify:stringifyYaml},rename as Record<string,string>);
    if(change.before===change.after)return 'These properties already have those values. Nothing was staged.';
    const pending=stageProposal(snapshot,{path,...minimalReplacement(base,change.text),reason},batches.get(path),p.excludedFolders);
-   if(pending.edit.before===pending.edit.after){batches.delete(path);return 'The staged changes cancel out. No proposal remains for this note.';}
-   batches.set(path,pending);
+   if(!this.stageMarkdown(batches,pending))return 'The staged changes cancel out. No proposal remains for this note.';
    log.createDiv({text:'Proposed property changes for '+path,cls:'owla-activity'});
    const notes=change.notes.length?' Type kept: '+change.notes.join('; ')+'.':'';
    const layout=change.preserved?'':' The Properties block was rewritten in standard YAML because its layout could not be edited line by line; comments in it are not kept.';
@@ -2980,8 +2983,7 @@ export class ButlerView extends ItemView {
    if(targets.length){const result=insertPageBreaks(text,targets);text=result.text;done.push('added '+result.inserted.length+' page break'+(result.inserted.length===1?'':'s'));}
    if(text===base)return 'No page break changes are needed (breaks are never added at the very top, inside code or math, or where one already is). Nothing was staged.';
    const pending=stageProposal(snapshot,{path,...minimalReplacement(base,text),reason},batches.get(path),p.excludedFolders);
-   if(pending.edit.before===pending.edit.after){batches.delete(path);return 'The staged changes cancel out. No proposal remains for this note.';}
-   batches.set(path,pending);
+   if(!this.stageMarkdown(batches,pending))return 'The staged changes cancel out. No proposal remains for this note.';
    log.createDiv({text:'Proposed page breaks for '+path,cls:'owla-activity'});
    return 'Page breaks queued for this note: '+done.join(', ')+'. Only '+OWLA_PAGE_BREAK+' markers change. The user reviews them before exporting.';
   }
@@ -2998,8 +3000,7 @@ export class ButlerView extends ItemView {
    if(result.text===base)return result.summary+' Nothing was staged.';
    const pending=stageProposal(snapshot,{path,...minimalReplacement(base,result.text),reason},batches.get(path),p.excludedFolders);
    assertNoteTitle(pending.edit,this.butler.inlineTitle());
-   if(pending.edit.before===pending.edit.after){batches.delete(path);return 'The staged changes cancel out. No proposal remains for this note.';}
-   batches.set(path,pending);
+   if(!this.stageMarkdown(batches,pending))return 'The staged changes cancel out. No proposal remains for this note.';
    log.createDiv({text:'Proposed outline change for '+path,cls:'owla-activity'});
    return 'Outline change queued for this note: '+result.summary+this.headingLinkCheck(path,base,result.text)+this.linkCheck(path,pending.edit.before,pending.edit.after,batches)+' Further changes use the staged preview.';
   }
@@ -3041,6 +3042,7 @@ export class ButlerView extends ItemView {
    pending.images=[...(pending.images??[]),{path:target,source:result.landingUrl}];
    this.butler.stagedImages.set(target,image.bytes);
    batches.set(path,pending);
+   this.previews.drop(path);
    return 'Image staged for review: '+target+', with an attribution line. Nothing is saved until the user accepts.';
   }
   if (name==='propose_edit') {
@@ -3054,11 +3056,7 @@ export class ButlerView extends ItemView {
    if (snapshot===undefined) throw Error('Read this note before proposing an edit.');
    const pending = stageProposal(snapshot, {path,oldText,newText,reason}, batches.get(path), p.excludedFolders);
    assertNoteTitle(pending.edit,this.butler.inlineTitle());
-   if (pending.edit.before===pending.edit.after) {
-    batches.delete(path);
-    return 'The staged changes cancel out. No proposal remains for this note.';
-   }
-   batches.set(path,pending);
+   if(!this.stageMarkdown(batches,pending))return 'The staged changes cancel out. No proposal remains for this note.';
    return 'Change queued for this note.'+this.linkCheck(path,pending.edit.before,pending.edit.after,batches)+' Further changes use the staged preview. Related moves or deletions will put the edit in a shared review before it is applied.';
   }
   throw Error('Unknown OWLA tool.');
@@ -3251,6 +3249,19 @@ export class ButlerView extends ItemView {
    });
   }finally{cache.destroyAll();}
   return {pages:pages.length,found:issuesFromPdf(text,pdfLayoutIssues(pages,headings,title))};
+ }
+ /** Keep the editor preview in step with the cumulative Markdown proposal.
+  * A deferred image also replaces (and hides) any earlier text preview. */
+ private stageMarkdown(batches:Map<string,EditBatch>,batch:EditBatch){
+  const {path,before,after}=batch.edit;
+  if(before===after){
+   batches.delete(path);
+   this.previews.drop(path);
+   return false;
+  }
+  batches.set(path,batch);
+  this.previews.publish(batch);
+  return true;
  }
  /** The read snapshot and the staged preview of a plain Markdown note, refusing drawings, canvases and bases. */
  private markdownSnapshot(path:string,batches:Map<string,EditBatch>,what:string){
@@ -4311,6 +4322,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
      }
      if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
      pendingText='';text='';
+     this.previews.clear();
      stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
@@ -4363,6 +4375,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
    }
    if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
    pendingText='';text='';
+   this.previews.clear();
    stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
@@ -4372,6 +4385,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
    signal.throwIfAborted();
   }
  }
+ this.previews.clear();
  const turnLatencyMs=Math.max(0,Date.now()-turnStartMs);
  if(isAutoTurn){
   const outcomeKind=autoTask?.kind??heuristicTaskClass(prompt,routingContext,true)?.kind??'lookup';
@@ -4506,7 +4520,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));
@@ -5081,7 +5095,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.visualScreenshots).onChange(async value=>{this.butler.prefs.visualScreenshots=value;await this.butler.save();}));
   }},
   {name:'Diff view',desc:'Choose how pending Markdown edits are displayed. Accept or decline changes in chat.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>dropdown.addOption('highlights','Highlights in editor').addOption('none','None').addOption('split','Split diff view').setValue(this.butler.prefs.diffView).onChange(async value=>{this.butler.prefs.diffView=value as DiffView;refreshEditorDiff();this.butler.syncSplitDiff();await this.butler.save();}));}},
-  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.resetAssist(true);await this.butler.save();}));}},
+  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.previews.clear();this.butler.view?.resetAssist(true);await this.butler.save();}));}},
   {name:'Model unavailability memory',desc:'OWLA remembers models your plan refused, models blocked by your workspace’s privacy regions, and models that reject reasoning settings, and does not try them again. The memory survives restarts. Rate and usage limits are not stored here: they expire on their own.',visible:general(),render:setting=>{
    setting.settingEl.addClass('owla-wrap-controls');
    const remembered=this.butler.sessionAvailability.size;

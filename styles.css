@@ -211,6 +211,7 @@
 /* Added lines form one even, full-width block per change, like removed text:
    same tint strength and a left bar. The bar is an inset shadow so list and
    heading indentation (line padding) is left exactly as the theme sets it. */
+.owla-live-added,
 .cm-line.owla-editor-added,
 .cm-embed-block.owla-editor-added-block {
  background-color: rgba(var(--color-green-rgb, 60, 160, 90), 0.12);
@@ -227,6 +228,18 @@
 }
 .cm-line.owla-editor-added-first { padding-top: 4px; }
 .cm-line.owla-editor-added-last { padding-bottom: 4px; }
+.owla-live-added {
+ white-space: pre-wrap;
+ overflow-wrap: anywhere;
+ min-height: 1lh;
+ padding-inline: 8px;
+}
+.cm-line.owla-live-removed {
+ background-color: rgba(var(--color-red-rgb, 200, 70, 70), 0.12);
+ box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-red) 40%, transparent);
+ text-decoration: line-through;
+ opacity: .7;
+}
 .owla-editor-removed {
  white-space: pre-wrap;
  color: var(--text-normal);
@@ -764,6 +777,9 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
    is off with reduced motion. The stream-dot pulse and letter bounce above are unchanged. */
 .owla-speaker { display: flex; gap: 1px; font-weight: var(--font-semibold); }
 @media (prefers-reduced-motion: no-preference) {
+ .owla-live-added.owla-live-new { animation: owla-ink .5s cubic-bezier(.2,.7,.2,1) var(--owla-live-delay) both; }
+ .owla-live-removed.owla-live-new { animation: owla-live-fade .3s ease var(--owla-live-delay) both; }
+ @keyframes owla-live-fade { from { opacity: 1; } }
  .owla-stream-chunk.is-new { animation: owla-ink .5s cubic-bezier(.2,.7,.2,1) both; }
  .owla-stream-label {
   background: linear-gradient(90deg, var(--text-muted) 0 35%, var(--interactive-accent) 50%, var(--text-muted) 65% 100%) 0 0 / 260% 100%;
