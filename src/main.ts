@@ -1502,7 +1502,8 @@ export class ButlerView extends ItemView {
   const header = this.contentEl.createDiv('owla-header');
   setIcon(header.createSpan('owla-logo'), 'owla-bird');
   const titleId = 'owla-title-' + randomUUID();
-  header.createDiv().createDiv({text:'OWLA',cls:'owla-title',attr:{id:titleId}});
+  // The name stays for screen readers (it labels the chat log); the bird alone is shown.
+  header.createDiv('owla-header-spacer').createDiv({text:'OWLA Butler',cls:'owla-title owla-visually-hidden',attr:{id:titleId}});
   // No status dot in the header: connections are managed in Settings, and the reply shows its own progress.
   const reset = header.createEl('button', {cls:'owla-icon-button'});
   setIcon(reset, 'square-pen');

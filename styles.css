@@ -814,3 +814,8 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::
 .owla-change-row > .owla-change-undo svg { width: 16px; height: 16px; }
 /* One card per edit: the reply's row stays hidden while the review card shows the same edit. */
 .owla-change-row.owla-edit-row:is([data-state="pending"], [data-state="stale"]) { display: none; }
+/* Header: the bird alone, with room around it in its tile at every width. */
+.owla-header-spacer { flex: 1 1 auto; min-width: 0; }
+.owla-header .owla-logo svg { width: 60%; height: 60%; }
+/* At narrow widths the tile matches the header buttons beside it. */
+.owla-header .owla-logo { min-width: 30px; min-height: 30px; }
