@@ -226,7 +226,7 @@ test('quick action suggestions only stage deferred batches on click and skip exc
  await Promise.resolve();
  assert.equal(view.feed.children.length,1);
  assert.equal(batches.length,0);
- view.feed.children[0].children.at(-1).onclick();
+ view.feed.children[0].children.at(-1).children[0].onclick();
  await Promise.resolve();
  assert.equal(batches[0].deferred,true);
  assert.equal(batches[0].edit.after,'Body\n\n#math');

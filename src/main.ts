@@ -3792,8 +3792,9 @@ export class ButlerView extends ItemView {
    answer.createDiv({cls:'owla-message-content',text:value});
    if(action==='tags'||action==='title'){
     const label=action==='tags'?'Review tags':'Review title';
-    const button=answer.createEl('button',{text:label,attr:{type:'button','aria-label':label}});
-    button.onclick=()=>void this.applyReplyAction(()=>suggestionEdit(action,path,before,value),answer,true);
+    const row=answer.createDiv('owla-assist owla-follow-ups');
+    const button=row.createEl('button',{text:label,attr:{type:'button','aria-label':label}});
+    button.onclick=()=>{row.remove();void this.applyReplyAction(()=>suggestionEdit(action,path,before,value),answer,true);};
    }
    this.scrollToLatest(false);
   });
@@ -4405,7 +4406,7 @@ export class ButlerView extends ItemView {
  if(!reviewStatus&&errors.length)reviewStatus='Some changes could not be proposed.';
  if(text.trim()){
   await this.renderReply(content,text,captured?.path);
-  if(reviewStatus)content.createDiv({text:reviewStatus,cls:'owla-change-status'});
+  // The change cards below say what is pending; a second explanation line in the reply is noise.
  }else if(reviewStatus){
   text=reviewStatus;
   content.createDiv({text});
