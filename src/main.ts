@@ -4366,7 +4366,7 @@ export class ButlerView extends ItemView {
   reviewStatus='Organization proposal is ready for review.';
  }
  if(batches.size){
-  let applied=0,drafted=0;
+  let applied=0,drafted=0,deferredEdits=0;
   this.status.setText(mixed?'Preparing related changes…':'Applying suggested changes…');
   for(const batch of batches.values()){
    signal.throwIfAborted();
@@ -4374,14 +4374,15 @@ export class ButlerView extends ItemView {
     if(mixed)batch.deferred=true;
     await this.butler.applyProvisional(batch,signal);
     this.showEditCard(changes,batch);
-    if(batch.edit.create||batch.deferred)drafted++;else applied++;
+    if(batch.edit.create)drafted++;else if(batch.deferred)deferredEdits++;else applied++;
    }catch(error){
     decisions.set(batch.edit.path,'declined');
     errors.push(batch.edit.path+' · '+friendlyError(error));
    }
   }
   signal.throwIfAborted();
-  reviewStatus=drafted?(applied?'New notes and suggested edits are ready for review.':mixed?'Note changes are ready for review.':'New note drafts are ready for review. Accept to create them.'):applied?'Suggested changes applied. Accept or decline them below.':'Could not apply the suggested changes.';
+  // A deferred edit (an image, or a draft for an existing note) changes nothing until Accept, so it is not a "new note draft".
+  reviewStatus=drafted&&(applied||deferredEdits)?'New notes and suggested edits are ready for review.':drafted?(mixed?'Note changes are ready for review.':'New note drafts are ready for review. Accept to create them.'):deferredEdits?(applied?'Suggested changes are ready for review. Some apply only when you accept them.':'Suggested changes are ready for review. Nothing changes until you accept them.'):applied?'Suggested changes applied. Accept or decline them below.':'Could not apply the suggested changes.';
  }
  for(const {review,requires} of removals){
   // A deletion cannot remove a proposed replacement or overlap a move.
@@ -4867,11 +4868,11 @@ class ButlerSettingsTab extends PluginSettingTab {
    }
   });
   const provider=prefs.smartAssistProvider;
+  const assistModelReady=()=>!!provider&&provider!=='automatic'&&eligible(provider)&&this.butler.isProviderEnabled(provider)&&this.butler.isProviderConnected(provider);
   return [
    {name:'Smart Assist',visible,render:setting=>{setting.setHeading();}},
    toggle('smartAssist','Enable Smart Assist','On a Mac with Apple Intelligence, light features run free on device when available. Otherwise they use your Smart Assist model, if chosen. Features marked “uses your Smart Assist model” always use that provider and count against its usage limits.'),
-   {name:'Smart Assist model',desc:'Automatic selects a low-cost model with low effort from connected providers. Gemini is not offered: Smart Assist runs in the background, and Antigravity can search the web without asking and Google may keep those conversations.',visible,render:setting=>{
-    setting.settingEl.addClass('owla-assist-model');
+   {name:'Smart Assist provider',desc:'Automatic selects a low-cost model with low effort from connected providers. Gemini is not offered: Smart Assist runs in the background, and Antigravity can search the web without asking and Google may keep those conversations.',visible,render:setting=>{
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist provider');
      control.addOption('','Not set').addOption('automatic','Automatic');
@@ -4882,24 +4883,28 @@ class ButlerSettingsTab extends PluginSettingTab {
       await save();
      });
     });
-    if(!provider||provider==='automatic'||!eligible(provider))return;
-    if(!this.butler.isProviderEnabled(provider)||!this.butler.isProviderConnected(provider)){
-     setting.descEl.createDiv({text:'Enable and connect this provider in its tab first.'});return;
-    }
-    const models=()=>this.bridgeOf(provider).selectableModels;
+    if(provider&&provider!=='automatic'&&eligible(provider)&&(!this.butler.isProviderEnabled(provider)||!this.butler.isProviderConnected(provider)))setting.descEl.createDiv({text:'Enable and connect this provider in its tab first.',cls:'owla-setting-note'});
+   }},
+   // Model and effort get their own rows, so each control lines up like every other setting.
+   {name:'Smart Assist model',desc:'The model Smart Assist uses with this provider.',visible:this.on('automatic',()=>assistModelReady()),render:setting=>{
+    const chosen=provider as ProviderId;
+    const models=()=>this.bridgeOf(chosen).selectableModels;
     setting.addButton(button=>{
      button.buttonEl.setAttr('aria-label','Choose Smart Assist model');
      button.setButtonText(prefs.smartAssistModel||'Choose model').onClick(async()=>{
       try{
-       if(!models().length)await this.butler.connect({provider,automatic:true});
-       new ModelPicker(this.app,this.butler,models().map(m=>modelKey(provider,m)),async id=>{
-        if(prefs.smartAssistProvider!==provider)return;
+       if(!models().length)await this.butler.connect({provider:chosen,automatic:true});
+       new ModelPicker(this.app,this.butler,models().map(m=>modelKey(chosen,m)),async id=>{
+        if(prefs.smartAssistProvider!==chosen)return;
         prefs.smartAssistModel=id;prefs.smartAssistEffort='';await save();
        }).open();
       }catch(error){new Notice(friendlyError(error));}
      });
     });
-    const model=models().find(m=>modelKey(provider,m)===prefs.smartAssistModel);
+   }},
+   {name:'Smart Assist reasoning effort',desc:'Lower effort is faster and uses less of your plan.',visible:this.on('automatic',()=>assistModelReady()),render:setting=>{
+    const chosen=provider as ProviderId;
+    const model=this.bridgeOf(chosen).selectableModels.find(m=>modelKey(chosen,m)===prefs.smartAssistModel);
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist effort');
      control.addOption('','Prefer low effort');
@@ -4908,11 +4913,10 @@ class ButlerSettingsTab extends PluginSettingTab {
      control.setValue(prefs.smartAssistEffort).onChange(async value=>{prefs.smartAssistEffort=value;await save();});
     });
    }},
-   // Context ranking is not built yet, so it gets no switch.
    ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').map(key=>{
     const [name,desc]=features[key];
     // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
-    return toggle(key,name,desc+(heavy(key)&&key!=='riskyEditWarning'?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this':''):''));
+    return toggle(key,name,desc+(heavy(key)&&key!=='riskyEditWarning'?' This uses your Smart Assist model.'+(!provider?' Choose a Smart Assist model to use this.':''):''));
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];

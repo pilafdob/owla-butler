@@ -670,3 +670,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-image-preview img { display: block; max-width: 100%; max-height: 180px; margin: 0 auto; object-fit: contain; border-radius: var(--radius-s); }
 .owla-image-preview figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--size-4-1) var(--size-4-2); margin-top: var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 .owla-image-missing { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+/* Obsidian's default button fill wins over a single class; history rows are list items, not filled buttons. */
+.owla-history-row button.owla-history-open, .owla-history-row button.owla-history-menu { background: transparent; box-shadow: none; }
+.owla-history-row button.owla-history-open:hover, .owla-history-row button.owla-history-open:focus-visible, .owla-history-row button.owla-history-menu:hover, .owla-history-row button.owla-history-menu:focus-visible { background: var(--background-modifier-hover); }
