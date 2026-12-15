@@ -705,7 +705,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Replies: tables scroll instead of breaking words; code blocks hold their copy button. */
 .owla-message-content table :is(th, td) { overflow-wrap: normal; word-break: normal; }
-.owla-message-content pre { position: relative; padding: 8px 10px; border-radius: var(--radius-s); background: var(--code-background); }
+.owla-message-content pre { position: relative; padding: 8px 34px 8px 10px; border-radius: var(--radius-s); background: var(--code-background); }
 .owla-message-content pre .copy-code-button { position: absolute; top: 4px; right: 4px; margin: 0; }
 
 /* Sent message: Copy and Edit float over the corner instead of reserving a column. */
@@ -715,9 +715,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 }
 
 /* Composer chips use the room they have; a queued chip keeps its name. */
-.owla-chip span { max-width: none; flex: 0 1 auto; min-width: 0; }
-.owla-chip .owla-chip-pending { flex: none; }
-.owla-chip { flex-wrap: wrap; }
+.owla-chip span { max-width: none; flex: 0 1 auto; min-width: 3em; }
+.owla-chip .owla-chip-pending { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* New-chat confirmation. */
 .owla-prompt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
@@ -735,3 +734,5 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-settings-tablist button.owla-settings-tab:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .owla-settings-tablist button.owla-settings-tab.is-active { background: var(--background-modifier-hover); color: var(--text-normal); font-weight: var(--font-semibold); box-shadow: inset 0 -2px 0 var(--interactive-accent); }
 .setting-item-control button.owla-model-choice { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.owla-edit-title { overflow-wrap: anywhere; min-width: 0; }
+.owla-chip span:has(> svg) { flex: none; min-width: 0; }

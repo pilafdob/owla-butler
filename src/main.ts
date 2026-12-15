@@ -1834,7 +1834,7 @@ export class ButlerView extends ItemView {
    row.dataset.state=current;
    pill.setText(CARD_STATE_LABEL[current]);
    // The pill already names the state; repeat the label only when it adds something.
-   const shown=REDUNDANT_CARD_LABELS.has(label)?'':label;
+   const shown=REDUNDANT_CARD_LABELS.has(label)||/awaiting review|^edit failed$/i.test(label)?'':label;
    state.setText([shown,extra.detail].filter(Boolean).join(' · '));
    button.disabled=!action;
    button.onclick=action;
@@ -3448,7 +3448,7 @@ export class ButlerView extends ItemView {
   const expected = batch.deferred ? edit.before : edit.after;
   const plain = edit.path.toLowerCase().endsWith('.md') && !isExcalidrawPath(edit.path) && !isExcalidrawNote(edit.before);
   const same = plain ? noteText(current) === noteText(expected) : current === expected;
-  if (!same) { this.markPendingCard(batch, 'stale', 'The note changed since this edit was proposed. Accepting may be refused; ask for a fresh edit if it is.'); return; }
+  if (!same) { this.markPendingCard(batch, 'stale', 'The note changed after this edit was proposed.'); return; }
   if (this.cardProblems.get(batch)?.state !== 'stale') return;
   this.cardProblems.delete(batch);
   const card = this.pendingCards.get(batch);
@@ -3560,9 +3560,11 @@ export class ButlerView extends ItemView {
    this.pendingCards.set(batch, card);
    card.dataset.state = 'pending';
    const header = card.createDiv('owla-edit-header');
-   header.createDiv({text:edit.create?'New note for review':'Pending changes',cls:'owla-edit-title'});
-   header.createSpan({text:CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
-   card.createDiv({text:edit.path,cls:'owla-edit-path'});
+   // The card is named by its note; the pill carries the state, and a folder path shows only when there is one.
+   const slash=edit.path.lastIndexOf('/');
+   header.createDiv({text:edit.path.slice(slash+1),cls:'owla-edit-title'});
+   header.createSpan({text:edit.create?'New note':CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
+   if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
    if(!this.controller&&this.butler.prefs.smartAssist&&this.butler.prefs.riskyEditWarning){
     const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
