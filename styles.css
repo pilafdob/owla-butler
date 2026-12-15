@@ -796,3 +796,5 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::
 .owla-change-row > .owla-change-undo { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; background: transparent; box-shadow: none; color: var(--text-muted); }
 .owla-change-row > .owla-change-undo:hover:enabled { color: var(--text-normal); background: var(--background-modifier-hover); }
 .owla-change-row > .owla-change-undo svg { width: 16px; height: 16px; }
+/* One card per edit: the reply's row stays hidden while the review card shows the same edit. */
+.owla-change-row.owla-edit-row:is([data-state="pending"], [data-state="stale"]) { display: none; }

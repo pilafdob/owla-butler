@@ -1908,6 +1908,8 @@ export class ButlerView extends ItemView {
   const open=()=>void this.openChangedPath(edit.path);
   const review=()=>new EditDiff(this.app,this.butler,batch).open();
   this.editCards.set(batch,this.changeCard(container,edit.path,edit.create?'Draft · review to create':batch.deferred?'Proposed edit':'Edited · awaiting review',edit.create||batch.deferred?review:open));
+  // While the edit waits for review its full card below is the one card; this row appears once it is decided.
+  container.lastElementChild?.addClass?.('owla-edit-row');
  }
  private showOrganizationCards(container:HTMLElement,review:OrganizationReview,state:'pending'|'accepted'|'declined'){
   container.empty();
