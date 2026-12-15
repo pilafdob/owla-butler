@@ -4837,7 +4837,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   return [
    {name:'Smart Assist',visible,render:setting=>{setting.setHeading();}},
    toggle('smartAssist','Enable Smart Assist','On a Mac with Apple Intelligence, light features run free on device when available. Otherwise they use your Smart Assist model, if chosen. Features marked “uses your Smart Assist model” always use that provider and count against its usage limits.'),
-   {name:'Smart Assist model',desc:'Automatic selects a low-cost model with low effort from connected providers. Gemini cannot guarantee web-free requests.',visible,render:setting=>{
+   {name:'Smart Assist model',desc:'Automatic selects a low-cost model with low effort from connected providers. Gemini is not offered: Smart Assist runs in the background, and Antigravity can search the web without asking and Google may keep those conversations.',visible,render:setting=>{
     setting.settingEl.addClass('owla-assist-model');
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist provider');
