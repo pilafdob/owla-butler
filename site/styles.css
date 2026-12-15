@@ -547,6 +547,35 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .facts li { padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); }
 .facts b { color: var(--text); font-weight: 600; }
 
+/* Smart Assist and the rest of 5.0 */
+.assist { margin-top: 72px; padding-top: 40px; border-top: 1px solid var(--line); }
+.assist-head h3, .also h3 { font-size: 1.35rem; letter-spacing: -.02em; margin-bottom: 8px; }
+.assist-head p { color: var(--muted); max-width: 46rem; margin: 0 0 28px; }
+.assist-grid { display: grid; gap: 40px; }
+@media (min-width: 980px) { .assist-grid { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 56px; align-items: start; } .assist-spec { position: sticky; top: calc(var(--topbar-h) + 24px); } }
+.assist-spec { display: grid; gap: 10px; }
+.as-head { display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+.as-tldr { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px; letter-spacing: 0; font-weight: 600; }
+.as-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.as-chips span { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 12.5px; }
+.as-summary { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.as-risk { --st: var(--warn); margin: 7px 0 0; padding: 7px 9px; border-left: 3px solid var(--warn); border-radius: 4px; background: color-mix(in srgb, var(--warn) 10%, var(--surface)); font-size: 12.5px; }
+.as-risk ul { margin: 3px 0 0; padding-left: 1.1em; color: var(--muted); }
+.as-caption { margin: 4px 0 0; font-size: .8rem; color: var(--faint); }
+.assist-list { display: grid; margin: 0; }
+.assist-list > div { display: grid; gap: 4px; padding: 16px 0; border-top: 1px solid var(--line); }
+.assist-list > div:first-child { border-top: 0; padding-top: 0; }
+@media (min-width: 560px) { .assist-list > div { grid-template-columns: 11rem 1fr; gap: 4px 20px; } }
+.assist-list dt { font-weight: 650; }
+.assist-list dd { margin: 0; color: var(--muted); }
+.assist-where { display: grid; gap: 28px; margin-top: 40px; }
+@media (min-width: 820px) { .assist-where { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; } }
+.assist-where h4 { font-size: 1.02rem; margin: 0 0 6px; }
+.assist-where p { margin: 0; color: var(--muted); }
+.also { margin-top: 72px; padding-top: 40px; border-top: 1px solid var(--line); }
+.also .native { margin-top: 12px; }
+@media (min-width: 820px) { .also .native { grid-template-columns: 1fr 1fr; column-gap: 56px; } }
+
 /* ---------- Native to Obsidian ---------- */
 .native-grid { display: grid; gap: 40px; }
 @media (min-width: 980px) { .native-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 56px; align-items: start; } .obs-panel { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--topbar-h) + 24px); } .native { grid-column: 1; grid-row: 1; } }
