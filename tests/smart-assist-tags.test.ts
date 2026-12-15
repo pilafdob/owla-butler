@@ -20,3 +20,13 @@ test('renaming a heading is not reported as removing one',()=>{
  assert.deepEqual(riskyEditReasons('# Old title\n\nBody\n','# New title\n\nBody\n','A.md'),[]);
  assert.deepEqual(riskyEditReasons('# A\n\n## B\n\nBody\n','# A\n\nBody\n','A.md'),['Removes 1 heading']);
 });
+
+test('tag suggestions keep a trailing YAML comment out of the tag list',()=>{
+ const flow='---\ntags: [shore] # keep field labels\n---\nBody\n';
+ assert.equal(missingTags(flow,'#shore #terns'),'#terns');
+ assert.equal(suggestionEdit('tags','A.md',flow,'#terns').after,'---\ntags: [shore, terns] # keep field labels\n---\nBody\n');
+ const plain='---\ntags: shore # field\n---\nBody\n';
+ assert.equal(suggestionEdit('tags','A.md',plain,'#terns').after,'---\ntags: [shore, terns] # field\n---\nBody\n');
+ const block='---\ntags:\n  - shore # first\n---\nBody\n';
+ assert.equal(missingTags(block,'#shore #terns'),'#terns');
+});

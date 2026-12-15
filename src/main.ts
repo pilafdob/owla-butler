@@ -2004,7 +2004,10 @@ export class ButlerView extends ItemView {
  }
  async openChat(chat:ChatSummary){
   if(this.controller){new Notice('Finish or stop this reply first.');return;}
+  // An unsent draft and its attachments come along to the opened chat instead of being cleared.
+  const draft:Draft|null=this.canRestoreDraft()?null:{text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]};
   if(!this.newChat())return;
+  if(draft)this.restoreDraft(draft);
   this.currentChatId=chat.id;
   this.history=chat.messages.map(m=>({...m}));
   this.clearNoteSuggestions();
@@ -3895,7 +3898,7 @@ export class ButlerView extends ItemView {
  const organization:OrganizationDraft={};
  let toolQueue:Promise<unknown>=Promise.resolve();
  const toolGuard=new ToolGuard();
- const replayTurn=replacement?.turn,captured=this.butler.capture(),pdfs:DocumentAttachment[]=replayTurn?[]:[...this.pdfs],images:Attachment[]=replayTurn?(replayTurn.images??[]).map((url,index)=>({name:'Image '+(index+1),url})):[...this.images],selected:SelectionItem[]=replayTurn?[]:[...this.selections],notes=replayTurn?[]:[...this.notes],folders=replayTurn?[]:[...this.folders],epoch=this.attachmentEpoch;
+ const replayTurn=replacing?.turn,captured=this.butler.capture(),pdfs:DocumentAttachment[]=replayTurn?[]:[...this.pdfs],images:Attachment[]=replayTurn?(replayTurn.images??[]).map((url,index)=>({name:'Image '+(index+1),url})):[...this.images],selected:SelectionItem[]=replayTurn?[]:[...this.selections],notes=replayTurn?[]:[...this.notes],folders=replayTurn?[]:[...this.folders],epoch=this.attachmentEpoch;
  const sourcePath=captured?.path??this.app.workspace.getActiveFile()?.path??'';
  const draft:Draft={text:draftText,images,pdfs,selections:selected,notes,folders};
  const previousPdfs=new Map(this.pdfAttachments),previousText=new Map(this.textAttachments);

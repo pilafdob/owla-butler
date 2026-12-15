@@ -164,16 +164,23 @@ export function suggestion(action:QuickAction,result:string){
  return result;
 }
 
+/** Splits a frontmatter `tags:` value from a trailing YAML comment: `[a, b] # note` → `[a, b]`, ` # note`. */
+function splitTagComment(value:string):{tags:string;comment:string}{
+ if(value.startsWith('[')){const close=value.indexOf(']');if(close>=0)return {tags:value.slice(0,close+1),comment:value.slice(close+1).replace(/\s+$/,'')};}
+ const hash=value.search(/(^|\s)#/);
+ return hash<0?{tags:value,comment:''}:{tags:value.slice(0,hash).trim(),comment:' '+value.slice(hash).trim()};
+}
+
 /** Tags already in a note, from its frontmatter and its body, lowercased without #. */
 export function noteTags(text:string){
  const tags=new Set<string>();
  const front=frontmatterBlock(text);
  const list=front.match(/^tags:\s*(.*)$/m);
  if(list){
-  const inline=list[1].trim();
+  const inline=splitTagComment(list[1].trim()).tags;
   if(inline)for(const tag of inline.replace(/^\[|\]$/g,'').split(/[,\s]+/))if(tag)tags.add(tag.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());
   const rest=front.slice((list.index??0)+list[0].length).split('\n');
-  for(const line of rest.slice(1)){const item=line.match(/^\s+-\s*(.+)$/);if(!item)break;tags.add(item[1].trim().replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());}
+  for(const line of rest.slice(1)){const item=line.match(/^\s+-\s*(.+)$/);if(!item)break;tags.add(splitTagComment(item[1].trim()).tags.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());}
  }
  for(const match of text.slice(front.length).matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu))tags.add(match[1].toLowerCase());
  return tags;
@@ -191,11 +198,11 @@ function addTags(before:string,value:string){
  const names=value.split(/\s+/).filter(Boolean).map(tag=>tag.replace(/^#/,''));
  const list=front.match(/^tags:[ \t]*(.*)$/m);
  if(list&&list.index!==undefined){
-  const inline=list[1].trim();
+  const {tags:inline,comment}=splitTagComment(list[1].trim());
   const at=list.index;
   let block:string;
-  if(inline.startsWith('['))block='tags: ['+[inline.replace(/^\[|\]$/g,'').trim(),...names].filter(Boolean).join(', ')+']';
-  else if(inline)block='tags: ['+[...inline.split(/[,\s]+/).filter(Boolean),...names].join(', ')+']';
+  if(inline.startsWith('['))block='tags: ['+[inline.replace(/^\[|\]$/g,'').trim(),...names].filter(Boolean).join(', ')+']'+comment;
+  else if(inline)block='tags: ['+[...inline.split(/[,\s]+/).filter(Boolean),...names].join(', ')+']'+comment;
   else{
    const rest=front.slice(at+list[0].length);
    const items=rest.match(/^(?:\n[ \t]+-[^\n]*)*/)?.[0]??'';
