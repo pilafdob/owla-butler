@@ -147,9 +147,12 @@ export function groupToolCalls(entries:readonly {name:string}[]):ToolCallGroup[]
  return groups;
 }
 
-/** "Used read_note" for one call, "Used 3 tools" when the same tool was called several times. */
-export function toolSummaryLabel(name:string,count:number):string{
- return count===1?'Used '+name:'Used '+count+' tools';
+/** Keep the tool name visible when a reply repeats just one tool. */
+export function toolSummaryLabel(name:string,count:number,mixed=false):string{
+ if(count===1)return 'Used '+name;
+ if(mixed)return 'Used '+count+' tools';
+ const label=name.replace(/_/g,' ');
+ return label.charAt(0).toUpperCase()+label.slice(1)+' ×'+count;
 }
 
 /** Whole seconds spent before the first text, or until the reply ended when it never streamed text. */

@@ -2024,7 +2024,12 @@ export class ButlerView extends ItemView {
   this.effortSelect?.toggleClass('owla-hidden',automaticModels);
   this.automaticLabel?.toggleClass('owla-hidden',!automaticModels);
   if(this.automaticLabel)this.automaticLabel.disabled=this.isBusy();
-  if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';this.modelLabel?.setText(modelPrefs.model||modelLabel);if(this.modelLabel)setTooltip(this.modelLabel,modelPrefs.model?modelLabel+' · '+modelPrefs.model:modelLabel);if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:this.butler.activeProvider==='gemini'&&e.description&&e.description.length<=24?e.description:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
+  if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';if(this.modelLabel){
+   const label=modelPrefs.model?modelLabel+' · '+modelPrefs.model:modelLabel;
+   this.modelLabel.empty();this.modelLabel.createSpan({text:modelPrefs.model||modelLabel});
+   this.modelLabel.setAttr('aria-label',label);setTooltip(this.modelLabel,label);
+  }
+  if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:this.butler.activeProvider==='gemini'&&e.description&&e.description.length<=24?e.description:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
  isBusy(){return !!this.controller;}
  pickImage(){this.imageInput.click();}
  /** The unified [+] menu: everything that adds context, then the command list. */
@@ -3921,9 +3926,10 @@ export class ButlerView extends ItemView {
    details.createEl('summary',{text:'Reply started after '+thoughtMs+' s'});
    details.createDiv({cls:'owla-tool-content',text:'Time from sending until the first words of the reply, including connecting, thinking and tool calls.'});
   }
-  for(const group of groupToolCalls(toolBlocks)){
+  const groups=groupToolCalls(toolBlocks);
+  for(const group of groups){
    const details=activity.createEl('details',{cls:'owla-tool-block'});
-   details.createEl('summary',{text:toolSummaryLabel(group.name,group.count)});
+   details.createEl('summary',{text:toolSummaryLabel(group.name,group.count,groups.length>1)});
    const content=details.createDiv({cls:'owla-tool-content'});
    for(const block of toolBlocks)if(block.name===group.name)content.appendChild(block.content);
   }
@@ -4734,6 +4740,7 @@ class ButlerSettingsTab extends PluginSettingTab {
  }
  private usageSection(provider:ProviderId,label:string,description:string):SettingDefinitionItem{
   return {name:label,desc:description,visible:this.onProvider(provider),render:setting=>{
+   if(provider==='hermes')return;
    let refresh!:ButtonComponent;
    let refreshing=false;
    const update=()=>{refresh.setDisabled(refreshing||!this.butler.isProviderEnabled(provider)||!this.butler.isProviderConnected(provider)||provider==='codex'&&this.butler.codexBridgeRef.signInPending);};
@@ -5003,6 +5010,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   {name:'Diff view',desc:'Choose how pending Markdown edits are displayed. Accept or decline changes in chat.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>dropdown.addOption('highlights','Highlights in editor').addOption('none','None').addOption('split','Split diff view').setValue(this.butler.prefs.diffView).onChange(async value=>{this.butler.prefs.diffView=value as DiffView;refreshEditorDiff();this.butler.syncSplitDiff();await this.butler.save();}));}},
   {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.resetAssist(true);await this.butler.save();}));}},
   {name:'Model unavailability memory',desc:'OWLA remembers models your plan refused, models blocked by your workspace’s privacy regions, and models that reject reasoning settings, and does not try them again. The memory survives restarts. Rate and usage limits are not stored here: they expire on their own.',visible:general(),render:setting=>{
+   setting.settingEl.addClass('owla-wrap-controls');
    const remembered=this.butler.sessionAvailability.size;
    if(remembered)setting.descEl.createDiv({text:remembered+' model'+(remembered===1?' is':'s are')+' currently remembered.'});
    let resetBtn!:ButtonComponent;
@@ -5101,6 +5109,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.usageSection('siri','Siri AI usage limits','Private Cloud Compute quota reported by fm quota-usage for your Apple Account. The on-device model has no usage limit.'),
   ...this.assistSettings(),
   {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt and attachment names. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{
+   setting.settingEl.addClass('owla-wrap-controls');
    const available=hasFoundationModelsCLI();
    if(!available)setting.descEl.createDiv({text:'The Foundation Models CLI is unavailable on this Mac.'});
    else{

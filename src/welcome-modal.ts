@@ -6,6 +6,7 @@ const pages=['How OWLA works','Usage limits','Data and privacy','Smart Assist',"
 
 export class WelcomeModal extends Modal {
  private page:number;
+ private resize?:ResizeObserver;
  constructor(private butler:Butler,update:boolean){
   super(butler.app);
   this.page=update?pages.length-1:0;
@@ -19,6 +20,10 @@ export class WelcomeModal extends Modal {
   const progress=nav.createSpan({attr:{'aria-live':'polite'}});
   const next=nav.createEl('button',{text:'Next'});
   const body=this.contentEl.createDiv({cls:'owla-welcome-page',attr:{tabindex:'0',role:'region'}});
+  const updateFade=()=>body.toggleClass('owla-more-below',body.scrollHeight-body.scrollTop-body.clientHeight>1);
+  body.onscroll=updateFade;
+  this.resize=new ResizeObserver(updateFade);
+  this.resize.observe(body);
   const render=()=>{
    const title=pages[this.page];
    progress.setText(`${this.page+1} of ${pages.length}`);
@@ -29,11 +34,10 @@ export class WelcomeModal extends Modal {
    body.createEl('h3',{text:title});
    this.renderPage(body,title);
    body.scrollTop=0;
+   updateFade();
   };
   back.onclick=()=>{this.page--;render();if(back.disabled)next.focus();};
   next.onclick=()=>{this.page++;render();if(next.disabled)back.focus();};
-  render();
-
   const footer=this.contentEl.createDiv('owla-welcome-footer');
   const label=footer.createEl('label');
   const checkbox=label.createEl('input',{type:'checkbox'});
@@ -44,6 +48,7 @@ export class WelcomeModal extends Modal {
   };
   label.createSpan({text:"Don't show again for updates"});
   footer.createEl('button',{text:'Get started',cls:'mod-cta'}).onclick=()=>this.close();
+  render();
  }
  private save(){
   void this.butler.save().catch(()=>new Notice('Could not save your welcome preferences.'));
@@ -106,5 +111,5 @@ export class WelcomeModal extends Modal {
     }
   }
  }
- onClose(){this.contentEl.empty();}
+ onClose(){this.resize?.disconnect();this.contentEl.empty();}
 }
