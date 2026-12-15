@@ -1,4 +1,7 @@
 /* OWLA Butler site. Plain CSS, no build step, no external requests.
+   Performance budget (web.dev Core Web Vitals, checked with 4x CPU slowdown and a slow 4G profile):
+   LCP 2.5 s or less, CLS 0.1 or less, INP 200 ms or less, one host in the network panel.
+   No content-visibility on sections: it made nav links land in the wrong place. Movement uses only translate, scale and opacity.
    Greys are Obsidian's default theme grounds, so the page sits next to the app it describes.
    Violet is Obsidian's own accent and is kept for things you can press.
    Red and green mean removed and added, nothing else. The drawing in #anatomy is black on white paper by design. */
@@ -35,7 +38,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--topbar-h); }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--topbar-h); accent-color: var(--accent); scrollbar-color: var(--line-strong) var(--bg); }
+::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); }
 :root[data-motion="full"] { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 var(--font); }
 img, video { max-width: 100%; height: auto; display: block; }
@@ -103,8 +107,8 @@ p { margin: 0 0 1em; }
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; text-align: center; transition: background-color .15s, border-color .15s; }
 .btn-small { min-height: 40px; padding: 6px 16px; font-size: .92rem; border-radius: 8px; }
-@media (max-width: 379px) { .bar-actions .btn-small { display: none; } }
-@media (min-width: 380px) { .nav-list .nav-install { display: none; } }
+@media (max-width: 439px) { .bar-actions .btn-small { display: none; } }
+@media (min-width: 440px) { .nav-list .nav-install { display: none; } }
 .btn-primary { background: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent-strong); color: var(--on-accent); }
 .btn-ghost { border: 1px solid var(--line-strong); color: var(--text); }
@@ -112,12 +116,11 @@ p { margin: 0 0 1em; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; }
 @media (max-width: 479px) { .cta .btn { width: 100%; } }
 
-/* Hero */
-.hero { padding: 40px 0 8px; background: var(--bg-alt); border-bottom: 1px solid var(--line); overflow: clip; }
-@media (min-width: 980px) { .hero { padding-top: 72px; } }
-.hero-top { display: grid; gap: 24px; margin-bottom: 40px; }
-@media (min-width: 1000px) { .hero-top { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 56px; align-items: end; margin-bottom: 56px; } }
-.display { font-size: clamp(2.1rem, 1.3rem + 2.6vw, 3.25rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 700; margin: 0; text-wrap: balance; }
+/* Hero: the headline opens the walkthrough section (see Walkthrough layout). */
+.walk-intro { padding: 36px 0 8px; }
+.hero-side { margin-top: 20px; }
+@media (min-width: 720px) and (max-width: 1099px) { .walk-intro { padding-top: 56px; } .walk-intro .display { max-width: 15em; } .hero-side { max-width: 40rem; } }
+.display { font-size: clamp(2.1rem, 1.5rem + 1.6vw, 2.75rem); line-height: 1.02; letter-spacing: -.035em; font-weight: 700; margin: 0; text-wrap: balance; }
 .lede { font-size: 1.1rem; color: var(--muted); margin: 0 0 22px; }
 .fine { font-size: .88rem; color: var(--muted); margin: 14px 0 0; }
 
@@ -198,6 +201,7 @@ p { margin: 0 0 1em; }
 .stream { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stream-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 :root[data-motion="full"] .stream-dot { animation: pulse 1.4s ease-in-out infinite; }
+.stream.is-still .stream-dot { animation: none; }
 @keyframes pulse { 0%, 100% { opacity: .35; scale: .8; } 50% { opacity: 1; scale: 1; } }
 
 /* Edit card and its one-line form. --st is the state colour. */
@@ -217,6 +221,12 @@ p { margin: 0 0 1em; }
 .card-path, .crow-path { font: 11.5px/1.4 var(--mono); color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 .card-reason { margin: 6px 0 0; font-size: 13px; }
 .card-problem { margin: 6px 0 0; font-size: 12.5px; color: var(--text); }
+.card-problem[hidden] { display: none; }
+/* An empty line at the end of the demo note that visitors can type in. */
+.n-scratch { min-height: 3em; margin-top: 10px; cursor: text; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.n-scratch:focus-visible { box-shadow: inset 2px 0 0 var(--accent); padding-left: 8px; }
+.hint-wide { display: none; }
+@media (min-width: 720px) { .hint-wide { display: inline; } }
 .wdiff { margin: 7px 0 2px; padding: 6px 8px; max-height: 9.5em; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wdiff:empty { display: none; }
 .wdiff ins { background: color-mix(in srgb, var(--ins-text) 22%, transparent); color: var(--text); text-decoration: none; border-radius: 2px; }
@@ -336,7 +346,7 @@ button.act-accept:hover { background: var(--accent-strong); border-color: var(--
 .tour-stage { display: grid; }
 .tour-panel { grid-area: 1 / 1; }
 .tour-panel figure { margin: 0; }
-.frame { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: #fff; box-shadow: var(--win-shadow); }
+.frame { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: #fff; }
 .tour-panel figcaption { color: var(--muted); font-size: .95rem; margin-top: 16px; max-width: 44rem; }
 
 /* Tools */
@@ -461,14 +471,6 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 @media (max-width: 799px) { .sheet-hint { display: block; } }
 .sheet-run .linkish { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 
-/* View transitions: tab panels cross-fade in place; the theme switch fades the page. */
-.tour-stage { view-transition-name: tour-stage; }
-#providers .prov .prov-panels { view-transition-name: prov-panels; }
-.auto-more .prov-panels { view-transition-name: auto-panels; }
-::view-transition-old(tour-stage), ::view-transition-new(tour-stage),
-::view-transition-old(prov-panels), ::view-transition-new(prov-panels),
-::view-transition-old(auto-panels), ::view-transition-new(auto-panels) { animation-duration: .22s; }
-
 /* On a phone the tool list starts with the first group; the rest open with one button. */
 .tools-more { display: none; }
 @media (max-width: 719px) {
@@ -483,8 +485,8 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 /* ---------- Walkthrough layout ----------
    Phones and tablets: the window is pinned under the top bar and the steps scroll up beneath it.
    Wide screens: steps on the left, the window pinned on the right. */
-.walk { padding: 48px 0 24px; }
-.walk-title { margin-bottom: 28px; }
+.walk { padding: 0 0 24px; }
+.walk-title { margin: 48px 0 20px; }
 .walk-grid { display: grid; position: relative; }
 .walk-stage { position: sticky; top: var(--topbar-h); z-index: 5; padding: 10px 0 12px; background: var(--bg); }
 .walk { --stage-h: min(64svh, 560px); }
@@ -503,15 +505,19 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 .walk-step:not(.is-active) p { color: var(--faint); }
 .walk-step p.small { margin-top: -.4em; }
 @media (min-width: 1100px) {
-  .walk { padding: 72px 0 40px; }
-  .walk-grid { grid-template-columns: minmax(0, 330px) minmax(0, 1fr); gap: 56px; }
-  .walk-stage { grid-column: 2; grid-row: 1; top: calc(var(--topbar-h) + 28px); align-self: start; padding: 0; background: none; }
-  .walk-stage .win { height: min(calc(100svh - var(--topbar-h) - 110px), 640px); }
-  .walk-steps { grid-column: 1; grid-row: 1; padding-top: 18svh; }
+  .walk { padding: 0 0 40px; }
+  .walk-grid { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 48px; }
+  .walk-intro, .walk-title, .walk-steps { grid-column: 1; }
+  .walk-intro { padding-top: 40px; }
+  .walk-title { margin: 72px 0 0; font-size: 1.6rem; }
+  .walk-stage { grid-column: 2; grid-row: 1 / span 3; top: calc(var(--topbar-h) + 24px); align-self: start; margin-top: 24px; padding: 0; background: none; }
+  .walk-stage .win { height: min(calc(100svh - var(--topbar-h) - 100px), 700px); }
+  .walk-steps { padding-top: 12svh; }
   .walk-step { min-height: 70svh; padding: 0; }
   .walk-step .cap { position: static; padding: 0; background: none; }
-  .walk-step:last-child { min-height: 60svh; }
+  .walk-step:last-child { min-height: 84svh; }
 }
+@media (min-width: 1240px) { .walk-grid { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); column-gap: 56px; } }
 /* Without the script the window is a still of the staged edit and the steps read as a list. */
 html:not([data-walk]) .walk-step { min-height: 0; padding-bottom: 8px; }
 html:not([data-walk]) .walk-step:not(.is-active) :is(h3, p) { color: inherit; }
@@ -541,9 +547,93 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .facts li { padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); }
 .facts b { color: var(--text); font-weight: 600; }
 
+/* Smart Assist and the rest of 5.0 */
+.assist { margin-top: 72px; padding-top: 40px; border-top: 1px solid var(--line); }
+.assist-head h3, .also h3 { font-size: 1.35rem; letter-spacing: -.02em; margin-bottom: 8px; }
+.assist-head p { color: var(--muted); max-width: 46rem; margin: 0 0 28px; }
+.assist-grid { display: grid; gap: 40px; }
+@media (min-width: 980px) { .assist-grid { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 56px; align-items: start; } .assist-spec { position: sticky; top: calc(var(--topbar-h) + 24px); } }
+.assist-spec { display: grid; gap: 10px; }
+.as-head { display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+.as-tldr { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px; letter-spacing: 0; font-weight: 600; }
+.as-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.as-chips span { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 12.5px; }
+.as-summary { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.as-risk { --st: var(--warn); margin: 7px 0 0; padding: 7px 9px; border-left: 3px solid var(--warn); border-radius: 4px; background: color-mix(in srgb, var(--warn) 10%, var(--surface)); font-size: 12.5px; }
+.as-risk ul { margin: 3px 0 0; padding-left: 1.1em; color: var(--muted); }
+.as-caption { margin: 4px 0 0; font-size: .8rem; color: var(--faint); }
+.assist-list { display: grid; margin: 0; }
+.assist-list > div { display: grid; gap: 4px; padding: 16px 0; border-top: 1px solid var(--line); }
+.assist-list > div:first-child { border-top: 0; padding-top: 0; }
+@media (min-width: 560px) { .assist-list > div { grid-template-columns: 11rem 1fr; gap: 4px 20px; } }
+.assist-list dt { font-weight: 650; }
+.assist-list dd { margin: 0; color: var(--muted); }
+.assist-where { display: grid; gap: 28px; margin-top: 40px; }
+@media (min-width: 820px) { .assist-where { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; } }
+.assist-where h4 { font-size: 1.02rem; margin: 0 0 6px; }
+.assist-where p { margin: 0; color: var(--muted); }
+.also { margin-top: 72px; padding-top: 40px; border-top: 1px solid var(--line); }
+.also .native { margin-top: 12px; }
+@media (min-width: 820px) { .also .native { grid-template-columns: 1fr 1fr; column-gap: 56px; } }
+
 /* ---------- Native to Obsidian ---------- */
+.native-grid { display: grid; gap: 40px; }
+@media (min-width: 980px) { .native-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 56px; align-items: start; } .obs-panel { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--topbar-h) + 24px); } .native { grid-column: 1; grid-row: 1; } }
 .native { display: grid; margin: 0; }
-@media (min-width: 820px) { .native { grid-template-columns: 1fr 1fr; column-gap: 56px; } }
+.obs-panel { margin: 0; max-width: 30rem; }
+.obs-panel figcaption { margin-top: 12px; }
+.obs-controls { display: grid; gap: 10px; margin-bottom: 14px; }
+.obs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.obs-label { font-weight: 600; font-size: .95rem; }
+.obs-seg { display: inline-flex; padding: 3px; border-radius: 10px; }
+.obs-seg button { min-height: 36px; padding: 4px 14px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 600 .9rem var(--font); cursor: pointer; }
+.obs-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+.obs-accent { display: inline-flex; align-items: center; gap: 12px; }
+.obs-accent input { inline-size: 44px; block-size: 36px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); cursor: pointer; }
+
+/* The sample sidebar. Variable names are Obsidian's; values are its default theme's
+   (app.css: body, .theme-dark and .theme-light). The rules below .obs-side are OWLA's own (styles.css in the plugin). */
+.obs {
+  --accent-h: 258; --accent-s: 88%; --accent-l: 66%;
+  --radius-s: 4px; --font-ui-smaller: 12px; --font-ui-small: 13px; --input-radius: 5px;
+  --background-primary: var(--color-base-00); --background-secondary: var(--color-base-20);
+  --background-modifier-border: var(--color-base-30);
+  --text-normal: var(--color-base-100); --text-muted: var(--color-base-70); --text-faint: var(--color-base-50);
+  --interactive-normal: var(--color-base-00); --interactive-accent: var(--color-accent-1); --text-on-accent: white;
+  --color-accent: hsl(var(--accent-h), var(--accent-s), var(--accent-l));
+  border-radius: 12px; overflow: hidden; background: var(--background-secondary); color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border); font-family: var(--font); font-size: 13px; line-height: 1.5;
+}
+.obs.theme-dark {
+  --color-base-00: #1C1C1C; --color-base-20: #282828; --color-base-25: #2e2e2e; --color-base-30: #333333;
+  --color-base-50: #666666; --color-base-70: #b3b3b3; --color-base-100: #dadada;
+  --color-accent-1: hsl(calc(var(--accent-h) - 3), calc(var(--accent-s) * 1.02), calc(var(--accent-l) * 1.15));
+  --color-green-rgb: 68, 207, 110; --interactive-normal: var(--color-base-30);
+}
+.obs.theme-light {
+  --color-base-00: #ffffff; --color-base-20: #f6f6f6; --color-base-25: #efefef; --color-base-30: #e4e4e4;
+  --color-base-50: #ababab; --color-base-70: #5c5c5c; --color-base-100: #222222;
+  --color-accent-1: hsl(calc(var(--accent-h) - 1), calc(var(--accent-s) * 1.01), calc(var(--accent-l) * 1.075));
+  --color-green-rgb: 8, 185, 78;
+}
+.obs-side { display: grid; gap: 8px; padding: 14px 12px 12px; }
+.obs-user { justify-self: end; max-width: 85%; padding: 6px 10px; border-radius: 10px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); }
+.obs-reply { margin: 0; }
+.obs .owla-edit-card { border: 1px solid var(--background-modifier-border); background: var(--background-secondary); padding: 11px; border-radius: 9px; margin: 2px 0; }
+.obs .owla-edit-card[data-state] { --owla-state: var(--interactive-accent); border-left: 3px solid var(--owla-state); background: color-mix(in srgb, var(--owla-state) 6%, var(--background-secondary)); }
+.obs .owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.obs .owla-edit-title { font-size: 12px; font-weight: 600; }
+.obs .owla-state-pill { flex: none; padding: 0 6px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--owla-state, var(--interactive-accent)) 16%, transparent); color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.6; }
+.obs .owla-edit-path { font-family: var(--mono); color: var(--text-muted); font-size: 10px; margin-top: 4px; }
+.obs .owla-edit-card p { font-size: 12px; line-height: 1.5; margin: 6px 0 0; }
+.obs .owla-word-diff { margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); font-size: var(--font-ui-small); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.obs .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
+.obs .owla-edit-actions { display: flex; gap: 5px; margin-top: 8px; }
+.obs-btn { display: inline-flex; align-items: center; min-height: 26px; padding: 0 12px; border-radius: var(--input-radius); background: var(--interactive-normal); color: var(--text-normal); font-size: 11px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--background-modifier-border); }
+.obs-btn.mod-cta { background: var(--interactive-accent); color: var(--text-on-accent); box-shadow: none; }
+.obs .owla-composer-wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 9px; border: 1px solid var(--interactive-accent); border-radius: 12px; background: var(--background-primary); }
+.obs .owla-composer { min-height: 40px; padding: 4px 3px; color: var(--text-faint); font-size: 13px; }
+.obs .owla-send { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--interactive-accent); color: var(--text-on-accent); }
 .native > div { display: grid; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }
 @media (min-width: 560px) { .native > div { grid-template-columns: 11rem 1fr; gap: 4px 20px; } }
 .native dt { font-weight: 650; }
@@ -561,6 +651,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .day i { display: block; width: min(8px, 80%); aspect-ratio: 1; border-radius: 50%; background: var(--line-strong); }
 .day.is-era i { background: var(--accent); }
 .day i.next { background: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.day i.pulled, .day.is-era i.pulled { background: linear-gradient(var(--del-text), var(--del-text)) center / 140% 1.5px no-repeat; box-shadow: inset 0 0 0 1.5px var(--del-text); overflow: visible; }
 :root[data-motion="full"] .day i { transition: background-color .2s; }
 .ruler-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: .78rem; color: var(--faint); font-variant-numeric: tabular-nums; }
 .eras { list-style: none; margin: 0; padding: 0; }
@@ -582,8 +673,8 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 
 /* Phone-sized window: the note keeps its diff, the card drops what the note already shows. */
 @container demo (max-width: 639px) {
-  .note { max-height: calc(var(--stage-h, 470px) * .48); padding-top: 10px; }
-  .note .n-title { display: none; }
+  .note { height: calc(var(--stage-h, 470px) * .48); padding-top: 10px; }
+  .note .n-title, .note .n-scratch { display: none; }
   .demo[data-focus="path"] .note .n-title { display: block; }
   .note .n-h { margin-top: 0; }
   .card .wdiff, .card .card-reason { display: none; }
