@@ -1584,7 +1584,7 @@ export class ButlerView extends ItemView {
  }
  private scrollToLatest(smooth=true){
   if(!this.feed)return;
-  const reduced=this.feed.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches??false;
+  const reduced=this.feed.ownerDocument.body.hasClass('owla-reduce-motion')||(this.feed.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches??false);
   this.feed.scrollTo({top:this.feed.scrollHeight,behavior:smooth&&!reduced?'smooth':'auto'});
   if(!smooth||reduced){this.followLatest=true;this.updateScrollLatest();}
  }
@@ -2228,6 +2228,7 @@ export class ButlerView extends ItemView {
    row.addEventListener('click',()=>{this.mentionActive=index;this.chooseMention();});
   });
   this.composer.setAttribute('aria-activedescendant',list.id+'-'+this.mentionActive);
+  list.querySelector('.is-active')?.scrollIntoView({block:'nearest'});
  }
  private closeMention(){
   if(!this.mentionList)return;

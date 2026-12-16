@@ -796,12 +796,14 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 @keyframes owla-ink { from { opacity: 0; filter: blur(4px); } }
 @keyframes owla-label-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes owla-rise { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: no-preference) {
  .owla-home .owla-enter { animation: owla-rise .38s cubic-bezier(.2,.7,.2,1) both; }
  .owla-home .owla-home-label { animation-delay: 40ms; }
  .owla-home-row.owla-enter:nth-child(1) { animation-delay: 80ms; }
  .owla-home-row.owla-enter:nth-child(2) { animation-delay: 140ms; }
  .owla-home-row.owla-enter:nth-child(3) { animation-delay: 200ms; }
  .owla-home-row.owla-enter:nth-child(n+4) { animation-delay: 260ms; }
+}
 @keyframes owla-lift { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 
 /* OWLA's Reduce motion setting: the same as the system setting, for OWLA only. The repeated class
@@ -809,7 +811,9 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"],
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::before,
-body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::after { animation: none; transition: none; }
+body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::after,
+body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::before,
+body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::after { animation: none; transition: none; }
 /* Copy and Edit hang from the bubble's lower edge, so they never cover the message's words. */
 @media (hover: hover) {
  .owla-user { margin-bottom: 16px; }
@@ -840,7 +844,21 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-home-recent { display: flex; flex-direction: column; gap: 1px; }
 .owla-home .owla-home-row { display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; width: 100%; height: auto; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-normal); text-align: start; cursor: var(--cursor); }
 .owla-home .owla-home-row:hover { background: var(--background-modifier-hover); }
-.owla-home .owla-home-row:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+.owla-home .owla-home-row:focus-visible { box-shadow: none; }
 .owla-home-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .owla-home-date { flex-shrink: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .owla-home .owla-home-all { color: var(--text-accent); }
+
+/* UI screening fixes (5.0). */
+/* The closed history panel was only transparent: its chats, search and Delete all stayed in the Tab
+   order and the accessibility tree. Hidden now, after the fade. */
+.owla-history-overlay:not(.is-open) { visibility: hidden; transition: opacity .15s ease, visibility 0s linear .15s; }
+.owla-feed-wrap:has(> .owla-history-overlay.is-open) .owla-scroll-latest { display: none; }
+/* The welcome guide keeps one height on every page, so Back and Next stay under the pointer. */
+.owla-welcome-page { height: min(23rem, 56vh); }
+.owla-welcome-page.owla-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--size-4-5)), transparent); }
+.owla-welcome :is(.checkbox-container, .modal-close-button):focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+/* Reply tables: readable cells instead of 1 px padding with no rules. */
+.owla-message-content table { border-collapse: collapse; }
+.owla-message-content table :is(th, td) { padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); text-align: start; vertical-align: top; }
+.owla-message-content table th { color: var(--text-normal); font-weight: var(--font-semibold); border-bottom-color: var(--background-modifier-border-hover); }
