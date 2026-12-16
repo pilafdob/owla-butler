@@ -431,15 +431,18 @@ export class OpencodeBridge implements ProviderBridge{
    if(!file||!isCliExecutable(file))throw Error('OpenCode was not found. Install it, or choose its executable in settings.');
    this.version=await this.readVersion(file);
    if(!supportedOpencodeVersion(this.version))throw Error('OWLA needs OpenCode 2.2 or newer. Update OpenCode and reconnect.');
-   if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
+   this.assertCurrent(generation);
    this.executable=file;
    const directory=cwd||defaultStorageDirectory();
    mkdirSync(directory,{recursive:true,mode:0o700});
    mkdirSync(join(directory,'config','opencode'),{recursive:true,mode:0o700});
    await this.ensureCallback();
+   // A cancelled start must not write the workspace or spawn a child.
+   this.assertCurrent(generation);
    this.writeWorkspace(directory,tools);
-   this.password=randomBytes(24).toString('hex');
    const port=await freePort();
+   this.assertCurrent(generation);
+   this.password=randomBytes(24).toString('hex');
    this.port=port;
    const child=spawnCli(file,['serve','--port',String(port),'--hostname','127.0.0.1'],{
     cwd:directory,
@@ -488,6 +491,13 @@ export class OpencodeBridge implements ProviderBridge{
    this.disconnect(friendlyOpencodeError(error));
    throw error;
   }
+ }
+
+ /** Throws the cancellation error when a disconnect superseded this start; frees a loopback endpoint it created after that. */
+ private assertCurrent(generation:number):void{
+  if(generation===this.generation)return;
+  if(!this.child&&!this.connecting&&this.callback){this.callback.close();this.callback=null;this.callbackPort=0;}
+  throw Error('OpenCode connection cancelled.');
  }
 
  private async readVersion(file:string):Promise<string>{
