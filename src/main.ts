@@ -340,6 +340,7 @@ export default class Butler extends Plugin {
    nodeTimeout(()=>menu.showAtMouseEvent(event),0);
   };
   this.registerDomEvent(window,'contextmenu',pdfMenu,true);
+  this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{try{this.followPendingRename(file.path,oldPath);}catch(error){new Notice(friendlyError(error));}}));
   this.registerEvent(this.app.workspace.on('window-open',(_workspaceWindow,popout)=>this.registerDomEvent(popout,'contextmenu',pdfMenu,true)));
   this.app.workspace.onLayoutReady(()=>{
    if(this.welcomeStopped)return;
@@ -1172,6 +1173,23 @@ export default class Butler extends Plugin {
   return {skipped};
  }
 
+ /** Pending edits follow their note (or its folder) when it is renamed or moved, so Decline still reverts the right file. */
+ followPendingRename(path:string,oldPath:string){
+  let changed=false;
+  const pending=this.pending.map(batch=>{
+   const from=batch.edit.path;
+   if(batch.edit.create||this.resolvingEdits.has(batch)||(from!==oldPath&&!from.startsWith(oldPath+'/')))return batch;
+   const to=path+from.slice(oldPath.length);
+   if(!this.allowedEditable(to))return batch;
+   changed=true;
+   return {...batch,edit:{...batch.edit,path:to}};
+  });
+  if(!changed)return;
+  savePendingEdits(this.vaultStorage(),pending);
+  this.pending=pending;
+  this.view?.renderPendingEdits();
+ }
+
  async resolveEdit(batch:EditBatch, accept:boolean):Promise<boolean> {
   if (!this.pending.includes(batch) || this.resolvingEdits.has(batch)) return false;
   this.resolvingEdits.add(batch);
@@ -1199,7 +1217,8 @@ export default class Butler extends Plugin {
      }
     }
     for(const image of batch.images??[])this.stagedImages.delete(image.path);
-   }else if(!accept&&await this.currentText(batch.edit.path)!==batch.edit.before){
+   }else if(!accept&&await this.app.vault.adapter.exists(batch.edit.path)&&await this.currentText(batch.edit.path)!==batch.edit.before){
+    // A note deleted since the edit has nothing left to revert; declining only drops the record.
     await this.restoreEdit(batch.edit);
    }
    const pending = this.pending.filter(item => item!==batch);
