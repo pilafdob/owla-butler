@@ -232,3 +232,23 @@ test('Undo never trashes an identical file that was already in the vault',async(
   assert.deepEqual(trashed,[]);
  }finally{cleanup();}
 });
+
+test('a second staged image never reuses a path the attachment folder resolves to',async()=>{
+ const {butler,cleanup}=makeButler();
+ try{
+  butler.app.fileManager.getAvailablePathForAttachment=async(name:string)=>name==='owl-2.png'?'Attachments/owl.png':'Attachments/'+name;
+  butler.stagedImages.set('Attachments/owl.png',PNG);
+  assert.equal(await butler.imageDestination('Owl','png','A.md'),'Attachments/owl-3.png');
+ }finally{cleanup();}
+});
+
+test('a failed pending save keeps the staged bytes of a deferred edit for a retry',async()=>{
+ const {butler,cleanup}=makeButler();
+ try{
+  const batch=imageBatch();butler.pending=[batch];butler.stagedImages.set('Attachments/owl.png',PNG);
+  butler.vaultStorage=()=>'/dev/null/owla-no-such-dir';
+  await assert.rejects(butler.resolveEdit(batch,false));
+  assert.equal(butler.stagedImages.has('Attachments/owl.png'),true);
+  assert.deepEqual(butler.pending,[batch]);
+ }finally{cleanup();}
+});

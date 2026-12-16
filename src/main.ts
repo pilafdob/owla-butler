@@ -13,7 +13,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,missingTags,features,heavy,eligible,boundedText,changeText,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,chooseSmartAssistEngine,missingTags,features,heavy,eligible,boundedText,changeText,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -101,7 +101,7 @@ export default class Butler extends Plugin {
  private readonly writtenImages=new Map<string,string>();
  private applyingEdit = false;
  private pluginAccessRevision=0;
- private readonly resolvingEdits = new Set<EditBatch>();
+ readonly resolvingEdits = new Set<EditBatch>();
  pendingLoadError = '';
  readonly sessionAvailability=new SessionModelAvailability();
  routingHistory:RoutingHistoryData={};
@@ -727,17 +727,23 @@ export default class Butler extends Plugin {
  async disconnectProvider(provider:ProviderId=this.activeProvider){
   if(this.view?.isBusy())throw Error('Stop the current reply first.');
   this.prefs[`${provider}Connected`]=false;
+  const wasActive=this.activeProvider===provider;
   // The model-unavailability memory is a lasting account fact: only the
   // settings reset clears it, never a disconnect or a reload.
   this.view?.clearWarmup();
   this.view?.resetAssist();
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
-  if(this.activeProvider===provider){
+  if(this.autoProvider===provider)this.autoProvider=null;
+  if(this.fallbackProvider===provider)this.fallbackProvider=null;
+  if(wasActive||this.prefs.provider===provider){
    const next=PROVIDER_IDS.find(id=>id!==provider&&this.isProviderEnabled(id)&&this.prefs[`${id}Connected`]);
-   if(next)this.prefs.provider=next;
-   this.fallbackProvider=null;
+   if(next&&this.prefs.provider===provider)this.prefs.provider=next;
+   if(wasActive)this.fallbackProvider=null;
   }
+  clearRoutingCache();
+  this.applyFallback();
+  this.view?.refreshModel();
   this.refreshConnection();
   await this.save();
  }
@@ -1057,8 +1063,13 @@ export default class Butler extends Plugin {
   // An Image folder typed in another case (attachments for Attachments) resolves to the real folder on macOS and Windows.
   const setting=this.prefs.imageFolder,folder=setting?this.resolvedVaultFolder(setting)?.path??setting:'';
   const taken=(name:string)=>staged.includes(name.toLowerCase())||(!!folder&&!!this.app.vault.getAbstractFileByPath(folder+'/'+name));
-  const name=safeImageFileName(title,ext,taken);
-  const path=folder?folder+'/'+name:normalizePath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
+  let name=safeImageFileName(title,ext,taken),path=folder?folder+'/'+name:normalizePath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
+  const reserved:string[]=[];
+  for(let attempt=0;!folder&&this.stagedImages.has(path)&&attempt<50;attempt++){
+   reserved.push(name.toLowerCase(),path.slice(path.lastIndexOf('/')+1).toLowerCase());
+   name=safeImageFileName(title,ext,candidate=>taken(candidate)||reserved.includes(candidate.toLowerCase()));
+   path=normalizePath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
+  }
   this.assertImageDestination(path,ext);
   if(this.stagedImages.has(path))throw Error('Another staged image already uses '+path+'. Resolve it first.');
   return path;
@@ -1218,7 +1229,6 @@ export default class Butler extends Plugin {
       throw error;
      }
     }
-    for(const image of batch.images??[])this.stagedImages.delete(image.path);
    }else if(!accept&&await this.app.vault.adapter.exists(batch.edit.path)&&await this.currentText(batch.edit.path)!==batch.edit.before){
     // A note deleted since the edit has nothing left to revert; declining only drops the record.
     await this.restoreEdit(batch.edit);
@@ -1445,7 +1455,7 @@ export class ButlerView extends ItemView {
  private readonly sourceLinks=new Map<string,{path:string;fragment:string}>();
  private readonly editCards=new WeakMap<EditBatch,ChangeCardUpdate>();
  /** The review-area card of each pending note edit, rebuilt with the area. */
- private pendingCards=new Map<EditBatch,HTMLElement>();private decidingAll=false;
+ private pendingCards=new Map<EditBatch,HTMLElement>();private decidingAll=false;private undoing=false;private bulkButtons:HTMLButtonElement[]=[];
  /** A failure or staleness shown on a pending card; kept across review-area rebuilds. */
  private readonly cardProblems=new WeakMap<EditBatch,{state:CardState;message:string}>();
  private organizationSummary?:HTMLElement;
@@ -3357,8 +3367,11 @@ export class ButlerView extends ItemView {
  async undoLatest(){
   if (this.awaitingReview) {
    new Notice('Accept or decline pending changes first.');
-  } else if (this.latestUndo) await this.latestUndo();
-  else new Notice('No accepted edit to undo in this chat.');
+  } else if (this.latestUndo) {
+   if (this.undoing) return;
+   this.undoing = true;
+   try { await this.latestUndo(); } finally { this.undoing = false; }
+  } else new Notice('No accepted edit to undo in this chat.');
  }
 
  private removalBlocker(review:RemovalReview){
@@ -3433,9 +3446,9 @@ export class ButlerView extends ItemView {
      }
      try {
       await this.butler.restoreEdit(edit);
-      await this.butler.trashImages(batch);
       if (this.latestUndo === latest) this.latestUndo = null;
       changeCard?.('Edit undone', open, {undo:null});
+      try { await this.butler.trashImages(batch); } catch (e) { new Notice('The edit was undone, but the image file was kept: ' + friendlyError(e)); }
       return true;
      } catch (e) {
       new Notice(friendlyError(e));
@@ -3466,7 +3479,7 @@ export class ButlerView extends ItemView {
   let done = 0;
   try {
    for (const batch of [...this.butler.pendingEdits]) {
-    if (!this.butler.pendingEdits.includes(batch)) continue;
+    if (!this.butler.pendingEdits.includes(batch) || this.butler.resolvingEdits.has(batch)) continue;
     if (!await this.decideEdit(batch, keep)) break;
     done++;
    }
@@ -3493,7 +3506,7 @@ export class ButlerView extends ItemView {
   card.querySelector('.owla-state-pill')?.setText(CARD_STATE_LABEL[state]);
   card.querySelector('.owla-card-problem')?.remove();
   card.createEl('p', {text:message, cls:'owla-card-problem'});
-  for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = false;
+  for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = this.decidingAll || this.butler.resolvingEdits.has(batch);
  }
  private renderWordDiff(parent:HTMLElement, diff:WordDiff) {
   const body = parent.createDiv({cls:'owla-word-diff', attr:{'aria-label':'Changes: ' + wordCountLabel(diff)}});
@@ -3625,7 +3638,7 @@ export class ButlerView extends ItemView {
    }).open();
    return;
   }
-  this.pendingCards=new Map();
+  this.pendingCards=new Map();this.bulkButtons=[];
   const pendingEdits=this.butler.pendingEdits;
   if (pendingEdits.length > 1) {
    const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-label':'All pending edits'}});
@@ -3633,7 +3646,8 @@ export class ButlerView extends ItemView {
    const both = bar.createDiv('owla-bulk-actions');
    const acceptAll = both.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
-   acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy();
+   this.bulkButtons = [acceptAll, declineAll];
+   acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy() || this.butler.resolvingEdits.size>0;
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -3684,7 +3698,9 @@ export class ButlerView extends ItemView {
    accept.disabled = decline.disabled = this.decidingAll;
    const decide = async (keep:boolean) => {
     accept.disabled = decline.disabled = true;
-    await this.decideEdit(batch, keep);
+    for (const button of this.bulkButtons) button.disabled = true;
+    try { await this.decideEdit(batch, keep); }
+    finally { if (!this.decidingAll && !this.isBusy() && !this.butler.resolvingEdits.size) for (const button of this.bulkButtons) button.disabled = false; }
    };
    accept.onclick = () => void decide(true);
    decline.onclick = () => void decide(false);
@@ -3896,6 +3912,7 @@ export class ButlerView extends ItemView {
   const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
   const signal=this.assistAbort.signal;
   void this.butler.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal}).then(result=>{
+   if(!result&&!signal.aborted&&!chooseSmartAssistEngine(action==='tags'?'tagSuggestions':'quickActions',process.platform,!(action==='tags')&&process.platform==='darwin'&&siriSupported(),prefs))new Notice('Choose a Smart Assist model in settings to use Quick Actions.');
    if(!result||signal.aborted||!this.butler.allowedNote(path))return;
    const value=action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result);
    if(!value)return;
@@ -3907,7 +3924,7 @@ export class ButlerView extends ItemView {
     const label=action==='tags'?'Review tags':'Review title';
     const row=answer.createDiv('owla-assist owla-follow-ups');
     const button=row.createEl('button',{text:label,attr:{type:'button','aria-label':label}});
-    button.onclick=()=>{row.remove();void this.applyReplyAction(()=>suggestionEdit(action,path,before,value),answer,true);};
+    button.onclick=()=>{if(this.controller||this.awaitingReview){new Notice('Finish the current reply and resolve pending changes first.');return;}row.remove();void this.applyReplyAction(()=>suggestionEdit(action,path,before,value),answer,true);};
    }
    this.scrollToLatest(false);
   });
@@ -4585,7 +4602,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  if(this.canRestoreDraft()){this.restoreDraft(draft);if(replacing&&sentRow.isConnected)this.setMessageEdit({row:sentRow});// A failed Retry or edit is resent in place, not appended as a duplicate.
  this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));
@@ -4620,7 +4637,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   // The bridges know what was refused since the offers were collected: a
   // blocked OpenCode pool or plan leaves only its other models selectable.
   const offers=opts.offers.map(offer=>{
-   const baseModels=offer.provider==='opencode'||offer.provider==='hermes'?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
+   const baseModels=offer.provider==='opencode'?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
    return {...offer,models:baseModels.filter(m=>this.butler.sessionAvailability.available(offer.provider,modelKey(offer.provider,m)))};
   });
   if(choosesProvider){
