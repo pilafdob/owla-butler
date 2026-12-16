@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -12,6 +12,21 @@ test('elapsed labels clamp invalid and negative durations',()=>{
  assert.equal(formatElapsedLabel(-100,false),'Thinking · 0 s');
  assert.equal(formatElapsedLabel(Number.NaN,true),'Writing · 0 s');
  assert.equal(formatElapsedLabel(Number.POSITIVE_INFINITY,false),'Thinking · 0 s');
+});
+
+test('stream hand-off keeps followers pinned to the bottom',()=>{
+ assert.equal(anchoredScrollTop(true,600,1_000,400,50,20),600);
+ assert.equal(anchoredScrollTop(true,500,1_200,400,50,50),800,'new footer below the text is followed');
+ assert.equal(anchoredScrollTop(true,0,300,400,0,0),0,'short feed stays at the top');
+});
+
+test('stream hand-off keeps the reply text in place for readers who scrolled up',()=>{
+ assert.equal(anchoredScrollTop(false,300,2_000,400,120,96),276,'status line removed above the text');
+ assert.equal(anchoredScrollTop(false,300,2_000,400,120,150),330,'content inserted above the text');
+ assert.equal(anchoredScrollTop(false,300,2_000,400,120,120),300,'no shift leaves the position alone');
+ assert.equal(anchoredScrollTop(false,10,2_000,400,120,60),0,'never below zero');
+ assert.equal(anchoredScrollTop(false,1_590,2_000,400,0,40),1_600,'never past the bottom');
+ assert.equal(anchoredScrollTop(false,300,2_000,400,Number.NaN,40),300,'unmeasurable anchors do not move the feed');
 });
 
 test('near-bottom uses the distance after the viewport and defaults to 120 px',()=>{

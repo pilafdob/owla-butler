@@ -148,6 +148,11 @@
   white-space: pre-wrap;
 }
 
+/* The final reply renders hidden inside the same container before the streamed text leaves, holding height until laid out. */
+.owla-message-content:has(> .owla-reply-stage.is-rendering) { position: relative; }
+.owla-reply-stage.is-rendering { position: absolute; inset-inline: 0; top: 0; max-height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.owla-message-content.is-holding { min-height: var(--owla-reply-hold, 0); }
+
 .owla-message-content :is(h1, h2, h3, h4, h5, h6) {
   margin: 0.85em 0 0.3em;
   line-height: 1.25;
@@ -187,8 +192,8 @@
   border-inline-start: 2px solid var(--blockquote-border-color, var(--background-modifier-border));
 }
 
-.owla-message-content > :first-child { margin-top: 0; }
-.owla-message-content > :last-child { margin-bottom: 0; }
+:is(.owla-message-content, .owla-reply-stage) > :first-child { margin-top: 0; }
+:is(.owla-message-content, .owla-reply-stage) > :last-child { margin-bottom: 0; }
 
 .owla-message-content pre {
   max-width: 100%;
@@ -267,7 +272,7 @@
  align-items: center;
  gap: 6px;
  min-height: 18px;
- margin: 0 0 6px;
+ margin: 4px 0;
  color: var(--text-muted);
  font-size: var(--font-ui-smaller);
 }

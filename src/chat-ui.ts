@@ -184,6 +184,18 @@ export function isNearBottom(scrollTop:number,scrollHeight:number,clientHeight:n
  return scrollHeight-clientHeight-scrollTop<=Math.max(0,threshold);
 }
 
+/**
+ * Scroll position after a layout change in a reply. A reader who follows the latest message stays pinned to the
+ * bottom; anyone else keeps the anchor (the reply text) where it was on screen, so text above or below it that
+ * appears or collapses does not move what they are reading. Tops are viewport offsets measured before and after.
+ */
+export function anchoredScrollTop(follow:boolean,scrollTop:number,scrollHeight:number,clientHeight:number,anchorTopBefore:number,anchorTopAfter:number):number{
+ const max=Math.max(0,scrollHeight-clientHeight);
+ if(follow)return max;
+ const shift=Number.isFinite(anchorTopBefore)&&Number.isFinite(anchorTopAfter)?anchorTopAfter-anchorTopBefore:0;
+ return Math.min(max,Math.max(0,scrollTop+shift));
+}
+
 /** Drop the edited user message and every later turn, leaving earlier history intact. */
 export function truncateHistoryForEdit<T>(history:readonly T[],userIndex:number):T[]{
  if(!Number.isInteger(userIndex)||userIndex<0||userIndex>=history.length)return [...history];

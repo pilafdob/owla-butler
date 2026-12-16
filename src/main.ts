@@ -51,7 +51,7 @@ import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -1577,6 +1577,15 @@ export class ButlerView extends ItemView {
   const contentHeight=this.composer.scrollHeight;
   this.composer.setCssProps({'--owla-composer-height':Math.min(Math.max(60,contentHeight),maxHeight)+'px'});
   this.composer.toggleClass('is-scrollable',contentHeight>maxHeight);
+ }
+ /** Runs a layout change without moving what the reader sees: a follower stays pinned to the bottom, anyone else keeps the anchor where it was on screen. */
+ private keepScroll(anchor:HTMLElement,follow:boolean,mutate:()=>void){
+  if(!this.feed||!anchor.isConnected){mutate();return;}
+  const before=anchor.getBoundingClientRect().top;mutate();
+  const after=anchor.isConnected?anchor.getBoundingClientRect().top:before;
+  const top=anchoredScrollTop(follow,this.feed.scrollTop,this.feed.scrollHeight,this.feed.clientHeight,before,after);
+  if(Math.abs(top-this.feed.scrollTop)>=1)this.feed.scrollTop=top;
+  this.updateScrollLatest();
  }
  private updateScrollLatest(){
   if(!this.feed||!this.scrollLatestBtn)return;
@@ -3947,14 +3956,15 @@ export class ButlerView extends ItemView {
  if(keptAttachments&&!sentRow.querySelector('.owla-sent-attachments'))sentRow.insertBefore(keptAttachments,sentRow.querySelector('.owla-message-image'));
  const answer=this.feed.createDiv('owla-assistant');
  const heading=this.replyHeading(answer,true);
- const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});streamStatus.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=streamStatus.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});
- const disclosure=answer.createEl('details',{cls:'owla-working'});
- const summary=disclosure.createEl('summary',{text:'Working'});
- const activity=disclosure.createDiv('owla-activities');
  const content=answer.createDiv('owla-message-content');
  answer.createDiv('owla-tool-cards');
  const actions=answer.createDiv('owla-message-actions');
  const changes=answer.createDiv('owla-change-summary');
+ // Status and live activity sit below the reply text (where the footer lands), so collapsing them when streaming ends never shifts the text above.
+ const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});streamStatus.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=streamStatus.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});
+ const disclosure=answer.createEl('details',{cls:'owla-working'});
+ const summary=disclosure.createEl('summary',{text:'Working'});
+ const activity=disclosure.createDiv('owla-activities');
  const toolBlocks:ToolCallBlock[]=[];let firstTextAt:number|null=null;let activityFinalized=false;
  /** Live details block for one tool call; its content is what this.tool writes into. */
  const beginTool=(name:string)=>{
@@ -4005,6 +4015,16 @@ export class ButlerView extends ItemView {
  };
  this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);let streamTimer:ReturnType<typeof nodeTimeout>|undefined;const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
 const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
+// The final Markdown renders hidden inside the same content container before the streamed text is removed, holding min-height until laid out so the hand-off never collapses or jumps.
+const settleReply=async(markdown:string)=>{
+ const held=content.offsetHeight,stage=content.createDiv({cls:'owla-reply-stage is-rendering'});
+ try{await this.renderReply(stage,markdown,captured?.path);}catch(error){stage.remove();throw error;}
+ if(!content.isConnected){stage.remove();return;}
+ content.setCssProps({'--owla-reply-hold':held+'px'});
+ this.keepScroll(content,this.followLatest,()=>{content.addClass('is-holding');stream.remove();stage.removeClass('is-rendering');});
+ const release=()=>this.keepScroll(content,this.followLatest,()=>{content.removeClass('is-holding');content.setCssProps({'--owla-reply-hold':''});});
+ if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>window.requestAnimationFrame(release));else window.setTimeout(release,32);
+};
  try{
  this.annotationDrafts.clear();
  const {specs,pluginTurn}=this.butler.buildToolSpecs();
@@ -4412,7 +4432,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  text=result.text;
  if(signal.aborted||epoch!==this.attachmentEpoch||this.closing)throw Error('Stopped.');
  if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
- content.empty();
+ // The streamed text stays visible until the final Markdown replaces it below; emptying it here made the reply collapse during the review work and regrow.
  this.butler.recordExhaustion(provider);
  const switched=this.butler.applyFallback();
  let reviewStatus='';
@@ -4475,11 +4495,12 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  else if(pluginChanges.length)reviewStatus='Review the proposed plugin changes below.';
  if(!reviewStatus&&errors.length)reviewStatus='Some changes could not be proposed.';
  if(text.trim()){
-  await this.renderReply(content,text,captured?.path);
+  await settleReply(text);
   // The change cards below say what is pending; a second explanation line in the reply is noise.
  }else if(reviewStatus){
   text=reviewStatus;
-  content.createDiv({text});
+  stream.remove();
+   content.createDiv({text});
  }else throw Error(this.butler.providerName(provider)+' returned no answer. Your draft is preserved.');
  for(const error of errors)content.createDiv({text:error,cls:'owla-error'});
  if(signal.aborted||epoch!==this.attachmentEpoch||this.closing)throw Error('Stopped.');
@@ -4488,6 +4509,8 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
   this.pluginDrafts.set(change,update);
  }
  const footer=answer.createDiv('owla-reply-footer');
+  // Collapsing the activity and the status line above the reply must not move the reply text.
+  this.keepScroll(content,this.followLatest,()=>{
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartMs,firstTextAt));
  disclosure.removeClass('owla-working');
  disclosure.addClass('owla-sources');
@@ -4501,6 +4524,8 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  }
  if(!this.turnSources.size&&!result.sources.length&&!activity.childElementCount)disclosure.createDiv({text:'No sources or activity for this reply.'});
  footer.append(disclosure);
+  streamStatus.remove();
+  });
  if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);let imageBudget=2;for(const message of [...this.history].reverse())if(message.images){message.images=imageBudget?message.images.slice(-imageBudget):[];imageBudget-=message.images.length;if(!message.images.length)delete message.images;}if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.history=this.history.slice(-12);this.autoSaveCurrentChat();
  this.replyMessageActions(footer,answer,assistantEntry);
  this.assistReply(answer,heading,text);
@@ -4524,13 +4549,13 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  if(explained&&!signal.aborted){/* The notice above already says what happened. */}
  else if(signal.aborted){
   // A stop is the user's choice, not a failure: show the partial reply as Markdown and one quiet note.
-  if(text.trim()){content.empty();try{await this.renderReply(content,text,captured?.path);}catch{content.setText(text);}}
+  if(text.trim()){try{await settleReply(text);}catch{stream.remove();content.setText(text);}}
   content.createDiv({text:'Stopped',cls:'owla-stopped'});
  }else content.createDiv({text:message,cls:'owla-error'});
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));
