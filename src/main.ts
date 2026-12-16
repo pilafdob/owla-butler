@@ -1,5 +1,6 @@
 import {MiniWindow} from './mini-window';
-import {insertBelow,miniStack} from './mini';
+import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
+import {miniStack} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
 import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
@@ -15,7 +16,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,missingTags,features,heavy,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,missingTags,features,heavy,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -91,7 +92,7 @@ type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
-type QuickSource={path:string;before:string;selection:string;cursor:number;end:number|null;table?:boolean;leaf?:WorkspaceLeaf;doc:Document;x:number;y:number;current:()=>boolean};
+type QuickSource=QuickInput&{leaf?:WorkspaceLeaf;doc:Document;x:number;y:number;current:()=>boolean};
 export default class Butler extends Plugin {
  private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly geminiBridge=new GeminiBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
  /** Composer slash commands. Register further commands here. */
@@ -290,17 +291,27 @@ export default class Butler extends Plugin {
    const file=view.file;
    if(this.prefs.smartAssist&&this.prefs.quickActions&&file&&this.allowedNote(file.path)&&!isExcalidrawPath(file.path)){
     const path=file.path,main=view instanceof MarkdownView?view.editor:editor;
-    const populate=(sub:Menu)=>{
-     for(const action of Object.keys(quickActions) as QuickAction[]){
-      const tags=action==='tags';
-      if(tags&&!this.prefs.tagSuggestions)continue;
-      sub.addItem(entry=>{
-       const missing=tags&&!this.prefs.smartAssistProvider;
-       entry.setTitle(quickActions[action][0]+(missing?' (needs a model)':''))
-        .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(()=>{
+    const anchor=this.quickAnchor(editor,main);
+    const populate=(sub:Menu,items:QuickMenu)=>{
+     for(const item of items)sub.addItem(entry=>{
+      if('items' in item){
+       entry.setTitle(item.title);
+       if(item.title==='OWLA Quick Actions')entry.setIcon('owla-bird');
+       const nested=entry as typeof entry&{setSubmenu?:()=>Menu};
+       if(typeof nested.setSubmenu==='function')populate(nested.setSubmenu(),item.items);
+       else entry.onClick(event=>{
+        const next=new Menu();populate(next,item.items);
+        if('clientX' in event)next.showAtMouseEvent(event);
+        else next.showAtPosition({x:activeWindow.innerWidth/2,y:activeWindow.innerHeight/2});
+       });
+       return;
+      }
+      const {action}=item,missing=action==='tags'&&!this.prefs.smartAssistProvider;
+      entry.setTitle((item.title??quickActions[action][0])+(missing?' (needs a model)':''))
+       .setDisabled(missing).onClick(()=>{
          if(view.file!==file||file.path!==path||!this.allowedNote(path))return;
          try{
-          const anchor=this.quickAnchor(editor,main);
+          if(main.getValue()!==anchor.before)throw Error(changedNote);
           const cm=(editor as Editor&{cm?:EditorView}).cm;
           const host=cm?.dom??(view instanceof MarkdownView?view.containerEl:activeWindow.document.body);
           const rect=cm?.coordsAtPos(cm.state.selection.main.head)??host.getBoundingClientRect();
@@ -315,20 +326,9 @@ export default class Butler extends Plugin {
          }
          catch(error){new Notice(friendlyError(error));}
         });
-      });
-     }
-    };
-    menu.addItem(item=>{
-     const title='OWLA Quick Actions';
-     item.setTitle(title).setIcon('owla-bird');
-     const nested=item as typeof item&{setSubmenu?:()=>Menu};
-     if(typeof nested.setSubmenu==='function')populate(nested.setSubmenu());
-     else item.onClick(event=>{
-      const sub=new Menu();populate(sub);
-      if('clientX' in event)sub.showAtMouseEvent(event);
-      else sub.showAtPosition({x:activeWindow.innerWidth/2,y:activeWindow.innerHeight/2});
      });
-    });
+    };
+    populate(menu,[{title:'OWLA Quick Actions',items:quickMenu(anchor.selection,this.prefs.tagSuggestions,editor===main)}]);
    }
    const cell=view instanceof MarkdownView&&editor!==view.editor?this.tableCellLine(editor,view.editor):null;
    if(editor.getSelection()&&cell===null)menu.addItem(item=>item.setTitle('Add selection to OWLA Butler').setIcon('message-square-plus').onClick(()=>void this.selection(editor,view.file)));
@@ -832,7 +832,8 @@ export default class Butler extends Plugin {
   const table=line===null?null:tableAt(before,line);
   const cursor=table?main.posToOffset({line:table.start,ch:0}):main.posToOffset(main.getCursor());
   const end=editor===main?main.posToOffset(main.getCursor('to')):table?cursor+table.text.length:null;
-  return {before,selection,cursor,end,table:!!table};
+  const from=editor===main?main.posToOffset(main.getCursor('from')):null;
+  return {before,selection,cursor,from,end,table:!!table};
  }
  tableCellLine(cellEditor:Editor,main:Editor):number|null{
   const cellDom=(cellEditor as unknown as {cm?:{dom?:HTMLElement}}).cm?.dom;
@@ -1100,7 +1101,7 @@ export default class Butler extends Plugin {
   }
  }
  quickAction(action:QuickAction,source:QuickSource){
-  const {path,before,selection,cursor,end,doc,x,y,current}=source;
+  const {path,before,cursor,end,doc,x,y,current}=source;
   const allowed=()=>current()&&this.prefs.smartAssist&&this.prefs.quickActions&&this.allowedNote(path)&&
    (action!=='tags'||(this.prefs.tagSuggestions&&!!this.prefs.smartAssistProvider));
   if(!allowed())return;
@@ -1114,17 +1115,98 @@ export default class Butler extends Plugin {
   this.applyMotionPreference(doc);
   const panel=new MiniWindow(doc,path,slot,quickActions[action][0],x,y,current,()=>this.minis.delete(panel),source.leaf);
   this.minis.add(panel);
-  const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
+  const target=(name:string)=>{
+   const file=this.app.metadataCache.getFirstLinkpathDest(name,path);
+   return file&&file.path!==path&&file.basename===name&&this.allowedNote(file.path)?file.path:null;
+  };
+  const section=action==='links'?sectionAt(before,cursor):'';
+  const names=section?linkCandidates(section,this.app.vault.getMarkdownFiles()
+   .filter(file=>file.path!==path&&section.includes(file.basename)&&this.allowedNote(file.path)).map(file=>file.basename)).filter(target):[];
+  const valid=()=>allowed()&&names.every(target);
+  const {text,instructions}=quickPrompt(action,source,names);
   const {signal}=panel.controller;
-  let model='Smart Assist';
-  void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,allowed,
-   onModel:(id,key)=>{model=id==='siri'?(key==='pcc'?'Private Cloud Compute':'Apple on-device model'):this.providerName(id)+' · '+key;}
-  }).then(async result=>{
+  let model='Smart Assist',problem='';
+  const summarize=['whole','tldr','description'].includes(action);
+  const extract=action==='todos'||action==='dates';
+  const run=async(input:string,prompt:string):Promise<string|null>=>{
+   let limit=-1;
+   const result=await this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{
+    instructions:prompt,text:input,maxChars:replaces(action)?32000:2000,signal,allowed:valid,
+    overflow:replaces(action)||summarize||extract?(size)=>{limit=size;}:undefined,
+    onModel:(id,key)=>{model=id==='siri'?(key==='pcc'?'Private Cloud Compute':'Apple on-device model'):this.providerName(id)+' · '+key;}
+   });
+   if(limit<0)return result;
+   if(!limit||replaces(action)){problem='Text too long. Try a shorter selection.';return null;}
+   // Reduce complete chunks, including the tail, before asking for the final summary.
+   const parts:string[]=[];
+   while(input.length){
+    const chunk=boundedText(input,limit<16000);
+    const boundary=chunk.lastIndexOf('\n');
+    let size=boundary>chunk.length/2?boundary+1:chunk.length;
+    if(size<input.length&&/[\uD800-\uDBFF]/.test(input[size-1]))size--;
+    const piece=input.slice(0,size);
+    input=input.slice(size);
+    if(!piece.trim())continue;
+    const part=extract?await run(piece,prompt):await this.assist.run('quickActions',{
+     instructions:'Summarize this part of a note in one concise sentence.',text:piece,maxChars:300,signal,allowed:valid
+    });
+    if(!part)return null;
+    parts.push(part);
+   }
+   return extract?parts.join('\n'):run(parts.join('\n'),prompt);
+  };
+  if(action==='links'&&!names.length){panel.finish('OWLA');panel.body.createDiv({text:'No matching links found.'});return;}
+  void run(text,instructions).then(async result=>{
    if(signal.aborted)return;
    if(!allowed()){panel.close(true);return;}
    panel.finish(model);
    const value=result?(action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result)):'';
-   if(!value){panel.body.createDiv('owla-message-content').setText(result?'No new suggestion.':'No result. Check the Smart Assist model in settings.');return;}
+   if(!value){panel.body.createDiv('owla-message-content').setText(problem||(result?'No new suggestion.':'No result. Check the Smart Assist model in settings.'));return;}
+   if(action==='quiz'){
+    const pairs=quizPairs(value);
+    if(!pairs.length)panel.body.createDiv({text:'Could not read three questions. Try again.'});
+    for(const {question,answer} of pairs){
+     panel.body.createDiv({text:question});
+     const details=panel.body.createEl('details');
+     details.createEl('summary',{text:'Show answer'});
+     details.createDiv({text:answer});
+    }
+    return;
+   }
+   const buttons:HTMLButtonElement[]=[];
+   const propose=async(content:string)=>{
+    if(signal.aborted||buttons.some(button=>button.disabled))return;
+    buttons.forEach(button=>button.disabled=true);
+    const changes=panel.body.createDiv();
+    try{
+     if(!valid())throw Error('This action is no longer available.');
+     const edit=quickEdit(action,source,content,{parse:parseYaml,stringify:stringifyYaml},names);
+     const batch:EditBatch={edit,reasons:[edit.reason],deferred:true};
+     await this.applyProvisional(batch,signal,'mini');
+     if(signal.aborted){await this.resolveEdit(batch,false);return;}
+     if(action!=='dates')buttons.forEach(button=>button.remove());
+     panel.pending(()=>{void this.resolveEdit(batch,false);});
+     this.miniReview(panel,changes,batch,action==='links'?valid:undefined,action==='dates'?()=>buttons.forEach(button=>button.disabled=false):undefined);
+    }catch(error){
+     const message=friendlyError(error);
+     changes.createDiv({cls:message==='No to-dos found'||message==='No matching links found.'?'owla-message-content':'owla-error',text:message});
+     buttons.forEach(button=>button.disabled=false);
+    }
+   };
+   if(action==='dates'){
+    const list=panel.body.createEl('ul');
+    for(const line of value.split(/\r?\n/)){
+     const date=line.trim().match(/^[-*] +(.+)$/)?.[1];
+     if(!date)continue;
+     const item=list.createEl('li',{text:date+' '});
+     const button=item.createEl('button',{text:'Add as to-do'});
+     buttons.push(button);
+     button.onclick=()=>void propose(date);
+    }
+    if(!buttons.length)panel.body.createDiv({text:'No dates or deadlines found.'});
+    return;
+   }
+   if(!['section','whole','explain','title','tags'].includes(action)){await propose(value);return;}
    // An inert document keeps even detached HTML images from starting a fetch.
    try{
     const content=doc.implementation.createHTMLDocument().createElement('div');
@@ -1143,26 +1225,13 @@ export default class Butler extends Plugin {
    copy.onclick=()=>void doc.defaultView!.navigator.clipboard.writeText(value).then(()=>copy.setText('Copied'),()=>copy.setText('Copy failed'));
    const suggested=action==='tags'||action==='title';
    if(!suggested&&end===null)return;
-   const changes=panel.body.createDiv();
-   const propose=async()=>{
-    insert.disabled=true;
-    changes.empty();
-    try{
-     const edit=suggested?suggestionEdit(action,path,before,value):insertBelow(path,before,end??-1,value,source.table?'':selection);
-     const batch:EditBatch={edit,reasons:[edit.reason],deferred:true};
-     await this.applyProvisional(batch,signal,'mini');
-     if(signal.aborted){await this.resolveEdit(batch,false);return;}
-     insert.remove();
-     panel.pending(()=>{void this.resolveEdit(batch,false);});
-     this.miniReview(panel,changes,batch);
-    }catch(error){changes.createDiv({cls:'owla-error',text:friendlyError(error)});insert.disabled=false;}
-   };
-   const insert=actions.createEl('button',{text:suggested?'Review change':source.table?'Insert after table':'Insert below selection'});
-   insert.onclick=()=>void propose();
-   if(suggested)await propose();
+   const insert=actions.createEl('button',{text:suggested?'Review change':action==='whole'?'Insert':source.table?'Insert after table':'Insert below selection'});
+   buttons.push(insert);
+   insert.onclick=()=>void propose(value);
+   if(suggested)await propose(value);
   });
  }
- private miniReview(panel:MiniWindow,container:HTMLElement,batch:EditBatch){
+ private miniReview(panel:MiniWindow,container:HTMLElement,batch:EditBatch,valid?:()=>boolean,retry?:()=>void){
   const {edit}=batch;
   const card=editHeader(container,batch,this.prefs.smartAssist&&this.prefs.riskyEditWarning);
   const diff=editWordDiff(edit);
@@ -1179,10 +1248,18 @@ export default class Butler extends Plugin {
    let success=false;
    accept.disabled=decline.disabled=true;
    try{
-    if(keep)ready();
-    if(!await this.resolveEdit(batch,keep,ready))return;
+    const check=()=>{
+     ready();
+     if(valid&&!valid())throw Error('Link targets changed. Run the action again.');
+    };
+    if(keep){
+     check();
+     if(await this.currentText(edit.path)!==edit.before)throw Error(changedNote);
+    }
+    if(!await this.resolveEdit(batch,keep,check))return;
     success=true;
     panel.decided(keep);
+    if(!keep)retry?.();
     row.empty();
     problem.empty();
     const update=(state:CardState)=>{card.dataset.state=state;card.querySelector('.owla-state-pill')?.setText(CARD_STATE_LABEL[state]);};
@@ -1225,7 +1302,9 @@ export default class Butler extends Plugin {
     stage();
    }else if(batch.deferred){
     this.validateNoteEdit(batch.edit);
-    assertFresh(await this.currentText(batch.edit.path),batch.edit.before);
+    const current=await this.currentText(batch.edit.path);
+    if(mini&&current!==batch.edit.before)throw Error(changedNote);
+    assertFresh(current,batch.edit.before);
     stage();
    }else await this.apply(batch.edit,stage);
   } finally {
