@@ -255,3 +255,20 @@ test('UTF-8 saves fit the byte limit and files over 2,000,000 bytes are skipped'
   assert.throws(()=>store.rename(saved.id,'Too large'),/not found/);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('a chat of long non-Latin messages stays readable after auto-save', () => {
+ const root = mkdtempSync(join(tmpdir(), 'owla-chat-bytes-'));
+ try {
+  const store = new ChatStore(root);
+  const long = '日本語'.repeat(1990);
+  const messages = Array.from({length:90}, (_, i) => ({role:i % 2 ? 'assistant' : 'user', content:long + i, ...(i % 2 ? {} : {display:long})}));
+  const {chat} = store.saveAuto('CJK', messages);
+  assert.ok(statSync(join(root, 'saved-chats', chat.id + '.json')).size <= 2_000_000);
+  const listed = store.list();
+  assert.equal(listed.length, 1);
+  assert.ok(listed[0].messages.length >= 1 && listed[0].messages.length < 90);
+  assert.equal(listed[0].messages.at(-1)?.content, long + 89);
+  assert.equal(listed[0].truncated,true);
+  assert.equal(store.saveAuto('CJK', messages, chat.id).isNew, false);
+ } finally { rmSync(root, {recursive:true, force:true}); }
+});

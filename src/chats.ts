@@ -52,6 +52,7 @@ function serializeChat(chat:SavedChat){
   if(bytes>MAX_CHAT_BYTES)break;
   start--;
  }
+ if(start===chat.messages.length)throw Error('This chat is too large to save.');
  chat.messages=chat.messages.slice(start);
  return JSON.stringify(chat);
 }

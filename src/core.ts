@@ -411,6 +411,9 @@ export function revertRegion(before:string,after:string,current:string):string|n
   if(!needle)continue;
   const at=current.indexOf(needle);
   if(at<0||current.indexOf(needle,at+1)>=0)continue;
+  // At the start or end of the note there is no surrounding text on that side:
+  // a match that runs into a longer word in current is not this edit.
+  if((!left&&at>0&&word.test(current[at-1]))||(!right&&at+needle.length<current.length&&word.test(current[at+needle.length])))continue;
   return current.slice(0,at)+left+removed+right+current.slice(at+needle.length);
  }
  return null;
