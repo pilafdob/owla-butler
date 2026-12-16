@@ -166,3 +166,12 @@ test('rewriting the first exchange refreshes the automatic title and ignores lat
  assert.equal(requests.length,3);
  assert.equal(store.list()[0].title,'My title');
 });
+
+test('All chats opens History from an empty Home',()=>{
+ const {elements,view}=renderHome([]);
+ const buttons=elements.filter(el=>el.tag==='button');
+ assert.deepEqual(buttons.map(el=>el.text),['All chats']);
+ let opened=false;view.openChatHistory=()=>{opened=true;};
+ buttons[0].onclick();
+ assert.equal(opened,true);
+});

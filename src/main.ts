@@ -3788,16 +3788,17 @@ export class ButlerView extends ItemView {
   const brand=home.createDiv('owla-home-brand owla-enter');
   setIcon(brand.createSpan({cls:'owla-home-bird',attr:{'aria-hidden':'true'}}),'owla-bird');
   brand.createSpan({text:'OWLA Butler',cls:'owla-home-name'});
-  if(!chats.length)return;
-  home.createDiv({text:'Recent chats',cls:'owla-home-label owla-enter',attr:{id:'owla-home-recent'}});
-  const list=home.createDiv({cls:'owla-home-recent',attr:{role:'group','aria-labelledby':'owla-home-recent'}});
-  for(const chat of chats){
-   const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button','aria-label':'Open chat: '+chat.title}});
-   row.createSpan({text:chat.title,cls:'owla-home-title'});
-   row.createSpan({text:chatRowDate(chat.updated),cls:'owla-home-date'});
-   row.onclick=()=>void this.openChat(chat);
+  if(chats.length){
+   home.createDiv({text:'Recent chats',cls:'owla-home-label owla-enter',attr:{id:'owla-home-recent'}});
+   const list=home.createDiv({cls:'owla-home-recent',attr:{role:'group','aria-labelledby':'owla-home-recent'}});
+   for(const chat of chats){
+    const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button','aria-label':'Open chat: '+chat.title}});
+    row.createSpan({text:chat.title,cls:'owla-home-title'});
+    row.createSpan({text:chatRowDate(chat.updated),cls:'owla-home-date'});
+    row.onclick=()=>void this.openChat(chat);
+   }
   }
-  const all=list.createEl('button',{text:'All chats',cls:'owla-home-row owla-home-all owla-enter',attr:{type:'button','aria-haspopup':'dialog'}});
+  const all=home.createEl('button',{text:'All chats',cls:'owla-home-row owla-home-all owla-enter',attr:{type:'button','aria-haspopup':'dialog'}});
   all.onclick=()=>this.openChatHistory();
  }
  private hasChatMessages(){return this.history.length>0||!!this.feed?.querySelector('.owla-user');}
