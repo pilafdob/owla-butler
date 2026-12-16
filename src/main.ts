@@ -5491,7 +5491,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     this.butler.prefs.imageFolder=folder;await this.butler.save();
    }));
   }},
-  {name:'Include NonCommercial and NoDerivatives images',desc:'Off: only public domain, CC0, CC BY and CC BY-SA images. On: also CC BY-NC, CC BY-ND and their combinations, which limit how you may use or change the image.',visible:general(()=>this.butler.prefs.imageSearch),render:setting=>{
+  {name:'Include NonCommercial and NoDerivatives images',desc:'Also show images whose licences forbid commercial use or sharing edited versions. Use them in personal notes and check the licence before selling or publishing your work.',visible:general(()=>this.butler.prefs.imageSearch),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.imageRestrictedLicenses).onChange(async value=>{this.butler.prefs.imageRestrictedLicenses=value;await this.butler.save();}));
   }},
   {name:'Reduce motion',desc:'Turn off OWLA animations, such as streamed text coming into focus and cards rising into place. Your system setting to reduce motion is always respected too.',visible:general(),render:setting=>{
