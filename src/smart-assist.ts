@@ -169,6 +169,18 @@ export function acceptedEditSummary(summary:string|null|undefined,promptText:str
  const diffBody=(noteMatch?promptText.slice(noteMatch[0].length):promptText).replace(/<\/?(?:before|after|change)>/gi,' ');
  const source=summaryTokens(diffBody),known=new Set(source);
  const sourceNumbers=new Set(diffBody.match(/\p{N}+/gu)??[]);
+ // "old → new": the old side must come from a before text, the new side from an after text, and they must differ.
+ const arrow=line.split(/\s*(?:→|->|=>)\s*/);
+ if(arrow.length===2){
+  const raw=noteMatch?promptText.slice(noteMatch[0].length):promptText;
+  const before=new Set(summaryTokens((raw.match(/<before>[\s\S]*?<\/before>/gi)??[]).join(' ').replace(/<\/?before>/gi,' ')));
+  const after=new Set(summaryTokens((raw.match(/<after>[\s\S]*?<\/after>/gi)??[]).join(' ').replace(/<\/?after>/gi,' ')));
+  const specific=(text:string)=>summaryTokens(text).filter(token=>!SUMMARY_GENERIC.has(token)&&!pathTokens.has(token));
+  const left=specific(arrow[0]),right=specific(arrow[1]);
+  if(!left.length||!right.length||left.join(' ')===right.join(' '))return null;
+  const has=(side:Set<string>,token:string)=>side.has(token)||[...side].some(word=>word.includes(token));
+  if(!left.every(token=>has(before,token))||!right.every(token=>has(after,token)))return null;
+ }
  const tokens=summaryTokens(line);
  if(tokens.some(token=>/^\p{N}+$/u.test(token)&&!sourceNumbers.has(token)))return null;
  const content=tokens.filter(token=>!/^\p{N}+$/u.test(token)&&token.length>=3&&!SUMMARY_GENERIC.has(token)&&!pathTokens.has(token));

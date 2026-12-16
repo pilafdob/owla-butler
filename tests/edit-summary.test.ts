@@ -78,3 +78,12 @@ test('edit summary drops empty, self-talk and ungrounded answers',()=>{
  assert.equal(acceptedEditSummary('Changes 2 to 6',year.text),null,'substring digits do not match a different number');
  assert.equal(acceptedEditSummary('Updates 20 in plan',year.text),null);
 });
+
+test('arrow summaries must name the real old and new text',()=>{
+ const prompt='Note: Ferry notes.md\n<change>\n<before>The ferry leaves at eight.</before>\n<after>The ferry leaves at 08:00.</after>\n</change>';
+ assert.equal(acceptedEditSummary('08:00 → 08:00',prompt),null,'both sides equal');
+ assert.equal(acceptedEditSummary('Ferry → 08:00',prompt),null,'the note name is not the old text');
+ assert.equal(acceptedEditSummary('eight → 08:00',prompt),'eight → 08:00');
+ assert.equal(acceptedEditSummary('08:00 → eight',prompt),null,'reversed');
+ assert.equal(acceptedEditSummary('nine → 08:00',prompt),null,'old side not in the note');
+});
