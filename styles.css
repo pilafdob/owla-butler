@@ -825,6 +825,7 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::after,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::before,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::after { animation: none; transition: none; }
+body.owla-reduce-motion .owla-stream-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text-muted); }
 /* Copy and Edit hang from the bubble's lower edge, so they never cover the message's words. */
 @media (hover: hover) {
  .owla-user { margin-bottom: 16px; }

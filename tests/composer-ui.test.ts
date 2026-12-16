@@ -33,3 +33,8 @@ test('chat selectors only inspect direct children and expanded sidebars use visi
  assert.ok(css.includes(':has(> .owla-activities:not(:empty))'));
  for(const side of ['left','right'])assert.ok(css.includes('.workspace-split.mod-'+side+'-split:not(.is-sidedock-collapsed).owla-chat-visible'));
 });
+
+test('reduce motion resets the stream label gradient to plain muted text',()=>{
+ const css=readFileSync('styles.css','utf8');
+ assert.match(css,/body\.owla-reduce-motion\s+\.owla-stream-label\s*\{[^}]*background:\s*none[^}]*background-clip:\s*border-box[^}]*color:\s*var\(--text-muted\)/);
+});
