@@ -1,0 +1,57 @@
+# Retries CI jobs that never got a runner, and labels them when they still don't.
+#
+# GitHub cancels a job that no hosted runner picks up (macOS arm64 runners are
+# sometimes short of capacity: "The job was not acquired by Runner of type
+# hosted even after multiple attempts"). That is not a test result, so when a
+# "Check plugin" run ends with such a job, this re-runs the run's failed and
+# cancelled jobs, up to two more attempts. If the last attempt still has a job
+# that never started, it adds a neutral "Runner unavailable" check to the commit
+# naming the jobs that did not run, so it reads as "not run" rather than as a
+# test failure.
+#
+# Only jobs that were cancelled before any step ran count. A job that started
+# and failed (a real test failure) is never retried and stays red. A job that
+# never ran also proves nothing: its platform's tests did not run on that
+# commit, so a genuine macOS or Windows failure can stay hidden until a later
+# run gets a runner.
+name: Retry CI jobs without a runner
+on:
+  workflow_run:
+    workflows: [Check plugin]
+    types: [completed]
+permissions:
+  actions: write
+  checks: write
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Find jobs that never got a runner
+        id: find
+        run: |
+          gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "cancelled" and ((.steps // []) | length) == 0) | .name] | join(", ")' > unstarted.txt
+          names="$(cat unstarted.txt)"
+          echo "Jobs that never started in attempt $ATTEMPT: ${names:-none}"
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+      - name: Re-run the run (attempts 1 and 2)
+        if: steps.find.outputs.names != '' && fromJSON(github.event.workflow_run.run_attempt) < 3
+        run: gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+      - name: Report jobs that never ran (last attempt)
+        if: steps.find.outputs.names != '' && fromJSON(github.event.workflow_run.run_attempt) >= 3
+        env:
+          NAMES: ${{ steps.find.outputs.names }}
+        run: |
+          summary="No hosted runner picked up: $NAMES, after 3 attempts ($RUN_URL). Their tests did not run on this commit: this is not a pass and not a test failure. Re-run the run when runners are available."
+          gh api -X POST "repos/$REPO/check-runs" -f name='Runner unavailable' -f head_sha="$HEAD_SHA" \
+            -f status=completed -f conclusion=neutral \
+            -f 'output[title]=Tests not run: no runner' -f "output[summary]=$summary"
+          echo "::warning::$summary"
