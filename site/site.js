@@ -445,6 +445,602 @@
     demo.dataset.ready = 'true';
   }
 
+  /* ---------- OWLA Quick Actions mini windows ----------
+     Simulated in this page: nothing is sent anywhere. Up to three movable mini windows
+     can stay open at once; a fourth closes the oldest. On phones (< 700 px) windows stack
+     under the note and dragging is off. */
+  var qa = document.querySelector('[data-qa]');
+  if (qa) {
+    var qaWorkspace = qa.querySelector('[data-qa-workspace]');
+    var qaLayer = qa.querySelector('[data-qa-layer]');
+    var qaToggle = qa.querySelector('[data-qa-toggle]');
+    var qaSubmenu = qa.querySelector('[data-qa-submenu]');
+    var qaStatus = qa.querySelector('[data-qa-status]');
+    var qaReset = qa.querySelector('[data-qa-reset]');
+    var narrowQa = window.matchMedia('(max-width: 699px)');
+    var qaRegions = {};
+    var qaInitial = {};
+    qa.querySelectorAll('[data-qa-region]').forEach(function (el) {
+      var key = el.dataset.qaRegion;
+      qaRegions[key] = el;
+      qaInitial[key] = { html: el.innerHTML, hidden: el.hidden };
+    });
+
+    var QA = {
+      explain: {
+        title: 'Explain or define selection',
+        kind: 'read',
+        html: '<p>A first-flush diverter is a small side chamber on a downspout that traps the first few litres of rain from a roof. Because the earliest runoff carries most of the dust, pollen and leaf grit, diverting it keeps cleaner water flowing into the storage tank.</p>',
+        plain: 'A first-flush diverter is a small side chamber on a downspout that traps the first few litres of rain from a roof. Because the earliest runoff carries most of the dust, pollen and leaf grit, diverting it keeps cleaner water flowing into the storage tank.'
+      },
+      'sum-section': {
+        title: 'Summarize: This section',
+        kind: 'read',
+        html: '<p>The cistern setup uses a first-flush diverter to keep early, dirty roof runoff out of the tank, which reduces sediment at the bottom and keeps the mesh filter clear longer.</p>',
+        plain: 'The cistern setup uses a first-flush diverter to keep early, dirty roof runoff out of the tank, which reduces sediment at the bottom and keeps the mesh filter clear longer.'
+      },
+      'sum-note': {
+        title: 'Summarize: Whole note',
+        kind: 'read',
+        html: '<p>This note describes a 1,000 L rainwater cistern protected by a 20 L first-flush diverter and a 1 mm stainless leaf screen, with maintenance scheduled for 14 May.</p>',
+        plain: 'This note describes a 1,000 L rainwater cistern protected by a 20 L first-flush diverter and a 1 mm stainless leaf screen, with maintenance scheduled for 14 May.'
+      },
+      'sum-tldr': {
+        title: 'TL;DR line',
+        kind: 'edit',
+        region: 'tldr',
+        words: '+15 −0 words',
+        parts: [['a', '**TL;DR:** A 1,000 L rainwater cistern with a 20 L first-flush diverter; next valve flush on 14 May.']],
+        afterHtml: '<strong>TL;DR:</strong> A 1,000 L rainwater cistern with a 20 L first-flush diverter; next valve flush on 14 May.'
+      },
+      'sum-quiz': {
+        title: 'Quiz me',
+        kind: 'read',
+        html: '<ol class="qa-mini-list"><li><strong>What does the first-flush diverter keep out?</strong> Leaves, pollen and roof grit from the initial runoff.</li><li><strong>How large is the diverter?</strong> 20 L, feeding a 1,000 L cistern tank.</li><li><strong>When is the next maintenance check?</strong> 14 May, before summer rain.</li></ol>',
+        plain: '1. What does the first-flush diverter keep out? Leaves, pollen and roof grit from the initial runoff.\n2. How large is the diverter? 20 L, feeding a 1,000 L cistern tank.\n3. When is the next maintenance check? 14 May, before summer rain.'
+      },
+      'edit-rewrite': {
+        title: 'Rewrite clearly',
+        kind: 'edit',
+        region: 'sel',
+        words: '+14 −17 words',
+        parts: [['s', 'A first-flush diverter '], ['d', 'directs the intial roof runoff away from the cistern before clean water enters the tank. This prevents'], ['a', 'routes early roof runoff away from the tank so clean water fills the cistern. It keeps'], ['s', ' leaves, pollen and roof grit from '], ['d', 'setling at the bottom and keeps the mesh filter clear longer.'], ['a', 'settling inside and helps the mesh filter stay clear.']],
+        afterHtml: 'A first-flush diverter routes early roof runoff away from the tank so clean water fills the cistern. It keeps leaves, pollen and roof grit from settling inside and helps the mesh filter stay clear.'
+      },
+      'edit-spelling': {
+        title: 'Fix spelling & grammar',
+        kind: 'edit',
+        region: 'sel',
+        words: '+2 −2 words',
+        parts: [['s', 'A first-flush diverter directs the '], ['d', 'intial'], ['a', 'initial'], ['s', ' roof runoff away from the cistern before clean water enters the tank. This prevents leaves, pollen and roof grit from '], ['d', 'setling'], ['a', 'settling'], ['s', ' at the bottom and keeps the mesh filter clear longer.']],
+        afterHtml: 'A first-flush diverter directs the initial roof runoff away from the cistern before clean water enters the tank. This prevents leaves, pollen and roof grit from settling at the bottom and keeps the mesh filter clear longer.'
+      },
+      'edit-tone': {
+        title: 'Tone: More casual',
+        kind: 'edit',
+        region: 'sel',
+        words: '+16 −19 words',
+        parts: [['s', 'A first-flush diverter '], ['d', 'directs the intial roof runoff away from the cistern before clean water enters the tank. This prevents'], ['a', 'sends the first dirty splash off the roof aside so only clean rain reaches the tank. That stops'], ['s', ' leaves, pollen and roof grit from '], ['d', 'setling at the bottom and keeps the mesh filter clear longer.'], ['a', 'building up at the bottom and keeps the mesh clear.']],
+        afterHtml: 'A first-flush diverter sends the first dirty splash off the roof aside so only clean rain reaches the tank. That stops leaves, pollen and roof grit from building up at the bottom and keeps the mesh clear.'
+      },
+      'edit-translate': {
+        title: 'Translate',
+        kind: 'edit',
+        region: 'sel',
+        words: '+32 −34 words',
+        note: 'English and German only: detected English and translated to German.',
+        parts: [['d', 'A first-flush diverter directs the intial roof runoff away from the cistern before clean water enters the tank. This prevents leaves, pollen and roof grit from setling at the bottom and keeps the mesh filter clear longer.'], ['a', 'Ein Laubabscheider mit Vorlaufumlenkung leitet das erste Dachwasser an der Zisterne vorbei, bevor sauberes Wasser in den Tank fließt. So setzen sich Blätter, Pollen und Dachschmutz nicht am Boden ab, und das Sieb bleibt länger frei.']],
+        afterHtml: 'Ein Laubabscheider mit Vorlaufumlenkung leitet das erste Dachwasser an der Zisterne vorbei, bevor sauberes Wasser in den Tank fließt. So setzen sich Blätter, Pollen und Dachschmutz nicht am Boden ab, und das Sieb bleibt länger frei.'
+      },
+      'edit-bullets': {
+        title: 'Bullet list',
+        kind: 'edit',
+        region: 'sel',
+        words: '+4 −2 words',
+        parts: [['a', '- '], ['s', 'First-flush diverter directs initial roof runoff away from the cistern.\n'], ['a', '- '], ['s', 'Keeps leaves, pollen and roof grit from settling at the bottom.\n'], ['a', '- '], ['s', 'Keeps the mesh filter clear longer.']],
+        afterHtml: '<ul class="n-ul"><li>First-flush diverter directs initial roof runoff away from the cistern.</li><li>Keeps leaves, pollen and roof grit from settling at the bottom.</li><li>Keeps the mesh filter clear longer.</li></ul>'
+      },
+      'edit-table': {
+        title: 'List to table',
+        kind: 'edit',
+        instant: true,
+        region: 'list',
+        words: '+14 −3 words',
+        note: 'Built by code, not a model: "Key: value" items become two columns.',
+        parts: [['a', '| Item | Value |\n| --- | --- |\n| '], ['s', 'Cistern tank'], ['d', ':'], ['a', ' |'], ['s', ' 1,000 L'], ['a', ' |'], ['s', '\n'], ['a', '| '], ['s', 'First-flush diverter'], ['d', ':'], ['a', ' |'], ['s', ' 20 L'], ['a', ' |'], ['s', '\n'], ['a', '| '], ['s', 'Leaf screen'], ['d', ':'], ['a', ' |'], ['s', ' 1 mm stainless mesh'], ['a', ' |']],
+        afterHtml: '<table class="n-table"><thead><tr><th scope="col">Item</th><th scope="col">Value</th></tr></thead><tbody><tr><td>Cistern tank</td><td>1,000 L</td></tr><tr><td>First-flush diverter</td><td>20 L</td></tr><tr><td>Leaf screen</td><td>1 mm stainless mesh</td></tr></tbody></table>'
+      },
+      'org-title': {
+        title: 'Suggest title',
+        kind: 'edit',
+        region: 'title',
+        words: '+3 −1 words',
+        parts: [['s', 'Rainwater '], ['d', 'Collection'], ['a', 'Cistern and First-Flush Setup']],
+        afterHtml: 'Rainwater Cistern and First-Flush Setup'
+      },
+      'org-heading': {
+        title: 'Suggest heading',
+        kind: 'edit',
+        region: 'heading',
+        words: '+3 −2 words',
+        parts: [['d', 'Cistern setup'], ['a', 'First-flush filtration']],
+        afterHtml: 'First-flush filtration'
+      },
+      'org-tags': {
+        title: 'Suggest tags',
+        kind: 'edit',
+        region: 'tags',
+        words: '+3 −0 tags',
+        note: 'Adds only tags the note does not already have.',
+        parts: [['s', 'tags: [rainwater'], ['a', ', cistern, garden, filtration'], ['s', ']']],
+        afterHtml: '<span class="qa-tag">rainwater</span><span class="qa-tag">cistern</span><span class="qa-tag">garden</span><span class="qa-tag">filtration</span>'
+      },
+      'org-links': {
+        title: 'Suggest links',
+        kind: 'edit',
+        region: 'sel',
+        words: '+2 −0 links',
+        note: 'Wraps only whole, literal note names in prose (at most 5).',
+        parts: [['s', 'A first-flush diverter directs the intial roof runoff away from the '], ['a', '[['], ['s', 'cistern'], ['a', ']]'], ['s', ' before clean water enters the tank. This prevents leaves, pollen and roof grit from setling at the bottom and keeps the '], ['a', '[['], ['s', 'mesh filter'], ['a', ']]'], ['s', ' clear longer.']],
+        afterHtml: 'A first-flush diverter directs the intial roof runoff away from the <span class="qa-link">cistern</span> before clean water enters the tank. This prevents leaves, pollen and roof grit from setling at the bottom and keeps the <span class="qa-link">mesh filter</span> clear longer.'
+      },
+      'org-desc': {
+        title: 'Frontmatter description',
+        kind: 'edit',
+        region: 'desc',
+        words: '+14 −0 words',
+        parts: [['a', 'description: Notes on a 1,000 L rainwater cistern, first-flush diverter and May valve maintenance.']],
+        afterHtml: 'Notes on a 1,000 L rainwater cistern, first-flush diverter and May valve maintenance.'
+      },
+      'org-todos': {
+        title: 'Extract to-dos',
+        kind: 'edit',
+        region: 'todos',
+        words: '+4 −0 words',
+        parts: [['a', '- [ ] Flush the diverter valve on 14 May\n- [ ] Inspect the leaf screen before summer rain']],
+        afterHtml: '<ul class="n-ul n-tasks"><li><span class="box" aria-hidden="true"></span>Flush the diverter valve on 14 May</li><li><span class="box" aria-hidden="true"></span>Inspect the leaf screen before summer rain</li></ul>'
+      },
+      'org-dates': {
+        title: 'Dates & deadlines',
+        kind: 'read',
+        html: '<ul class="qa-mini-list"><li><strong>14 May</strong>: flush the diverter valve and inspect the leaf screen before summer rain.</li></ul>',
+        plain: '14 May: flush the diverter valve and inspect the leaf screen before summer rain.'
+      }
+    };
+
+    var openWins = [];
+    var zTop = 10;
+    var cascade = [{ left: 24, top: 204 }, { left: 66, top: 136 }, { left: 108, top: 258 }];
+    var cascadeIdx = 1;
+
+    var announce = function (msg) { if (qaStatus) qaStatus.textContent = msg; };
+    var updateResetVisibility = function () {
+      if (!qaReset) return;
+      var dirty = Object.keys(qaRegions).some(function (k) {
+        return qaRegions[k].innerHTML !== qaInitial[k].html || qaRegions[k].hidden !== qaInitial[k].hidden;
+      });
+      qaReset.hidden = !dirty;
+    };
+    var markMenu = function (id, on) {
+      var btn = qa.querySelector('[data-qa-action="' + id + '"]');
+      if (btn) btn.classList.toggle('is-open', on);
+    };
+    var bringToFront = function (win) {
+      win.el.style.zIndex = String(++zTop);
+    };
+    var flashRegion = function (el) {
+      el.classList.remove('qa-changed');
+      void el.offsetWidth;
+      el.classList.add('qa-changed');
+    };
+    var buildWdiff = function (parts) {
+      var box = document.createElement('div');
+      box.className = 'wdiff';
+      parts.forEach(function (p) {
+        if (p[0] === 's') box.appendChild(document.createTextNode(p[1]));
+        else {
+          var tag = document.createElement(p[0] === 'a' ? 'ins' : 'del');
+          tag.textContent = p[1];
+          box.appendChild(tag);
+        }
+      });
+      return box;
+    };
+    var makeCrow = function (state, pillText, statusText, withUndo) {
+      var crow = document.createElement('div');
+      crow.className = 'crow';
+      crow.dataset.state = state;
+      var main = document.createElement('span');
+      main.className = 'crow-main';
+      main.innerHTML = '<svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg>';
+      var text = document.createElement('span');
+      text.className = 'crow-text';
+      var path = document.createElement('span');
+      path.className = 'crow-path';
+      path.textContent = 'Rainwater Collection.md';
+      var line = document.createElement('span');
+      line.className = 'crow-line';
+      var pill = document.createElement('span');
+      pill.className = 'pill';
+      pill.textContent = pillText;
+      line.appendChild(pill);
+      if (statusText) {
+        var st = document.createElement('span');
+        st.textContent = statusText;
+        line.appendChild(st);
+      }
+      text.appendChild(path);
+      text.appendChild(line);
+      main.appendChild(text);
+      crow.appendChild(main);
+      if (withUndo) {
+        var u = document.createElement('button');
+        u.type = 'button';
+        u.className = 'undo-icon';
+        u.setAttribute('data-qa-undo', '');
+        u.setAttribute('aria-label', 'Undo this change');
+        u.title = 'Undo';
+        u.innerHTML = '<svg width="16" height="16" aria-hidden="true"><use href="#i-undo"/></svg>';
+        crow.appendChild(u);
+      }
+      return crow;
+    };
+
+    var removeWin = function (win, returnFocus) {
+      clearInterval(win.timer);
+      clearTimeout(win.doneTimer);
+      var idx = openWins.indexOf(win);
+      if (idx >= 0) openWins.splice(idx, 1);
+      if (win.el.parentNode) win.el.parentNode.removeChild(win.el);
+      markMenu(win.id, false);
+      if (returnFocus) {
+        var trigger = qa.querySelector('[data-qa-action="' + win.id + '"]');
+        if (trigger) trigger.focus();
+      }
+    };
+
+    var requestClose = function (win, returnFocus) {
+      if (win.state === 'pending') {
+        var confirmBox = win.el.querySelector('[data-qa-confirm]');
+        if (confirmBox && confirmBox.hidden) {
+          confirmBox.hidden = false;
+          var discardBtn = confirmBox.querySelector('[data-qa-discard]');
+          if (discardBtn) discardBtn.focus();
+          announce('Discard pending change for ' + win.spec.title + '?');
+          return;
+        }
+      }
+      removeWin(win, returnFocus);
+      announce('Closed ' + win.spec.title + '.');
+    };
+
+    var wireWindow = function (win) {
+      var el = win.el;
+      var head = el.querySelector('[data-qa-drag]');
+      bringToFront(win);
+
+      el.addEventListener('pointerdown', function () { bringToFront(win); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          requestClose(win, true);
+        }
+      });
+
+      if (head) {
+        var drag = null;
+        head.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 || e.target.closest('button') || narrowQa.matches) return;
+          drag = {
+            id: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: el.offsetLeft,
+            origTop: el.offsetTop
+          };
+          el.classList.add('is-dragging');
+          head.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        });
+        head.addEventListener('pointermove', function (e) {
+          if (!drag || e.pointerId !== drag.id) return;
+          var maxL = Math.max(8, qaWorkspace.clientWidth - el.offsetWidth - 8);
+          var maxT = Math.max(8, qaWorkspace.clientHeight - el.offsetHeight - 8);
+          var nextL = Math.min(maxL, Math.max(8, drag.origLeft + (e.clientX - drag.startX)));
+          var nextT = Math.min(maxT, Math.max(8, drag.origTop + (e.clientY - drag.startY)));
+          el.style.left = nextL + 'px';
+          el.style.top = nextT + 'px';
+        });
+        var endDrag = function (e) {
+          if (!drag || e.pointerId !== drag.id) return;
+          el.classList.remove('is-dragging');
+          try { head.releasePointerCapture(e.pointerId); } catch (err) {}
+          drag = null;
+        };
+        head.addEventListener('pointerup', endDrag);
+        head.addEventListener('pointercancel', endDrag);
+      }
+
+      el.addEventListener('click', function (e) {
+        var btn = e.target.closest('button');
+        if (!btn || !el.contains(btn)) return;
+        if (btn.hasAttribute('data-qa-close')) {
+          requestClose(win, false);
+        } else if (btn.hasAttribute('data-qa-discard')) {
+          removeWin(win, true);
+          announce('Discarded change and closed ' + win.spec.title + '.');
+        } else if (btn.hasAttribute('data-qa-keep')) {
+          var confirmBox = el.querySelector('[data-qa-confirm]');
+          if (confirmBox) confirmBox.hidden = true;
+          var acceptBtn = el.querySelector('[data-qa-accept]');
+          if (acceptBtn) acceptBtn.focus();
+          announce('Kept pending change for ' + win.spec.title + '.');
+        } else if (btn.hasAttribute('data-qa-accept')) {
+          var regionEl = qaRegions[win.spec.region];
+          if (!regionEl) return;
+          win.beforeHtml = regionEl.innerHTML;
+          win.beforeHidden = regionEl.hidden;
+          if (win.spec.region === 'desc' && qaRegions['desc-row']) {
+            win.beforeRowHidden = qaRegions['desc-row'].hidden;
+            qaRegions['desc-row'].hidden = false;
+          }
+          regionEl.hidden = false;
+          regionEl.innerHTML = win.spec.afterHtml;
+          win.afterHtml = regionEl.innerHTML;
+          flashRegion(regionEl);
+          win.state = 'applied';
+          el.dataset.qaState = 'applied';
+          var cBox = el.querySelector('[data-qa-confirm]');
+          if (cBox) cBox.hidden = true;
+          var body = el.querySelector('[data-qa-body]');
+          var oldCard = body.querySelector('[data-qa-card], .crow');
+          if (oldCard) oldCard.replaceWith(makeCrow('applied', 'Applied', win.spec.words, true));
+          updateResetVisibility();
+          announce('Accepted ' + win.spec.title + '. The note updated; press Undo in the window to restore it.');
+        } else if (btn.hasAttribute('data-qa-decline')) {
+          win.state = 'declined';
+          el.dataset.qaState = 'declined';
+          var cBox2 = el.querySelector('[data-qa-confirm]');
+          if (cBox2) cBox2.hidden = true;
+          var body2 = el.querySelector('[data-qa-body]');
+          var oldCard2 = body2.querySelector('[data-qa-card], .crow');
+          if (oldCard2) oldCard2.replaceWith(makeCrow('declined', 'Declined', '', false));
+          announce('Declined ' + win.spec.title + '. The note was not changed.');
+        } else if (btn.hasAttribute('data-qa-undo')) {
+          var target = qaRegions[win.spec.region];
+          if (!target) return;
+          if (target.innerHTML !== win.afterHtml) {
+            var body3 = el.querySelector('[data-qa-body]');
+            var err = body3.querySelector('.qa-mini-note.qa-err');
+            if (!err) {
+              err = document.createElement('p');
+              err.className = 'qa-mini-note qa-err';
+              body3.appendChild(err);
+            }
+            err.textContent = 'The note changed after this edit; undo refused.';
+            announce('Undo refused because that part of the note changed meanwhile.');
+            return;
+          }
+          target.innerHTML = win.beforeHtml;
+          target.hidden = win.beforeHidden;
+          if (win.spec.region === 'desc' && qaRegions['desc-row']) {
+            qaRegions['desc-row'].hidden = win.beforeRowHidden;
+          }
+          flashRegion(target);
+          win.state = 'undone';
+          el.dataset.qaState = 'undone';
+          var body4 = el.querySelector('[data-qa-body]');
+          var oldRow = body4.querySelector('.crow');
+          if (oldRow) oldRow.replaceWith(makeCrow('undone', 'Undone', '', false));
+          updateResetVisibility();
+          announce('Undone ' + win.spec.title + '. The note is back to its previous text.');
+        } else if (btn.hasAttribute('data-qa-copy')) {
+          var finishCopy = function (ok) {
+            btn.textContent = ok ? 'Copied' : 'Copy failed';
+            setTimeout(function () { btn.textContent = 'Copy'; }, 1800);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(win.spec.plain).then(function () { finishCopy(true); }, function () { finishCopy(false); });
+          } else {
+            finishCopy(true);
+          }
+          announce('Copied result from ' + win.spec.title + '.');
+        } else if (btn.hasAttribute('data-qa-insert')) {
+          var slot = qaRegions.inserted;
+          if (!slot) return;
+          slot.hidden = false;
+          var p = document.createElement('p');
+          p.textContent = win.spec.plain;
+          slot.appendChild(p);
+          flashRegion(slot);
+          btn.textContent = 'Inserted';
+          btn.disabled = true;
+          updateResetVisibility();
+          announce('Inserted result from ' + win.spec.title + ' below the selection.');
+        }
+      });
+    };
+
+    var renderResult = function (win) {
+      var body = win.el.querySelector('[data-qa-body]');
+      var confirmEl = body.querySelector('[data-qa-confirm]');
+      body.textContent = '';
+      if (confirmEl) body.appendChild(confirmEl);
+      var spec = win.spec;
+      if (spec.kind === 'read') {
+        win.state = 'ready';
+        win.el.dataset.qaState = 'ready';
+        var txt = document.createElement('div');
+        txt.className = 'qa-mini-text';
+        txt.innerHTML = spec.html;
+        body.appendChild(txt);
+        var acts = document.createElement('div');
+        acts.className = 'qa-mini-acts';
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'act act-small';
+        copyBtn.setAttribute('data-qa-copy', '');
+        copyBtn.textContent = 'Copy';
+        var insBtn = document.createElement('button');
+        insBtn.type = 'button';
+        insBtn.className = 'act act-small act-accept';
+        insBtn.setAttribute('data-qa-insert', '');
+        insBtn.textContent = 'Insert below selection';
+        acts.appendChild(copyBtn);
+        acts.appendChild(insBtn);
+        body.appendChild(acts);
+      } else {
+        win.state = 'pending';
+        win.el.dataset.qaState = 'pending';
+        var card = document.createElement('div');
+        card.className = 'card';
+        card.dataset.state = 'pending';
+        card.setAttribute('data-qa-card', '');
+        var head = document.createElement('div');
+        head.className = 'card-head';
+        head.innerHTML = '<span class="card-title">Rainwater Collection.md</span><span class="pill" data-qa-pill>Pending</span>';
+        card.appendChild(head);
+        var wd = buildWdiff(spec.parts);
+        wd.setAttribute('aria-label', 'Word diff for ' + spec.title);
+        card.appendChild(wd);
+        if (spec.note) {
+          var note = document.createElement('p');
+          note.className = 'qa-mini-note';
+          note.textContent = spec.note;
+          card.appendChild(note);
+        }
+        var cardActs = document.createElement('div');
+        cardActs.className = 'card-actions';
+        cardActs.setAttribute('data-qa-actions', '');
+        cardActs.innerHTML = '<button type="button" class="act act-small act-accept" data-qa-accept>Accept</button><button type="button" class="act act-small" data-qa-decline>Decline</button>';
+        card.appendChild(cardActs);
+        body.appendChild(card);
+      }
+    };
+
+    var openAction = function (id) {
+      var spec = QA[id];
+      if (!spec) return;
+      var existing = openWins.filter(function (w) { return w.id === id; })[0];
+      if (existing) {
+        bringToFront(existing);
+        var closeBtn = existing.el.querySelector('[data-qa-close]');
+        if (closeBtn) closeBtn.focus();
+        announce(spec.title + ' is already open.');
+        return;
+      }
+      var evicted = null;
+      if (openWins.length >= 3) {
+        evicted = openWins[0];
+        removeWin(evicted, false);
+      }
+      var pos = cascade[cascadeIdx % cascade.length];
+      cascadeIdx += 1;
+      var winEl = document.createElement('div');
+      winEl.className = 'qa-mini is-entering';
+      winEl.dataset.qaWin = id;
+      winEl.dataset.qaState = 'working';
+      winEl.setAttribute('role', 'region');
+      winEl.setAttribute('aria-label', spec.title + ' mini window');
+      var maxLeft = Math.max(12, qaWorkspace.clientWidth - 360);
+      winEl.style.left = Math.min(pos.left, maxLeft) + 'px';
+      winEl.style.top = pos.top + 'px';
+      winEl.innerHTML =
+        '<div class="qa-mini-head" data-qa-drag>' +
+          '<span class="qa-mini-title"></span>' +
+          '<span class="qa-mini-time" data-qa-time>· 0 s</span>' +
+          '<button type="button" class="qa-mini-close" data-qa-close><svg width="12" height="12" aria-hidden="true"><use href="#i-close"/></svg></button>' +
+        '</div>' +
+        '<div class="qa-mini-body" data-qa-body>' +
+          '<div class="qa-confirm" data-qa-confirm hidden>' +
+            '<span>Discard this change?</span>' +
+            '<span class="qa-confirm-acts">' +
+              '<button type="button" class="act act-small act-accept" data-qa-discard>Discard</button>' +
+              '<button type="button" class="act act-small" data-qa-keep>Keep</button>' +
+            '</span>' +
+          '</div>' +
+          '<div class="qa-working"><span class="stream-dot" aria-hidden="true"></span><span>Working…</span></div>' +
+        '</div>';
+      winEl.querySelector('.qa-mini-title').textContent = spec.title;
+      winEl.querySelector('[data-qa-close]').setAttribute('aria-label', 'Close ' + spec.title);
+      qaLayer.appendChild(winEl);
+
+      var win = { id: id, spec: spec, el: winEl, state: 'working', timer: 0, doneTimer: 0 };
+      openWins.push(win);
+      markMenu(id, true);
+      wireWindow(win);
+
+      var timeEl = winEl.querySelector('[data-qa-time]');
+      if (reduce.matches || spec.instant) {
+        timeEl.textContent = spec.instant ? '· 0 s' : '· 1 s';
+        renderResult(win);
+      } else {
+        var secs = 0;
+        win.timer = setInterval(function () {
+          secs += 1;
+          timeEl.textContent = '· ' + secs + ' s';
+        }, 550);
+        win.doneTimer = setTimeout(function () {
+          clearInterval(win.timer);
+          win.timer = 0;
+          timeEl.textContent = '· 1 s';
+          renderResult(win);
+        }, 950);
+      }
+
+      if (narrowQa.matches) {
+        winEl.scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
+      }
+      announce('Opened ' + spec.title + '.' + (evicted ? ' Closed ' + evicted.spec.title + ' (three mini windows at most).' : ''));
+    };
+
+    // Adopt the static initial mini window rendered in HTML so there is no layout jump.
+    var initialEl = qaLayer.querySelector('[data-qa-win]');
+    if (initialEl && QA[initialEl.dataset.qaWin]) {
+      var initWin = {
+        id: initialEl.dataset.qaWin,
+        spec: QA[initialEl.dataset.qaWin],
+        el: initialEl,
+        state: initialEl.dataset.qaState || 'pending',
+        timer: 0,
+        doneTimer: 0
+      };
+      openWins.push(initWin);
+      markMenu(initWin.id, true);
+      wireWindow(initWin);
+    }
+
+    if (qaToggle && qaSubmenu) {
+      qaToggle.addEventListener('click', function () {
+        var next = qaToggle.getAttribute('aria-expanded') !== 'true';
+        qaToggle.setAttribute('aria-expanded', String(next));
+        qaSubmenu.hidden = !next;
+      });
+    }
+
+    qa.addEventListener('click', function (e) {
+      var actionBtn = e.target.closest('[data-qa-action]');
+      if (actionBtn && qa.contains(actionBtn)) {
+        openAction(actionBtn.dataset.qaAction);
+      }
+    });
+
+    if (qaReset) {
+      qaReset.addEventListener('click', function () {
+        Object.keys(qaRegions).forEach(function (k) {
+          qaRegions[k].innerHTML = qaInitial[k].html;
+          qaRegions[k].hidden = qaInitial[k].hidden;
+        });
+        qaLayer.querySelectorAll('[data-qa-insert]').forEach(function (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Insert below selection';
+        });
+        updateResetVisibility();
+        announce('Restored the simulated note to its original text.');
+      });
+    }
+  }
+
 
   /* ---------- Tabs (providers and feature tour) ----------
      Roving tabindex, selection follows focus, panels found by aria-labelledby. */
