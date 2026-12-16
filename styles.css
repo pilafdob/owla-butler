@@ -259,14 +259,8 @@
 .owla-split-diff .owla-diff { max-height: none; }
 .owla-split-diff-content .owla-diff-line { cursor: pointer; }
 .owla-split-diff-content .owla-diff-line:hover { outline: 1px solid var(--interactive-accent); outline-offset: -1px; }
-.owla-reveal-line { background: var(--text-highlight-bg); transition: background .4s ease; }
+.owla-reveal-line { background: var(--text-highlight-bg); }
 
-.owla-working {
- color: var(--text-faint);
- font-size: var(--font-ui-smaller);
- margin: 4px 0;
-}
-.owla-working summary { cursor: pointer; }
 .owla-stream-status {
  display: flex;
  align-items: center;
@@ -276,6 +270,11 @@
  color: var(--text-muted);
  font-size: var(--font-ui-smaller);
 }
+.owla-root button.owla-stream-toggle { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 0; border: 0; box-shadow: none; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.owla-root button.owla-stream-toggle:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 3px; }
+.owla-status-panel { margin: 4px 0; padding: 4px 0 4px 13px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.owla-status-panel[hidden] { display: none; }
+.owla-status-line + .owla-status-line { margin-top: 3px; }
 .owla-stream-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); }
 @media (prefers-reduced-motion: no-preference) {
  .owla-stream-dot { animation: owla-stream-pulse 1.4s ease-in-out infinite; }
@@ -502,7 +501,7 @@ button.owla-source-link:hover,
 .owla-hunk-button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 
 .owla-diff-line { position: relative; margin: 0; }
-.owla-diff-line .owla-line-actions { position: absolute; top: 2px; right: 4px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s ease; z-index: 1; }
+.owla-diff-line .owla-line-actions { position: absolute; top: 2px; right: 4px; display: flex; gap: 2px; opacity: 0; z-index: 1; }
 .owla-diff-line:hover .owla-line-actions { opacity: .9; }
 .owla-line-button { background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 3px; padding: 1px 3px; color: var(--text-muted); cursor: pointer; line-height: 1; font-size: 11px; }
 .owla-line-button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
@@ -523,7 +522,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-toolbar select.owla-effort:hover:enabled { background-color: var(--interactive-hover); }
 
 /* Chat history: an overlay on the feed (the feed wrap is position:relative). */
-.owla-history-overlay{position:absolute;inset:0;z-index:var(--layer-popover);display:flex;align-items:stretch;justify-content:center;background:var(--background-primary);opacity:0;pointer-events:none;transition:opacity .15s ease}
+.owla-history-overlay{position:absolute;inset:0;z-index:var(--layer-popover);display:flex;align-items:stretch;justify-content:center;background:var(--background-primary);opacity:0;pointer-events:none}
 .owla-history-overlay.is-open{opacity:1;pointer-events:auto}
 .owla-history-panel{display:flex;flex-direction:column;width:min(420px,100%);min-height:0;max-height:100%;background:var(--background-primary);box-shadow:var(--shadow-l)}
 .owla-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--background-modifier-border)}
@@ -560,7 +559,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-tool-block{margin:2px 0;border:1px solid var(--background-modifier-border);border-radius:6px;background:var(--background-secondary)}
 .owla-tool-block>summary{display:flex;align-items:center;gap:4px;padding:4px 6px;color:var(--text-muted);font-size:var(--font-ui-smaller);list-style:none;cursor:pointer}
 .owla-tool-block>summary::-webkit-details-marker{display:none}
-.owla-tool-block>summary::before{content:'▸';flex:none;width:10px;color:var(--text-faint);transition:transform .12s ease}
+.owla-tool-block>summary::before{content:'▸';flex:none;width:10px;color:var(--text-faint)}
 .owla-tool-block[open]>summary::before{transform:rotate(90deg)}
 .owla-tool-content{padding:2px 6px 6px;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:1.45;overflow-wrap:anywhere}
 .owla-tool-content>div{margin:2px 0}
@@ -725,7 +724,6 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Round 2 live and visual audit fixes. */
 .owla-reply-heading:empty { display: none; }
-.owla-working:not(:has(> .owla-activities:not(:empty))) { display: none; }
 .owla-stopped { margin-top: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-composer-locked .owla-follow-ups button { opacity: .5; pointer-events: none; }
 .owla-composer:disabled { opacity: 1; }
@@ -878,7 +876,7 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 /* UI screening fixes (5.0). */
 /* The closed history panel was only transparent: its chats, search and Delete all stayed in the Tab
    order and the accessibility tree. Hidden now, after the fade. */
-.owla-history-overlay:not(.is-open) { visibility: hidden; transition: opacity .15s ease, visibility 0s linear .15s; }
+.owla-history-overlay:not(.is-open) { visibility: hidden; }
 .owla-feed-wrap:has(> .owla-history-overlay.is-open) .owla-scroll-latest { display: none; }
 /* The welcome guide keeps one height on every page, so Back and Next stay under the pointer. */
 .owla-welcome-page { height: min(23rem, 56vh); }
@@ -897,3 +895,11 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 /* Edit and resend: the message being replaced and the bar above the composer. */
 .owla-editing-bar{display:flex;align-items:center;gap:8px;font-size:var(--font-ui-smaller);color:var(--text-muted);margin-bottom:5px}.owla-editing-bar span{flex:1;min-width:0}.owla-editing-bar button{flex:none;height:22px;padding:0 8px;font-size:var(--font-ui-smaller);box-shadow:none}.owla-user.owla-editing{outline:1px dashed var(--interactive-accent);outline-offset:2px;border-radius:8px}
 .owla-editing-bar.owla-hidden{display:none}
+
+@media (prefers-reduced-motion: no-preference) {
+ .owla-reveal-line { transition: background .4s ease; }
+ .owla-diff-line .owla-line-actions { transition: opacity .12s ease; }
+ .owla-history-overlay { transition: opacity .15s ease; }
+ .owla-history-overlay:not(.is-open) { transition: opacity .15s ease, visibility 0s linear .15s; }
+ .owla-tool-block>summary::before { transition: transform .12s ease; }
+}

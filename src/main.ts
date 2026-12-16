@@ -51,7 +51,7 @@ import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -4094,19 +4094,29 @@ export class ButlerView extends ItemView {
  const actions=answer.createDiv('owla-message-actions');
  const changes=answer.createDiv('owla-change-summary');
  // Status and live activity sit below the reply text (where the footer lands), so collapsing them when streaming ends never shifts the text above.
- const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});streamStatus.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=streamStatus.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});
- const disclosure=answer.createEl('details',{cls:'owla-working'});
- const summary=disclosure.createEl('summary',{text:'Working'});
+ const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});
+ // The dot and label are one button: while the reply runs it opens a compact panel of tool activity under the status line.
+ const statusPanelId='owla-status-'+Math.random().toString(36).slice(2,9);
+ const statusToggle=streamStatus.createEl('button',{cls:'owla-stream-toggle',attr:{type:'button','aria-expanded':'false','aria-controls':statusPanelId,'aria-label':'Show what OWLA is doing',title:'Show what OWLA is doing'}});
+ statusToggle.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=statusToggle.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});
+ const statusPanel=answer.createDiv({cls:'owla-status-panel',attr:{id:statusPanelId,hidden:''}});
+ const disclosure=answer.createEl('details',{cls:'owla-sources'});disclosure.remove();
+ const summary=disclosure.createEl('summary',{text:'Sources & activity'});
  const activity=disclosure.createDiv('owla-activities');
+ const statusList=statusPanel.createDiv('owla-status-list');
+ let statusPanelOpen=false;
+ const renderStatusPanel=()=>{statusList.empty();const groups=groupToolCalls(toolBlocks);if(!groups.length)statusList.createDiv({cls:'owla-status-line',text:'No tools used yet'});for(const group of groups)statusList.createDiv({cls:'owla-status-line',text:toolSummaryLabel(group.name,group.count)});};
+ statusToggle.addEventListener('click',()=>this.keepScroll(content,this.followLatest,()=>{statusPanelOpen=!statusPanelOpen;statusToggle.setAttribute('aria-expanded',String(statusPanelOpen));if(statusPanelOpen){renderStatusPanel();statusPanel.removeAttribute('hidden');}else statusPanel.setAttribute('hidden','');}));
  const toolBlocks:ToolCallBlock[]=[];let firstTextAt:number|null=null;let activityFinalized=false;
  /** Live details block for one tool call; its content is what this.tool writes into. */
  const beginTool=(name:string)=>{
   const details=activity.createEl('details',{cls:'owla-tool-block'});
   details.open=true;
   details.createEl('summary',{text:'Used '+name});
-  const content=details.createDiv({cls:'owla-tool-content'});
-  const block:ToolCallBlock={name,details,content,startedAt:Date.now()};
+  const toolContent=details.createDiv({cls:'owla-tool-content'});
+  const block:ToolCallBlock={name,details,content:toolContent,startedAt:Date.now()};
   toolBlocks.push(block);
+  if(statusPanelOpen)this.keepScroll(content,this.followLatest,renderStatusPanel);
   return block;
  };
  /** Collapses a finished tool block and keeps a short output line when it produced none. */
@@ -4138,12 +4148,10 @@ export class ButlerView extends ItemView {
    const details=activity.createEl('details',{cls:'owla-tool-block'});
    details.createEl('summary',{text:toolSummaryLabel(group.name,group.count)});
    const content=details.createDiv({cls:'owla-tool-content'});
-   for(const block of toolBlocks)if(block.name===group.name)content.appendChild(block.content);
+   for(const block of toolBlocks)if(cleanToolName(block.name)===group.name)content.appendChild(block.content);
   }
   for(const child of kept)activity.appendChild(child);
   summary.setText('Sources & activity');
-  disclosure.removeClass('owla-working');
-  disclosure.addClass('owla-sources');
   disclosure.open=false;
  };
  this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);let streamTimer:ReturnType<typeof nodeTimeout>|undefined;const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
@@ -4417,7 +4425,7 @@ const settleReply=async(markdown:string)=>{
   try{
    const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();pendingText+=delta;updateStreamStatus();if(!streamTimer)streamTimer=nodeTimeout(()=>{streamTimer=undefined;if(epoch!==this.attachmentEpoch||this.closing)return;const follow=this.followLatest;appendStream(pendingText);pendingText='';const scroll=()=>{if(follow)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);},50);},onActivity:message=>activity.createDiv({text:message,cls:'owla-activity'}),tool:(name,args)=>{
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();pendingText+=delta;updateStreamStatus();if(!streamTimer)streamTimer=nodeTimeout(()=>{streamTimer=undefined;if(epoch!==this.attachmentEpoch||this.closing)return;const follow=this.followLatest;appendStream(pendingText);pendingText='';const scroll=()=>{if(follow)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);},50);},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args)=>{
     toolsUsed=true;
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
@@ -4645,8 +4653,6 @@ const settleReply=async(markdown:string)=>{
   // Collapsing the activity and the status line above the reply must not move the reply text.
   this.keepScroll(content,this.followLatest,()=>{
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartMs,firstTextAt));
- disclosure.removeClass('owla-working');
- disclosure.addClass('owla-sources');
  disclosure.open=false;
  summary.setText('Sources & activity');
  for(const source of this.turnSources)this.renderTurnSource(disclosure,source);
@@ -4655,9 +4661,9 @@ const settleReply=async(markdown:string)=>{
   const latestDecision=getRoutingDecisions().at(-1);
   if(latestDecision)renderRoutingDetails(disclosure,latestDecision,true);
  }
- if(this.turnSources.size||result.sources.length||activity.childElementCount)footer.append(disclosure);
+ if(disclosure.children.length>2||activity.childElementCount)footer.append(disclosure);
  else disclosure.remove();
-  streamStatus.remove();
+  streamStatus.remove();statusPanel.remove();
   });
  if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
@@ -4691,11 +4697,11 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  }else content.createDiv({text:message,cls:'owla-error'});
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  // A failed or stopped turn with no activity keeps no empty Sources & activity box.
- if(!activity.childElementCount)disclosure.remove();
+ if(activity.childElementCount){const footer=answer.createDiv('owla-reply-footer');footer.append(disclosure);}
  if(this.canRestoreDraft()){this.restoreDraft(draft);if(replacing&&sentRow.isConnected)this.setMessageEdit({row:sentRow});// A failed Retry or edit is resent in place, not appended as a duplicate.
  this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));

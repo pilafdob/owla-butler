@@ -31,7 +31,7 @@ test('chat selectors only inspect direct children and expanded sidebars use visi
  const css=readFileSync('styles.css','utf8');
  assert.doesNotMatch(css,/:has\(\.(?:workspace-leaf|owla-user|owla-activities)/);
  assert.equal(css.split(':has(> .owla-user)').length-1,4);
- assert.ok(css.includes(':has(> .owla-activities:not(:empty))'));
+ assert.doesNotMatch(css,/owla-working/);
  for(const side of ['left','right'])assert.ok(css.includes('.workspace-split.mod-'+side+'-split:not(.is-sidedock-collapsed).owla-chat-visible'));
 });
 
@@ -151,4 +151,17 @@ test('effort select sizes to its labels instead of a fixed 70px or 66px width',(
 test('the edit-and-resend bar stays hidden until a sent message is being edited',()=>{
  const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
  assert.match(css,/\.owla-editing-bar\.owla-hidden\s*\{\s*display:\s*none/);
+});
+
+
+test('reply status provides a linked, initially closed activity button and cleans up on completion',()=>{
+ const main=readFileSync('src/main.ts','utf8'),css=readFileSync('styles.css','utf8');
+ assert.doesNotMatch(main,/owla-working/);
+ assert.match(main,/cls:'owla-stream-status',attr:\{'aria-live':'off'\}/);
+ assert.match(main,/createEl\('button',\{cls:'owla-stream-toggle'.*'aria-expanded':'false','aria-controls':statusPanelId.*title:'Show what OWLA is doing'/);
+ assert.match(main,/cls:'owla-status-panel',attr:\{id:statusPanelId,hidden:''\}/);
+ assert.match(main,/if\(statusPanelOpen\)this\.keepScroll\(content,this\.followLatest,renderStatusPanel\)/);
+ assert.match(main,/streamStatus\.remove\(\);statusPanel\.remove\(\)/);
+ assert.match(css,/\.owla-status-panel\[hidden\]\s*\{\s*display:\s*none/);
+ assert.doesNotMatch(css,/!important/);
 });

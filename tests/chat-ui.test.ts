@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -180,10 +180,16 @@ test('tool activity groups repeated calls and labels one call versus several',()
   {name:'search_vault',count:1},
  ]);
  assert.deepEqual(groupToolCalls([]),[]);
- assert.equal(toolSummaryLabel('read_note',1),'Read note');
- assert.equal(toolSummaryLabel('read_note',3),'Read note ×3');
- assert.equal(toolSummaryLabel('search_vault',2),'Search vault ×2');
+ assert.equal(toolSummaryLabel('read_note',1),'Read a note');
+ assert.equal(toolSummaryLabel('read_note',3),'Read a note ×3');
+ assert.equal(toolSummaryLabel('search_vault',2),'Searched the vault ×2');
  assert.equal(toolSummaryLabel('propose_edit',1),'Propose edit');
+ assert.equal(cleanToolName(' mcp__owla__search_vault '),'search_vault');
+ assert.equal(toolSummaryLabel('mcp__owla__search_vault',3),'Searched the vault ×3');
+ assert.deepEqual(groupToolCalls([{name:'mcp__owla__search_vault'},{name:'search_vault'},{name:'owla_search_vault'}]),[{name:'search_vault',count:3}]);
+ assert.equal(isNoiseActivity('Using mcp__owla__search_vault…'),true);
+ assert.equal(isNoiseActivity('Using other…'),true);
+ assert.equal(isNoiseActivity('Automatic selection used heuristic fallback'),false);
 });
 
 test('thinking time ends at the first streamed text and is never negative',()=>{

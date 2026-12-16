@@ -150,8 +150,8 @@ export interface ToolCallGroup{name:string;count:number}
 export function groupToolCalls(entries:readonly {name:string}[]):ToolCallGroup[]{
  const groups:ToolCallGroup[]=[];
  const positions=new Map<string,number>();
- for(const {name} of entries){
-  const existing=positions.get(name);
+ for(const entry of entries){
+  const name=cleanToolName(entry.name),existing=positions.get(name);
   if(existing===undefined){
    positions.set(name,groups.length);
    groups.push({name,count:1});
@@ -160,10 +160,22 @@ export function groupToolCalls(entries:readonly {name:string}[]):ToolCallGroup[]
  return groups;
 }
 
-/** Label each tool group in first-use order. */
+/** Normalize provider prefixes before grouping and labeling tools. */
+export function cleanToolName(name:string):string{
+ return name.trim().replace(/^mcp__[a-z0-9-]+__/i,'').replace(/^owla[_-]/i,'');
+}
+
+const TOOL_LABELS:Record<string,string>={search_vault:'Searched the vault',read_note:'Read a note',list_vault_paths:'Listed vault paths',search_images:'Searched for images',read_pdf:'Read a PDF',read_attachment:'Read an attachment'};
+
+/** A readable label for a tool call group: no mcp__owla__ prefix, a count when it repeats. */
 export function toolSummaryLabel(name:string,count:number):string{
- const label=name.replace(/_/g,' ');
- return label.charAt(0).toUpperCase()+label.slice(1)+(count>1?' ×'+count:'');
+ const clean=cleanToolName(name),label=TOOL_LABELS[clean]??(()=>{const plain=clean.replace(/_/g,' ');return plain.charAt(0).toUpperCase()+plain.slice(1);})();
+ return label+(count>1?' ×'+count:'');
+}
+
+/** True for the generic "Using other…" / "Using mcp__owla__…" lines that say nothing the tool label does not. */
+export function isNoiseActivity(message:string):boolean{
+ return /^Using\b.*…?$/.test(message.trim());
 }
 
 /** Whole seconds spent before the first text, or until the reply ended when it never streamed text. */
