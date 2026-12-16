@@ -31,6 +31,8 @@ function parseChat(file:string,data:unknown):SavedChat|null{
 function normalizeMessages(messages:readonly StoredMessage[]):SavedMessage[]{
  return messages.filter(m=>m.role==='user'||m.role==='assistant').slice(-6).map(m=>({role:m.role,content:m.content.slice(0,6000),...(m.role==='user'&&m.display?{display:m.display.slice(0,6000)}:{}),...(m.role==='assistant'&&m.sourcePath&&m.sourcePath.length<=1024?{sourcePath:m.sourcePath}:{})})) as SavedMessage[];
 }
+/** Saved chat files above this size are skipped when reading. */
+const MAX_CHAT_BYTES=100000;
 export class ChatStore{
  constructor(private root:string,private readonly maxReads=100){}
  private folder(){return join(this.root,'saved-chats');}
@@ -39,21 +41,25 @@ export class ChatStore{
   if(!/^[a-f0-9-]{36}$/.test(id))return null;
   try{
    const path=join(this.folder(),id+'.json');
-   if(statSync(path).size>100000)return null;
+   if(statSync(path).size>MAX_CHAT_BYTES)return null;
    return parseChat(id+'.json',JSON.parse(readFileSync(path,'utf8')));
   }catch{return null;}
  }
  private write(chat:SavedChat){
   mkdirSync(this.folder(),{recursive:true,mode:0o700});
   const target=join(this.folder(),chat.id+'.json'),temp=target+'.tmp';
-  try{writeFileSync(temp,JSON.stringify(chat),{mode:0o600,flag:'wx'});retryLocked(()=>renameSync(temp,target));}
+  // Reads skip files over MAX_CHAT_BYTES; drop the oldest messages so a chat of long or non-Latin text stays readable.
+  let json=JSON.stringify(chat);
+  for(let skip=1;Buffer.byteLength(json)>MAX_CHAT_BYTES&&skip<chat.messages.length;skip++)json=JSON.stringify({...chat,messages:chat.messages.slice(skip)});
+  if(Buffer.byteLength(json)>MAX_CHAT_BYTES)throw Error('This chat is too large to save.');
+  try{writeFileSync(temp,json,{mode:0o600,flag:'wx'});retryLocked(()=>renameSync(temp,target));}
   finally{try{retryLocked(()=>unlinkSync(temp));}catch{/* Already renamed or no temporary file was created. */}}
  }
  list():SavedChat[]{
   let files:string[];try{files=readdirSync(this.folder());}catch(e){if(record(e).code==='ENOENT')return [];throw e;}
   const chats:SavedChat[]=[];let reads=0;
   for(const file of files.filter(f=>/^[a-f0-9-]{36}\.json$/.test(f))){try{
-   const path=join(this.folder(),file);if(statSync(path).size>100000)continue;
+   const path=join(this.folder(),file);if(statSync(path).size>MAX_CHAT_BYTES)continue;
    // A damaged folder can hold far more candidates than the 20 chats OWLA
    // keeps; bound how many files one list call reads into memory. Oversized
    // files are skipped by stat first, so they never spend this budget.

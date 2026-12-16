@@ -2018,12 +2018,11 @@ export class ButlerView extends ItemView {
   const title=existing?.title??autoChatTitle(this.history);
   new ChatTitleModal(this.app,this.butler,title,newTitle=>{
    try{
-    if(currentId&&existing?.title===newTitle){
-     this.autoSaveCurrentChat();
-     new Notice('Chat saved locally. Only the last three exchanges are saved; attachments are not stored.');
-    }else if(currentId){
+    if(currentId){
+     // Store the newest turns too (Keep chat history may be off), then mark the chat as the user's own.
+     this.chatStore().saveAuto(newTitle,this.history,currentId);
      this.setChatTitle(currentId,newTitle);
-     new Notice('Chat renamed locally.');
+     new Notice(existing?.title===newTitle?'Chat saved locally. Only the last three exchanges are saved; attachments are not stored.':'Chat renamed locally.');
     }else{
      this.currentChatId=this.chatStore().save(newTitle,this.history).id;
      new Notice('Chat saved locally. Only the last three exchanges are saved; attachments are not stored.');
@@ -4565,7 +4564,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));

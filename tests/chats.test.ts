@@ -178,3 +178,19 @@ test('an automatic retitle keeps an auto-saved chat evictable; a user rename pro
  assert.equal(store.list()[0].autoSaved,undefined);
  rmSync(root,{recursive:true,force:true});
 });
+
+test('a chat of long non-Latin messages stays readable after auto-save', () => {
+ const root = mkdtempSync(join(tmpdir(), 'owla-chat-bytes-'));
+ try {
+  const store = new ChatStore(root);
+  const long = '日本語'.repeat(1990);
+  const messages = Array.from({length:6}, (_, i) => ({role:i % 2 ? 'assistant' : 'user', content:long + i, ...(i % 2 ? {} : {display:long})}));
+  const {chat} = store.saveAuto('CJK', messages);
+  assert.ok(statSync(join(root, 'saved-chats', chat.id + '.json')).size <= 100000);
+  const listed = store.list();
+  assert.equal(listed.length, 1);
+  assert.ok(listed[0].messages.length >= 1 && listed[0].messages.length < 6);
+  assert.equal(listed[0].messages.at(-1)?.content, long + 5);
+  assert.equal(store.saveAuto('CJK', messages, chat.id).isNew, false);
+ } finally { rmSync(root, {recursive:true, force:true}); }
+});
