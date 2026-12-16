@@ -372,3 +372,10 @@ test('revertRegion never rewrites unrelated numbers that share a digit with the 
  const b2='Salinity 8 ppt. Depth is 8 m.',a2='Salinity 9 ppt. Depth is 8 m.';
  assert.equal(revertRegion(b2,a2,'Salinity 7 ppt. Depth is 9 m.'),null);
 });
+
+test('revertRegion never splits a word the user extended at the start or end of the note', async () => {
+ const {revertRegion}=await import('../src/core');
+ assert.equal(revertRegion('# Foo\nDelete me','# Foo','# Foobar'),null);
+ assert.equal(revertRegion('Delete me\nFoo','Foo','BarFoo'),null);
+ assert.equal(revertRegion('# Foo\nDelete me','# Foo','# Foo\nnew line'),'# Foo\nDelete me\nnew line');
+});

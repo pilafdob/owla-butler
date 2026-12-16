@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,statSync,readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import {ChatStore} from '../src/chats';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,statSync,readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import {ChatStore,MAX_CHAT_TITLE_LENGTH} from '../src/chats';
 test('saved chats retain bounded plain messages, never attachments or tool instructions',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);const saved=store.save('My chat',[{role:'system',content:'secret context'},...Array.from({length:10},(_,i)=>({role:i%2?'assistant':'user',content:'message '+i}))]);assert.equal(saved.messages.length,6);assert.ok(saved.messages.every(m=>m.role!=='system' as any));assert.equal(store.list()[0].title,'My chat');if(process.platform!=='win32')assert.equal(statSync(join(root,'saved-chats',saved.id+'.json')).mode&0o777,0o600);assert.throws(()=>store.remove('../outside'));store.remove(saved.id);assert.equal(store.list().length,0);}finally{rmSync(root,{recursive:true,force:true});}});
 test('chat limit refuses further saves without deleting previous conversations',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);for(let i=0;i<20;i++)store.save('chat '+i,[{role:'user',content:'hi'}]);assert.throws(()=>store.save('overflow',[{role:'user',content:'hi'}]),/20 saved chats/);assert.equal(store.list().length,20);}finally{rmSync(root,{recursive:true,force:true});}});
 
@@ -34,6 +34,7 @@ test('a saved user message keeps what the chat showed, such as a slash command',
 function setCreated(root:string,id:string,minutesAgo:number){
  const file=join(root,'saved-chats',id+'.json');
  const chat=JSON.parse(readFileSync(file,'utf8'));
+ delete chat.updated; // Legacy file: last activity falls back to creation.
  chat.created=new Date(Date.now()-minutesAgo*60_000).toISOString();
  writeFileSync(file,JSON.stringify(chat));
 }
@@ -177,4 +178,46 @@ test('an automatic retitle keeps an auto-saved chat evictable; a user rename pro
  assert.equal(store.rename(chat.id,'My name').autoSaved,false);
  assert.equal(store.list()[0].autoSaved,undefined);
  rmSync(root,{recursive:true,force:true});
+});
+
+test('a chat of long non-Latin messages stays readable after auto-save', () => {
+ const root = mkdtempSync(join(tmpdir(), 'owla-chat-bytes-'));
+ try {
+  const store = new ChatStore(root);
+  const long = '日本語'.repeat(1990);
+  const messages = Array.from({length:6}, (_, i) => ({role:i % 2 ? 'assistant' : 'user', content:long + i, ...(i % 2 ? {} : {display:long})}));
+  const {chat} = store.saveAuto('CJK', messages);
+  assert.ok(statSync(join(root, 'saved-chats', chat.id + '.json')).size <= 100000);
+  const listed = store.list();
+  assert.equal(listed.length, 1);
+  assert.ok(listed[0].messages.length >= 1 && listed[0].messages.length < 6);
+  assert.equal(listed[0].messages.at(-1)?.content, long + 5);
+  assert.equal(store.saveAuto('CJK', messages, chat.id).isNew, false);
+ } finally { rmSync(root, {recursive:true, force:true}); }
+});
+
+test('continuing a legacy chat persists the activity time and moves it to the top',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-activity-'));
+ try{
+  const store=new ChatStore(root),messages=[{role:'user',content:'hi'}];
+  const older=store.save('Older',messages),recent=store.saveAuto('Recent',messages).chat;
+  assert.equal(older.updated,older.created);
+  assert.equal(recent.updated,recent.created);
+  setCreated(root,older.id,10);setCreated(root,recent.id,5);
+  const [first,last]=store.list();
+  assert.equal(first.id,recent.id);assert.equal(last.id,older.id);assert.equal(last.updated,last.created);
+  const {chat}=store.saveAuto('',[...messages,{role:'assistant',content:'hello'}],older.id);
+  assert.equal(chat.created,last.created);assert.ok(chat.updated>first.updated);
+  assert.deepEqual(new ChatStore(root).list(),[chat,first]);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('saving and renaming enforce the same title limit',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-title-'));
+ try{
+  const store=new ChatStore(root),title='x'.repeat(MAX_CHAT_TITLE_LENGTH);
+  const chat=store.save(title+'tail',[{role:'user',content:'hi'}]);
+  assert.equal(chat.title,title);
+  assert.equal(store.rename(chat.id,title+'end').title,title);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });

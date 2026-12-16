@@ -25,3 +25,15 @@ test('narrow model button keeps the real model name truncated with an ellipsis',
  assert.equal(/\.owla-model\s+span\s*\{\s*display:\s*none/.test(css),false,'must not hide the model name span at narrow widths');
  assert.match(css,/\.owla-toolbar\s+button\.owla-model\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
 });
+
+test('effort select sizes to its labels instead of a fixed 70px or 66px width',()=>{
+ const css=readFileSync('styles.css','utf8');
+ assert.equal(/\.owla-(?:effort|mode)[^{]*\{[^}]*width:\s*(?:70|66)px/.test(css),false,'no fixed 70px or 66px width clips effort labels');
+ assert.match(css,/\.owla-toolbar\s+select\.owla-effort\s*\{[^}]*width:\s*auto[^}]*min-width:[^}]*max-width:[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
+ assert.match(css,/\.owla-composer-models>\.owla-model[^{]*\{[^}]*flex:\s*1/);
+});
+
+test('the edit-and-resend bar stays hidden until a sent message is being edited',()=>{
+ const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+ assert.match(css,/\.owla-editing-bar\.owla-hidden\s*\{\s*display:\s*none/);
+});
