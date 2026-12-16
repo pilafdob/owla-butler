@@ -2,6 +2,8 @@
 
 # OWLA Butler 5.0.0
 
+The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG.md.
+
 - **A new sidebar:** an empty chat shows the OWLA bird, your three most recent chats and **All chats**. **+** starts a new chat, opens chat history and attaches files, notes, folders and selections. The sidebar keeps OWLA at least 320 px wide so the chat never gets cramped.
 - **Chat history:** chats save themselves, including links to the notes and images you attached and a read-only copy of every edit card, so you can reopen a chat and continue it. Attachments are links to the originals, not copies. The history panel lets you search, rename and delete chats, and Smart Assist gives new chats a short title. **Delete chats after** (off by default) removes chats whose last message is older than the days you choose.
 - **Mentions:** type `@` to attach a note or folder without leaving your draft. Names with spaces work.
@@ -9,6 +11,7 @@
 - **Live edit previews:** while a reply is running, proposed note edits appear in the editor as a preview. Nothing is written until you review it. Each edit gets one review card with word-level differences, **Accept all** and **Decline all**, and an Undo button after you accept.
 - **Smart Assist:** TL;DR above long replies, one-line edit summaries, chat titles and tag suggestions. On supported Macs, Smart Assist uses Apple Intelligence's free on-device model. Choose a Smart Assist model in **Settings → Smart Assist Features** to use it instead, or on devices without the on-device model. Smart Assist never falls back to a paid provider on its own.
 - **OWLA Quick Actions:** right-click in a note for actions that open in a small floating window with the result and, for changes, the usual review card with Accept, Decline and Undo. The menu is grouped into **Summarize** (this section, whole note, TL;DR line, Quiz me), **Edit selection** (rewrite clearly, fix spelling and grammar, more formal or casual, translate, bullet list, list to table) and **Organize** (title, heading, tags, links to existing notes, frontmatter description, to-dos, dates and deadlines), plus **Explain or define selection**. **Translate** only translates between English and German: German text becomes English, anything else becomes German.
+- **Risky edit warning:** a review card flags an edit that empties a note, rewrites it, or removes much of it, its headings, links or properties. It uses fixed rules, not a model.
 - **Image search:** turn it on in General settings to let the assistant find openly licensed images on Openverse and Wikimedia Commons. OWLA downloads the image itself and stages it in your note with attribution, after your review. Image search is off by default, and its settings explain what those services receive.
 - **Motion:** replies appear word by word, even from providers that send text in large blocks, and cards and suggestions rise into place. **General → Reduce motion** turns this off for OWLA only.
 - **German notes:** short German edit requests are handled as edits, and vault search finds parts of compound words (Diagramm finds Flussdiagramme).
