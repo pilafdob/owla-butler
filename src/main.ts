@@ -3800,8 +3800,15 @@ export class ButlerView extends ItemView {
   this.noteSuggestionRow?.remove();this.noteSuggestionRow=undefined;
   if(resetIdentity)this.noteSuggestionIdentity='';
  }
+ /** The note suggestions are for: the active note, or the main-area note while OWLA itself has focus. */
+ private suggestionView(){
+  const active=this.app.workspace.getActiveViewOfType(MarkdownView);
+  if(active)return active;
+  const recent=this.app.workspace.getMostRecentLeaf?.()?.view;
+  return recent instanceof MarkdownView?recent:null;
+ }
  private scheduleNoteSuggestions(){
-  const view=this.app.workspace.getActiveViewOfType(MarkdownView);
+  const view=this.suggestionView();
   const file=view?.file;
   const identity=file?.path??'';
   if(identity===this.noteSuggestionIdentity)return;
@@ -3817,7 +3824,7 @@ export class ButlerView extends ItemView {
    const controller=new AbortController();
    this.noteSuggestionAbort=controller;
    void this.butler.assist.run('noteSuggestions',{instructions,text:boundedText(text,false),maxChars:500,signal:controller.signal}).then(result=>{
-    const current=this.app.workspace.getActiveViewOfType(MarkdownView);
+    const current=this.suggestionView();
     if(!result||controller.signal.aborted||this.closing||this.controller||this.hasChatMessages()||
      !this.butler.prefs.smartAssist||!this.butler.prefs.noteSuggestions||current?.file?.path!==file.path||
      current.file.stat.mtime!==file.stat.mtime||!this.butler.allowedNote(file.path))return;
