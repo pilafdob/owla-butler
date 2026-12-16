@@ -1,6 +1,7 @@
 import {record,list} from './validation';
 import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 import {retryLocked} from './fs-retry';
+export const MAX_CHAT_TITLE_LENGTH=80;
 type SavedMessage={role:'user'|'assistant';content:string;display?:string;sourcePath?:string};
 export type SavedChat={id:string;title:string;created:string;updated:string;messages:SavedMessage[];autoSaved?:boolean};
 type StoredMessage={role:string;content:string;display?:string;sourcePath?:string};
@@ -71,7 +72,7 @@ export class ChatStore{
  }
  private buildChat(title:string,messages:readonly StoredMessage[],autoSaved:boolean):SavedChat{
   const created=new Date().toISOString();
-  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,80)||'Untitled chat',created,updated:created,messages:normalizeMessages(messages)};
+  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,MAX_CHAT_TITLE_LENGTH)||'Untitled chat',created,updated:created,messages:normalizeMessages(messages)};
   if(autoSaved)chat.autoSaved=true;
   return chat;
  }
@@ -112,7 +113,7 @@ export class ChatStore{
   if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');
   const existing=this.read(id);
   if(!existing)throw Error('Saved chat not found.');
-  const clean=title.trim().replace(/\p{Cc}/gu,' ').slice(0,80);
+  const clean=title.trim().replace(/\p{Cc}/gu,' ').slice(0,MAX_CHAT_TITLE_LENGTH);
   if(!clean)throw Error('Enter a chat name.');
   // An automatic title (Smart Assist) keeps the chat evictable; a user rename protects it.
   const chat:SavedChat={...existing,title:clean,autoSaved:automatic&&existing.autoSaved===true};

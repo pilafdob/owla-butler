@@ -21,7 +21,7 @@ import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingH
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
-import {ChatStore,SavedChat} from './chats';
+import {ChatStore,MAX_CHAT_TITLE_LENGTH,SavedChat} from './chats';
 import {join,posix,relative} from 'node:path';
 import {existsSync,lstatSync,realpathSync,statSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -5458,7 +5458,7 @@ export class ChatHistoryPanel{
   }).open();
  }
 }
-class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});new Setting(this.contentEl).setName('Chat name').addText(t=>t.setValue(this.name).onChange(v=>this.name=v));new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(()=>{this.accept(this.name);this.close();}));}onClose(){this.contentEl.empty();}}
+class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});new Setting(this.contentEl).setName('Chat name').addText(t=>{t.inputEl.maxLength=MAX_CHAT_TITLE_LENGTH;t.setValue(this.name).onChange(v=>this.name=v);});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(()=>{this.accept(this.name);this.close();}));}onClose(){this.contentEl.empty();}}
 /** Shown before image search is turned on: it is the only OWLA feature that contacts these services. */
 class ImageSearchPrivacyModal extends Modal{
  constructor(app:App,butler:Butler,private accept:()=>Promise<void>){super(app);butler.ownModal(this);}

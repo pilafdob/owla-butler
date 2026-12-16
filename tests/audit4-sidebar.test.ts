@@ -1,12 +1,14 @@
-import {before,test} from 'node:test';
+import {before,test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
+import {MAX_CHAT_TITLE_LENGTH} from '../src/chats';
 import {chatRowDate} from '../src/chat-ui';
 import {stubObsidian} from './helpers/load-main';
 
-let ButlerView:any;
+let ButlerView:any,ChatHistoryPanel:any,obsidian:any;
 before(async()=>{
  stubObsidian();
- ({ButlerView}=await import('../src/main'));
+ ({ButlerView,ChatHistoryPanel}=await import('../src/main'));
+ obsidian=(await import('obsidian' as string)).default;
 });
 
 test('send closes open History before capturing the new turn',async()=>{
@@ -90,4 +92,31 @@ test('Home recent chats are native buttons that open the corresponding conversat
  view.openChat=(selected:unknown)=>{opened=selected;};
  button.onclick();
  assert.equal(opened,chat);
+});
+
+function renameDialog(t:TestContext){
+ const input={maxLength:-1},buttons=new Map<string,()=>void>();
+ const proto=obsidian.Setting.prototype;
+ Object.assign(proto,{
+  setName(){return this;},
+  addText(build:Function){build({inputEl:input,setValue(){return this;},onChange(){}});return this;},
+  addButton(build:Function){
+   let label='';
+   build({setButtonText(text:string){label=text;return this;},setCta(){return this;},onClick(click:()=>void){buttons.set(label,click);}});
+   return this;
+  }
+ });
+ t.after(()=>{delete proto.setName;delete proto.addText;delete proto.addButton;});
+ let modal:any;
+ const view=new ButlerView({app:{}},{ownModal:(m:any)=>{modal=m;}});
+ const panel=new ChatHistoryPanel({},view.butler,view,{createDiv:()=>({})},{});
+ view.historyPanel=panel;
+ panel.rename({id:'id',title:'Old'});
+ modal.contentEl={createEl(){},empty(){}};modal.setTitle=()=>{};
+ modal.onOpen();
+ return {input,buttons,panel,view,modal};
+}
+
+test('the rename input enforces the store title limit',t=>{
+ assert.equal(renameDialog(t).input.maxLength,MAX_CHAT_TITLE_LENGTH);
 });
