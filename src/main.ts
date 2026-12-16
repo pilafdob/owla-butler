@@ -1626,12 +1626,15 @@ export class ButlerView extends ItemView {
   const provider=this.butler.activeProvider;
   if(!this.butler.isProviderConnected(provider)){new Notice(CONNECT_FIRST);return;}
   // Open at once from the models the provider last reported; a connection check runs alongside.
-  if(this.butler.bridge.models.length)void this.butler.connect({provider}).catch(()=>{/* The picker already shows the known models. */});
+  let models=[...this.butler.bridge.models];
+  if(models.length)void this.butler.connect({provider}).catch(()=>{/* The picker already shows the known models. */});
   else{
-   try{await this.butler.connect({provider});}
-   catch(e){if(!this.butler.bridge.models.length){new Notice(friendlyError(e));return;}}
+   // Gemini and Hermes forget their model list when they rest; hold the connection while reading it.
+   const release=this.butler.bridge.hold();
+   try{await this.butler.connect({provider});models=[...this.butler.bridge.models];}
+   catch(e){if(!this.butler.bridge.models.length){new Notice(friendlyError(e));return;}models=[...this.butler.bridge.models];}
+   finally{void release().catch(()=>{/* Resting is best effort. */});}
   }
-  const models=this.butler.bridge.models;
   const prefs=this.butler.modelPrefs;
   new ModelPicker(this.app,this.butler,models.map(m=>modelKey(provider,m)),async id=>{
    const model=models.find(m=>modelKey(provider,m)===id);
