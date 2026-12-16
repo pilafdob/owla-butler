@@ -179,3 +179,26 @@ test('work that never settles releases the queue 60 s after it started',async t=
  assert.deepEqual(started,[1,2]);
  assert.equal(await two,'answer 2');
 });
+
+test('watchdog releases hung work at 60 seconds and clears on settlement',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const timers=(await import('node:timers')).default;
+ const start=t.mock.method(timers,'setTimeout'),clear=t.mock.method(timers,'clearTimeout');
+ let calls=0;
+ const assist=new SmartAssist({settings,supported:()=>false,resolve:async()=>{
+  if(++calls===1)await new Promise(()=>{});
+  return target('ok');
+ }},'linux');
+ const first=assist.run('tldr',{...base,signal:new AbortController().signal});
+ await tick();
+ t.mock.timers.tick(45000);
+ assert.equal(await first,null);
+ const next=assist.run('tldr',{...base,signal:new AbortController().signal});
+ t.mock.timers.tick(14999);await tick();
+ assert.equal(calls,1);
+ t.mock.timers.tick(1);
+ assert.equal(await next,'ok');
+ const clocks=start.mock.calls.filter(call=>call.arguments[1]===60000);
+ assert.equal(clocks.length,2);
+ assert.ok(clear.mock.calls.some(call=>call.arguments[0]===clocks[1].result));
+});

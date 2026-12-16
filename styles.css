@@ -942,4 +942,15 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-mini-body .owla-edit-card { margin-bottom: 0; }
 .owla-mini-footer { padding: 6px 16px 6px 12px; border-top: 1px solid var(--background-modifier-border); }
 .owla-mini-confirm { flex-wrap: wrap; font-size: var(--font-ui-smaller); }
-.owla-mini-confirm span { flex: 1; }
+.owla-mini-confirm span { flex: 1; overflow-wrap: anywhere; }
+.owla-mini-remote {
+ position: fixed;
+ top: 16px;
+ left: 50%;
+ transform: translateX(-50%);
+ z-index: var(--layer-popover);
+ max-width: calc(100vw - 32px);
+ background: var(--background-primary);
+ border-radius: var(--radius-m);
+ box-shadow: var(--shadow-s);
+}

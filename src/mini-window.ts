@@ -1,4 +1,4 @@
-import {Component,setIcon} from 'obsidian';
+import {Component,setIcon,type WorkspaceLeaf} from 'obsidian';
 import {formatElapsedLabel} from './chat-ui';
 import {miniPosition,miniTransition,type MiniState} from './mini';
 
@@ -7,13 +7,28 @@ export class MiniWindow extends Component{
  readonly body:HTMLElement;
  readonly controller=new AbortController();
  private state:MiniState='working';
- private confirm?:HTMLElement;
+ private clearConfirm?:()=>void;
+ private deciding=false;
+ private closing=false;
+ get busy(){return this.deciding;}
+ get working(){return this.state==='working';}
+ begin(){
+  if(this.deciding||this.state==='closed')return false;
+  this.clearConfirm?.();
+  this.deciding=true;
+  return true;
+ }
+ end(success:boolean){
+  this.deciding=false;
+  if(this.controller.signal.aborted||(this.closing&&success))this.close(true);
+  this.closing=false;
+ }
  private readonly status:HTMLElement;
  private readonly started=Date.now();
  private readonly stopTimer:()=>void;
  private decline?:()=>void;
  constructor(readonly doc:Document,readonly path:string,readonly slot:number,title:string,x:number,y:number,
-  readonly current:()=>boolean,private release:()=>void){
+  readonly current:()=>boolean,private release:()=>void,readonly leaf?:WorkspaceLeaf){
   super();
   const win=doc.defaultView!;
   const root=this.root=doc.body.createDiv({cls:'owla-mini',attr:{role:'dialog','aria-label':title,tabindex:'-1'}});
@@ -67,19 +82,34 @@ export class MiniWindow extends Component{
  }
  decided(keep:boolean){
   this.state=miniTransition(this.state,keep?'accept':'decline').state;
-  this.confirm?.remove();
+  this.clearConfirm?.();
   this.decline=undefined;
  }
- close(force=false,after?:()=>void){
+ close(force=false,after?:()=>void,request=this.doc){
   if(this.state==='closed')return;
+  this.clearConfirm?.();
+  if(this.deciding){
+   if(force)this.controller.abort();
+   else if(!after)this.closing=true;
+   return;
+  }
   const next=miniTransition(this.state,force?'discard':'close');
   if(next.effect==='confirm'){
-   this.confirm?.remove();
-   this.doc.body.append(this.root);
-   const row=this.confirm=this.root.createDiv('owla-mini-confirm');
-   row.createSpan({text:'Discard this change?'});
-   row.createEl('button',{text:'Discard'}).onclick=()=>this.close(true,after);
-   row.createEl('button',{text:'Cancel'}).onclick=()=>row.remove();
+   const remote=request!==this.doc;
+   if(!remote)this.doc.body.append(this.root);
+   const row=(remote?request.body:this.root).createDiv(remote?'owla-mini-confirm owla-mini-remote':'owla-mini-confirm');
+   row.createSpan({text:after?'Discard the change to '+this.path+'?':'Discard this change?'});
+   const discard=row.createEl('button',{text:'Discard'}),cancel=row.createEl('button',{text:'Cancel'});
+   const clear=()=>{
+    discard.onclick=cancel.onclick=null;
+    request.defaultView?.removeEventListener('pagehide',clear);
+    row.remove();
+    this.clearConfirm=undefined;
+   };
+   this.clearConfirm=clear;
+   if(remote)request.defaultView?.addEventListener('pagehide',clear);
+   discard.onclick=()=>this.close(true,after);
+   cancel.onclick=clear;
    return;
   }
   this.state=next.state;
