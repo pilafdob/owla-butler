@@ -1415,7 +1415,7 @@ interface ToolCallBlock{name:string;details:HTMLDetailsElement;content:HTMLEleme
 export class ButlerView extends ItemView {
  readonly previews=new LivePreviews(path=>this.butler.allowedNote(path));
  composer!:HTMLTextAreaElement;private feed!:HTMLElement;private pendingArea!:HTMLElement;private chips!:HTMLElement;private status!:HTMLElement;private sendBtn!:HTMLButtonElement;private modelLabel!:HTMLElement;private automaticLabel!:HTMLButtonElement;private scrollLatestBtn!:HTMLButtonElement;
- private readonly historyRows=new WeakMap<HTMLElement,ChatMessage>();private pendingEdit?:ReplacementDraft;private followLatest=true;
+ private readonly historyRows=new WeakMap<HTMLElement,ChatMessage>();private pendingEdit?:ReplacementDraft;private editingBar?:HTMLElement;private followLatest=true;
  private nextRoute?:CodexRoute;
  private lastAutomaticRoute?:CodexRoute;
  private lastAutomaticTaskKind?:TaskKind;
@@ -1515,6 +1515,11 @@ export class ButlerView extends ItemView {
   this.feed.addEventListener('scroll',()=>{this.followLatest=isNearBottom(this.feed.scrollTop,this.feed.scrollHeight,this.feed.clientHeight);this.updateScrollLatest();},{passive:true});
   this.pendingArea = this.feed.createDiv('owla-pending-edits');
   const composerWrap = this.composerWrap = this.contentEl.createDiv('owla-composer-wrap');
+  // Shown while a sent message is being edited: sending replaces it and every later turn.
+  this.editingBar = composerWrap.createDiv({cls:'owla-editing-bar owla-hidden',attr:{role:'status'}});
+  this.editingBar.createSpan({text:'Editing a sent message. Sending replaces it and the replies after it.'});
+  const cancelEditing = this.editingBar.createEl('button',{text:'Cancel',attr:{type:'button'}});
+  cancelEditing.onclick = () => { this.cancelMessageEdit(true); this.composer.focus(); };
   this.chips = composerWrap.createDiv('owla-chips');
   const composerLabel = composerWrap.createEl('label');
   composerLabel.createSpan({cls:'owla-visually-hidden',text:'Message OWLA Butler'});
@@ -1529,7 +1534,7 @@ export class ButlerView extends ItemView {
   this.registerDomEvent(this.contentEl.ownerDocument,'visibilitychange',()=>{
    if(this.contentEl.ownerDocument.hidden)this.clearWarmup();
   });
-  this.composer.addEventListener('keydown',e=>{if(this.slashKey(e))return;if(this.mentionKey(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();void this.send();}});
+  this.composer.addEventListener('keydown',e=>{if(this.slashKey(e))return;if(this.mentionKey(e))return;if(e.key==='Escape'&&this.pendingEdit&&!e.isComposing){e.preventDefault();e.stopPropagation();this.cancelMessageEdit(true);return;}if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();void this.send();}});
   this.composer.addEventListener('input',()=>{this.updateSlash();this.updateMention();});
   this.composer.addEventListener('click',()=>{this.updateSlash();this.updateMention();});
   this.composer.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){this.updateSlash();this.updateMention();}});
@@ -1750,7 +1755,7 @@ export class ButlerView extends ItemView {
    new Notice('Accept or decline pending changes before starting a new chat.');
    return false;
   }
-  this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
+  this.resetPrompt?.remove();this.resetPrompt=undefined;this.setMessageEdit(undefined);this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
@@ -1783,7 +1788,7 @@ export class ButlerView extends ItemView {
   const messageActions=line.createDiv('owla-message-hover-actions');
   this.copyButton(messageActions, text, 'Copy sent message');
   const edit=messageActions.createEl('button',{cls:'owla-copy-button owla-rewrite-action',attr:{type:'button','aria-label':'Edit and resend'}});
-  setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.pendingEdit={row,...(message?{turn:message}:{})};this.composer.value=text;this.closeSlash();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
+  setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.setMessageEdit({row,...(message?{turn:message}:{})});this.composer.value=text;this.closeSlash();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
   if(files.length){
    const attachments=row.createDiv('owla-sent-attachments');
    for(const {label,icon,detail,tooltip} of files){
@@ -1796,6 +1801,19 @@ export class ButlerView extends ItemView {
   }
   for (const image of images) row.createEl('img', {cls:'owla-message-image',attr:{src:image.url,alt:image.name}});
   this.refreshMessageActions();return row;
+ }
+ /** Enters edit-and-resend for a sent message and shows the editing bar. */
+ private setMessageEdit(draft:ReplacementDraft|undefined){
+  this.pendingEdit?.row.removeClass('owla-editing');
+  this.pendingEdit=draft;
+  draft?.row.addClass('owla-editing');
+  this.editingBar?.toggleClass('owla-hidden',!draft);
+ }
+ /** Leaves edit-and-resend; the next message is sent as a new turn. */
+ private cancelMessageEdit(clearComposer=false){
+  if(!this.pendingEdit)return;
+  this.setMessageEdit(undefined);
+  if(clearComposer){this.composer.value='';this.resizeComposer();}
  }
  private rowForMessage(message:ChatMessage){
   return Array.from(this.feed.querySelectorAll<HTMLElement>('.owla-user,.owla-assistant')).find(row=>this.historyRows.get(row)===message)??null;
@@ -1811,7 +1829,7 @@ export class ButlerView extends ItemView {
   let user:ChatMessage|undefined=retained.length<this.history.length?this.history[retained.length]:undefined,userRow=user?this.rowForMessage(user):null,previous=row.previousElementSibling;
   while((!user||!userRow)&&previous){const candidate=this.historyRows.get(previous as HTMLElement);if(candidate?.role==='user'){user=candidate;userRow=previous as HTMLElement;}previous=previous.previousElementSibling;}
   if(!user||user.role!=='user'||!userRow)return;
-  this.pendingEdit=undefined;void this.send(user.display??user.content,{row:userRow,turn:user});
+  this.setMessageEdit(undefined);void this.send(user.display??user.content,{row:userRow,turn:user});
  }
  private replyMessageActions(parent:HTMLElement,row:HTMLElement,message:ChatMessage){
   this.historyRows.set(row,message);const messageActions=parent.createDiv('owla-message-hover-actions');
@@ -3898,7 +3916,7 @@ export class ButlerView extends ItemView {
   new Notice('Accept or decline pending changes before sending another message.');
   return;
  }
- if(this.controller||this.converting)return;let turnStartedAt=Date.now();const replacing=replacement??(request===undefined?this.pendingEdit:undefined);if(request!==undefined)this.pendingEdit=undefined;const draftText=request??this.composer.value;const typed=draftText.trim()?draftText:(this.images.length?'Transcribe the attached image into Obsidian Markdown and LaTeX.':this.pdfs.length||this.notes.size||this.folders.size?'Summarise the attached files and cite their filenames.':'');if(!typed)return;
+ if(this.controller||this.converting)return;let turnStartedAt=Date.now();const replacing=replacement??(request===undefined?this.pendingEdit:undefined);if(request!==undefined)this.setMessageEdit(undefined);const draftText=request??this.composer.value;const typed=draftText.trim()?draftText:(this.images.length?'Transcribe the attached image into Obsidian Markdown and LaTeX.':this.pdfs.length||this.notes.size||this.folders.size?'Summarise the attached files and cite their filenames.':'');if(!typed)return;
  // The chat shows a slash command as typed; the model reads its prepared request.
  const prompt=expandSlashPrompts(typed,this.butler.slashCommands.all());
  this.clearNoteSuggestions();
@@ -3939,7 +3957,7 @@ export class ButlerView extends ItemView {
   else this.textAttachments.set(file.name,file);
  }
  const keptAttachments=replayTurn?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
- if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.pendingEdit=undefined;}
+ if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.setMessageEdit(undefined);}
  if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.resizeComposer();
  if(!replayTurn){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
