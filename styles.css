@@ -13,7 +13,7 @@
 .owla-edit-card{border:1px solid var(--background-modifier-border);background:var(--background-secondary);padding:11px;border-radius:9px;margin:10px 0}.owla-edit-title{font-size:12px;font-weight:600}.owla-edit-path{font-family:var(--font-monospace);color:var(--text-muted);font-size:10px;margin-top:4px}.owla-edit-card p{font-size:12px;line-height:1.5}.owla-edit-card button{font-size:11px;margin:0 5px 0 0}.owla-message-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.owla-message-actions button{font-size:10px;height:25px;padding:3px 7px;box-shadow:none;color:var(--text-muted);background:var(--background-secondary)}
 .owla-review{width:min(850px,90vw)}.owla-review-path{font-family:var(--font-monospace);font-size:12px;color:var(--text-muted)}.owla-diff{max-height:55vh;overflow:auto;border:1px solid var(--background-modifier-border);border-radius:7px;font-family:var(--font-monospace);font-size:12px}.owla-diff pre{margin:0;padding:6px 12px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:0}.owla-added{background:rgba(40,160,80,.14);border-left:3px solid var(--color-green)}.owla-removed{background:rgba(200,65,65,.12);border-left:3px solid var(--color-red)}.owla-unchanged{color:var(--text-muted);border-left:3px solid transparent}.owla-review-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 
-.owla-mode{font-size:10px;width:70px;min-width:0;height:25px;padding:2px 3px;box-shadow:none;background:var(--background-primary)}
+.owla-mode{font-size:10px;width:auto;min-width:0;height:25px;padding:2px 3px;box-shadow:none;background:var(--background-primary)}
 
 /* Composer footer: model and effort left, attachment and reply controls right. */
 .owla-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;margin-top:6px}
@@ -21,7 +21,7 @@
 .owla-composer-actions{display:flex;align-items:center;gap:4px;flex:none}
 .owla-toolbar>*{min-width:0;max-width:100%}
 .owla-composer-models>.owla-model,.owla-composer-models>.owla-automatic-model{flex:1;text-align:start}
-.owla-composer-models .owla-effort{flex:none;width:70px}
+.owla-composer-models .owla-effort{flex:none;width:auto}
 /* Every text control matches the compact attachment button. */
 .owla-toolbar .owla-add-button,.owla-toolbar .owla-model,.owla-toolbar .owla-effort{height:27px;border-radius:var(--button-radius)}
 .owla-add-button{display:grid;place-items:center;width:27px;height:27px;padding:0;border:0;border-radius:var(--button-radius);box-shadow:none;background:transparent;color:var(--text-muted)}
@@ -148,6 +148,11 @@
   white-space: pre-wrap;
 }
 
+/* The final reply renders hidden inside the same container before the streamed text leaves, holding height until laid out. */
+.owla-message-content:has(> .owla-reply-stage.is-rendering) { position: relative; }
+.owla-reply-stage.is-rendering { position: absolute; inset-inline: 0; top: 0; max-height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.owla-message-content.is-holding { min-height: var(--owla-reply-hold, 0); }
+
 .owla-message-content :is(h1, h2, h3, h4, h5, h6) {
   margin: 0.85em 0 0.3em;
   line-height: 1.25;
@@ -187,8 +192,8 @@
   border-inline-start: 2px solid var(--blockquote-border-color, var(--background-modifier-border));
 }
 
-.owla-message-content > :first-child { margin-top: 0; }
-.owla-message-content > :last-child { margin-bottom: 0; }
+:is(.owla-message-content, .owla-reply-stage) > :first-child { margin-top: 0; }
+:is(.owla-message-content, .owla-reply-stage) > :last-child { margin-bottom: 0; }
 
 .owla-message-content pre {
   max-width: 100%;
@@ -267,7 +272,7 @@
  align-items: center;
  gap: 6px;
  min-height: 18px;
- margin: 0 0 6px;
+ margin: 4px 0;
  color: var(--text-muted);
  font-size: var(--font-ui-smaller);
 }
@@ -468,7 +473,7 @@ button.owla-source-link:hover,
 }
 @container (max-width:270px){
  .owla-header{padding:10px 8px;gap:5px}.owla-logo{width:27px;height:27px}.owla-title{display:none}
- .owla-toolbar{gap:3px}.owla-composer-models{gap:3px}.owla-composer-actions{gap:3px}.owla-toolbar .owla-effort{width:66px}
+ .owla-toolbar{gap:3px}.owla-composer-models{gap:3px}.owla-composer-actions{gap:3px}.owla-toolbar .owla-composer-models select.owla-effort{min-width:48px;padding-inline:6px 18px;background-position:right 4px center}
  .owla-composer-wrap{margin:0 6px 5px;padding:7px}.owla-composer{min-height:54px}
 }
 
@@ -513,8 +518,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
   .markdown-rendered img { max-width: 100%; height: auto; page-break-inside: avoid; }
   .markdown-rendered h1, .markdown-rendered h2, .markdown-rendered h3, .markdown-rendered h4, .markdown-rendered h5, .markdown-rendered h6 { page-break-after: avoid; }
 }
-/* The effort menu sits beside the model button with the same fill. */
-.owla-toolbar select.owla-effort { background-color: var(--interactive-normal); border: 0; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+/* The effort menu sits beside the model button with the same fill. It is as wide as its longest label ("medium", "xhigh", "default" or a short Gemini description) so none is clipped; only an unusually long label is cut, and the model button gives way first. */
+.owla-toolbar select.owla-effort { flex: none; width: auto; min-width: 56px; max-width: min(12em, 50%); overflow: hidden; padding-block: 0; padding-inline: 8px 22px; background-position: right 6px center; text-overflow: ellipsis; white-space: nowrap; background-color: var(--interactive-normal); border: 0; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-toolbar select.owla-effort:hover:enabled { background-color: var(--interactive-hover); }
 
 /* Chat history: an overlay on the feed (the feed wrap is position:relative). */
@@ -545,10 +550,11 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-mention-list{position:absolute;left:0;right:0;bottom:calc(100% + 4px);z-index:var(--layer-popover);max-height:min(280px,45vh);overflow-y:auto;padding:4px;border:1px solid var(--background-modifier-border);border-radius:10px;background:var(--background-primary);box-shadow:var(--shadow-s)}
 .owla-mention-item{padding:4px 6px;border-radius:6px;color:var(--text-normal);cursor:pointer;overflow:hidden}
 .owla-mention-item.is-active,.owla-mention-item[aria-selected='true']{background:var(--background-modifier-hover);box-shadow:inset 2px 0 0 var(--interactive-accent)}
-.owla-mention-line{display:flex;align-items:center;gap:6px;min-width:0}
-.owla-mention-icon{flex:none;color:var(--text-muted)}
+.owla-mention-line{display:flex;align-items:baseline;gap:6px;min-width:0}
+.owla-mention-icon{flex:none;align-self:center;display:inline-flex;color:var(--text-muted)}
 .owla-mention-icon svg{width:14px;height:14px}
-.owla-mention-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller)}
+.owla-mention-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller);color:var(--text-normal)}
+.owla-mention-folder{flex:0 1000 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-ui-smaller);color:var(--text-faint)}
 
 /* Collapsed tool calls: a native details block with a rotating chevron. */
 .owla-tool-block{margin:2px 0;border:1px solid var(--background-modifier-border);border-radius:6px;background:var(--background-secondary)}
@@ -610,6 +616,9 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
   overflow-wrap: anywhere;
 }
 .owla-tldr { flex: 1; }
+/* The edit summary sits under the card's buttons; it is quiet text so a late arrival reads as an annotation. */
+.owla-edit-card .owla-edit-summary { margin-top: 6px; font-size: var(--font-ui-smaller); line-height: 1.4; }
+.owla-edit-card .owla-edit-summary:empty { display: none; }
 .owla-tldr summary { cursor: pointer; line-height: 1.3; }
 .owla-tldr[open] { padding-block: var(--size-4-1); }
 .owla-follow-ups, .owla-assist-model .setting-item-control {
@@ -746,9 +755,13 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
  .owla-user .owla-message-hover-actions { position: absolute; top: 4px; right: 4px; padding: 1px; border-radius: var(--radius-s); background: var(--background-secondary); }
 }
 
-/* Composer chips use the room they have; a queued chip keeps its name. */
+/* Composer chips use the room they have; file names stay visible while muted folders shrink first. */
 .owla-chip span { max-width: none; flex: 0 1 auto; min-width: 3em; }
+.owla-chip .owla-chip-label { display: inline-flex; align-items: baseline; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.owla-chip .owla-chip-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owla-chip .owla-chip-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }
 .owla-chip .owla-chip-pending { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.owla-chip button { flex: none; }
 
 /* New-chat confirmation. */
 .owla-prompt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }

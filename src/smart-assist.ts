@@ -6,7 +6,7 @@ import type {WordDiff} from './change-cards';
 
 export const features={
  tldr:['TL;DR','Summarize long replies in a collapsed line.'],
- editSummaries:['Edit summaries','Describe each pending change above its diff.'],
+ editSummaries:['Edit summaries','Describe each pending change in one line below its buttons.'],
  quickActions:['Quick actions','Offer shortcuts in the editor context menu.'],
  chatTitles:['Chat titles','Suggest names for chats.'],
  noteSuggestions:['Note suggestions','Suggest actions for the open note in an empty chat.'],
@@ -115,6 +115,71 @@ export class SmartAssist{
 export function changeText(reasons:string[],diff:WordDiff){
  return reasons.join('; ').slice(0,500)+'\n'+diff.blocks.flatMap(block=>block.kind==='change'
   ?block.parts.map(part=>part.type+': '+part.text):[]).join('\n');
+}
+
+// Instructions must stay under the 160 characters SmartAssist.run keeps; avoid concrete examples that small local models parrot.
+export const EDIT_SUMMARY_INSTRUCTIONS='In one short sentence, describe only the change from <before> to <after> (use old → new for a replacement). Mention nothing outside the tags.';
+const EDIT_SUMMARY_CHANGES=6,EDIT_SUMMARY_SIDE=600;
+/** Keeps note text from closing or opening the prompt's own delimiters. */
+const fenceSafe=(text:string)=>text.replace(/<(\/?)(before|after|change)>/gi,'‹$1$2›');
+/**
+ * The input for one edit card's summary: the note's path and the actual before/after text of each changed hunk (with
+ * its unchanged words in place), clearly delimited. Null when there is nothing to describe, so no summary is asked for.
+ */
+export function editSummaryPrompt(path:string,diff:WordDiff|null,created=false,after=''){
+ const changes:{before:string;after:string}[]=[];
+ if(diff){
+  for(const block of diff.blocks){
+   if(block.kind!=='change')continue;
+   const side=(skip:'add'|'del')=>block.parts.filter(part=>part.type!==skip).map(part=>part.text).join('').trim().slice(0,EDIT_SUMMARY_SIDE);
+   const change={before:side('add'),after:side('del')};
+   if(change.before!==change.after)changes.push(change);
+   if(changes.length>=EDIT_SUMMARY_CHANGES)break;
+  }
+ }else if(created&&after.trim())changes.push({before:'',after:after.trim().slice(0,EDIT_SUMMARY_SIDE)});
+ if(!changes.length)return null;
+ const text='Note: '+fenceSafe(path)+'\n'+changes.map(change=>'<change>\n<before>'+fenceSafe(change.before)+'</before>\n<after>'+fenceSafe(change.after)+'</after>\n</change>').join('\n');
+ return {instructions:EDIT_SUMMARY_INSTRUCTIONS,text};
+}
+
+const summaryTokens=(text:string)=>text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').match(/[\p{L}\p{N}]+/gu)??[];
+// Edit vocabulary a correct summary may use without it appearing in the note (English and German).
+const SUMMARY_GENERIC=new Set(summaryTokens('a an the and or of to in on at for from with into by as is are was be this that it its now instead than then '
+ +'add adds added adding insert inserts inserted append appends appended remove removes removed removing delete deletes deleted drop drops dropped '
+ +'change changes changed changing replace replaces replaced replacing update updates updated rename renames renamed move moves moved fix fixes fixed '
+ +'correct corrects corrected reword reworded rewrite rewrites rewrote rewritten shorten shortens shortened expand expands expanded swap swaps swapped '
+ +'turn turns turned make makes made set sets new old first last one two three four five several more less few each another other '
+ +'note notes line lines word words text sentence sentences paragraph paragraphs section sections heading headings title titles list lists item items '
+ +'bullet bullets entry entries link links tag tags property properties value values table row rows column columns typo typos spelling wording '
+ +'formatting format grammar punctuation capitalisation capitalization case number numbers date dates name names emphasis bold italic quote callout '
+ +'top bottom end start beginning above below after before '
+ +'der die das ein eine einen und oder von zu im in am auf für mit aus statt jetzt neu neue neuen alt alte '
+ +'fügt hinzu hinzugefügt entfernt gelöscht ändert geändert ersetzt umbenannt korrigiert zeile zeilen text satz absatz abschnitt überschrift liste eintrag'));
+/**
+ * The summary to show for one edit, or null. A summary is dropped when it is empty, talks about itself, names a number
+ * the change does not contain, or when most of its content words are not in the changed text: a wrong summary is
+ * worse than none.
+ */
+export function acceptedEditSummary(summary:string|null|undefined,promptText:string):string|null{
+ const line=(summary??'').split(/\r?\n/).map(part=>plainPrompt(part).replace(/^(?:summary|zusammenfassung)\s*:\s*/i,'').replace(/^["“'‘]+|["”'’]+$/g,'').replace(/\s+/g,' ').trim()).find(Boolean)??'';
+ if(!line||line.length>160)return null;
+ if(/\b(?:I|I'm|I am)\b.*\b(?:can(?:no|')t|couldn(?:')?t|unable|don(?:')?t have|no access)\b|\b(?:tools?|as an AI|no\s+changes?|nothing\s+changed|cannot\s+summarize|can't\s+summarize|unable\s+to\s+summarize)\b|<\/?(?:before|after|change)>/i.test(line))return null;
+ const noteMatch=promptText.match(/^Note: ([^\n]*)\n/);
+ const pathTokens=new Set(noteMatch?summaryTokens(noteMatch[1]):[]);
+ const diffBody=(noteMatch?promptText.slice(noteMatch[0].length):promptText).replace(/<\/?(?:before|after|change)>/gi,' ');
+ const source=summaryTokens(diffBody),known=new Set(source);
+ const sourceNumbers=new Set(diffBody.match(/\p{N}+/gu)??[]);
+ const tokens=summaryTokens(line);
+ if(tokens.some(token=>/^\p{N}+$/u.test(token)&&!sourceNumbers.has(token)))return null;
+ const content=tokens.filter(token=>!/^\p{N}+$/u.test(token)&&token.length>=3&&!SUMMARY_GENERIC.has(token)&&!pathTokens.has(token));
+ if(!content.length)return tokens.length?line:null;
+ const grounded=content.filter(token=>{
+  if(known.has(token))return true;
+  if(token.length<4)return false;
+  const stem=token.slice(0,Math.max(4,token.length-2));
+  return source.some(word=>word.startsWith(stem)||(word.length>=4&&token.startsWith(word.slice(0,Math.max(4,word.length-2)))));
+ }).length;
+ return grounded>0&&grounded*2>=content.length?line:null;
 }
 
 /** Model output as plain text for a button: no list markers, emphasis, code ticks or link syntax. */
