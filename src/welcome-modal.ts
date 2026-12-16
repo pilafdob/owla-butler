@@ -27,8 +27,8 @@ export class WelcomeModal extends Modal {
    back.toggleClass('owla-hidden',this.page===0);
    next.setText(last?'Get started':'Next');
    body.empty();
-   body.setAttr('aria-label',title);
-   body.createEl('h3',{text:title});
+   body.setAttr('aria-labelledby','owla-welcome-heading');
+   body.createEl('h3',{text:title,attr:{id:'owla-welcome-heading'}});
    this.renderPage(body,title);
    body.scrollTop=0;
    updateFade();
@@ -78,7 +78,7 @@ export class WelcomeModal extends Modal {
      'OWLA has no server or telemetry. Your provider can receive your message, recent chat, active note including unsaved edits, attachments and content requested through tools.',
      'Web search is on by default. Queries can include note context. You can turn it off in General, but Gemini can still search independently.',
      'Image search is off by default. If you turn it on, Openverse and Wikimedia Commons receive your search terms and your IP address.',
-     'Light Smart Assist features prefer Apple Intelligence on device. Otherwise your chosen provider can receive reply and edit excerpts or text from Quick Actions. Tag suggestions always require a provider.',
+     'By default, Smart Assist uses only the Apple on-device model where available, including for tag suggestions and Quick Actions. If you choose a Smart Assist provider, it handles all Smart Assist model requests, even on supported Macs.',
     ])body.createEl('p',{text});
     body.createEl('a',{text:'Read the privacy notice on GitHub',href:'https://github.com/pilafdob/owla-butler/blob/main/PRIVACY.md',cls:'external-link',attr:{target:'_blank',rel:'noopener noreferrer'}});
     break;

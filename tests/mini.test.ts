@@ -88,7 +88,7 @@ async function fixture(){
  let note='Body';
  Object.assign(plugin,{prefs:{...DEFAULTS,smartAssistProvider:'codex'},organization:{blocked:false},view:{feed,isBusy:()=>false,resetAssist(){},clearWarmup(){},stop(){}},
   allowedNote:(path:string)=>path==='A.md',currentText:async()=>note,inlineTitle:()=>false,
-  assist:{run:async(_:string,r:{onModel:CallableFunction})=>{r.onModel('codex','mini-model');return '#math';}},
+  assist:{run:async()=>'#math'},
   apply:async(edit:Proposal)=>{assert.equal(edit.before,note);note=edit.after;},
   restoreEdit:async(edit:Proposal)=>{assert.equal(edit.after,note);note=edit.before;}});
  const run=(action='tags',path='A.md',extra={})=>plugin.quickAction(action,{path,before:note,selection:'Bo',cursor:0,end:2,doc,x:20,y:60,current:()=>true,...extra});
@@ -96,9 +96,9 @@ async function fixture(){
 }
 test('Quick Action creates a mini in the source document, no chat row, with deferred review and Undo',async()=>{
  const {plugin,body,feed,run,note}=await fixture();
- plugin.prefs.smartAssistProvider='';
+ plugin.prefs.tagSuggestions=false;
  run();
- plugin.prefs.smartAssistProvider='codex';
+ plugin.prefs.tagSuggestions=true;
  run('tags','B.md');
  assert.equal(body.children.length,0);
  run();
@@ -107,9 +107,13 @@ test('Quick Action creates a mini in the source document, no chat row, with defe
  assert.equal(feed.children.length,0);
  assert.equal(plugin.pendingEdits.length,0);
  const panel=body.find('owla-mini')!;
- assert.match(panel.find('owla-mini-footer')!.text,/mini-model · \d+\.\d s/);
+ assert.equal(panel.find('owla-mini-footer'),undefined);
+ assert.equal(panel.find('owla-stream-status'),undefined);
  assert.ok(panel.find('owla-word-diff'));
  assert.ok(panel.find('View diff'));
+ assert.ok(panel.find('Close'));
+ assert.equal(panel.label,'');
+ for(const button of panel.querySelectorAll().filter(el=>el.tagName==='button'&&el.text))assert.equal(button.label,'');
  assert.ok(panel.find('Decline'));
  assert.equal(note(),'Body');
  panel.find('Accept')!.onclick();
@@ -332,4 +336,94 @@ test('a chat review opened during a write blocks mutation and the old Discard ha
  assert.equal(plugin.miniEdits.size,1);
  body.find('Decline')!.onclick();await tick();
  assert.equal(plugin.miniEdits.size,0);
+});
+
+test('quick replacement refuses stale snapshots at stage and Accept',async()=>{
+ for(const early of [true,false]){
+  const {run,body,setNote,note}=await fixture();
+  run('rewrite','A.md',{from:0});
+  if(!early)await tick();
+  setNote('new text');
+  if(!early)body.find('Accept')!.onclick();
+  await tick();
+  assert.ok(body.find('The note changed; run the action again.'));
+  assert.equal(note(),'new text');
+ }
+});
+test('quiz has three collapsed answers and never stages a change',async()=>{
+ const {plugin,body,run}=await fixture();
+ plugin.assist.run=async()=>'Q: One?\nA: First\nQ: Two?\nA: Second\nQ: Three?\nA: Third';
+ run('quiz');await tick();
+ assert.equal(body.querySelectorAll().filter(el=>el.tagName==='details'&&el.find('Show answer')).length,3);
+ assert.equal(plugin.miniEdits.size,0);
+ assert.ok(!body.find('Accept'));
+});
+test('date buttons stage a single line with decline, retry, accept and undo',async()=>{
+ const {plugin,body,run,note}=await fixture();
+ plugin.assist.run=async()=>'- Monday meeting\n- Tuesday review';
+ run('dates');await tick();
+ const buttons=body.querySelectorAll().filter(el=>el.text==='Add as to-do');
+ assert.equal(buttons.length,2);
+ buttons[0].onclick();await tick();
+ assert.equal(note(),'Body');
+ body.find('Decline')!.onclick();await tick();
+ buttons[1].onclick();await tick();
+ body.find('Accept')!.onclick();await tick();
+ assert.equal(note(),'Body\n\n- [ ] Tuesday review');
+ body.find('Undo')!.onclick();await tick();
+ assert.equal(note(),'Body');
+});
+test('whole note includes the tail before offering Copy and deferred Insert, long rewrites refuse truncation',async()=>{
+ const {plugin,body,run,setNote,note}=await fixture();
+ const before='word '.repeat(3500)+'last line';
+ setNote(before);
+ const seen:string[]=[];
+ plugin.assist=new SmartAssist({settings:()=>plugin.prefs,supported:()=>false,resolve:async()=>({
+  model:'mini',cwd:'',effort:'',executable:'',bridge:{id:'codex',run:async({text}:{text:string})=>{
+   seen.push(text);return {text:'Short summary'};
+  }} as never
+ })},'linux');
+ run('rewrite','A.md',{from:0,end:before.length,selection:before});await tick();
+ assert.equal(seen.length,0);
+ assert.equal(plugin.miniEdits.size,0);
+ run('whole');await tick();
+ assert.equal(seen.slice(0,-1).join(''),before);
+ assert.ok(body.find('Copy'));
+ assert.equal(plugin.miniEdits.size,0);
+ body.find('Insert')!.onclick();await tick();
+ assert.equal(plugin.miniEdits.size,1);
+ assert.equal(note(),before);
+});
+test('link candidates exclude private and self notes, and are checked again at Accept',async()=>{
+ const {plugin,body,run,setNote,note}=await fixture();
+ const files=['A','Public','Private'].map(basename=>({basename,path:basename+'.md'}));
+ let available=true,input='';
+ plugin.app.vault={getMarkdownFiles:()=>files};
+ plugin.app.metadataCache={getFirstLinkpathDest:(name:string)=>available?files.find(file=>file.basename===name):null};
+ plugin.allowedNote=(path:string)=>path!=='Private.md';
+ plugin.assist.run=async(_:string,{text}:{text:string})=>{input=text;return 'Public\nPrivate\nInvented';};
+ setNote('A Public Private Invented');
+ run('links');await tick();
+ assert.equal(input.split('\n\n')[0],'Candidates:\nPublic');
+ assert.equal([...plugin.miniEdits][0].edit.after,'A [[Public]] Private Invented');
+ available=false;
+ body.find('Accept')!.onclick();await tick();
+ assert.equal(note(),'A Public Private Invented');
+ assert.ok(body.find('Link targets changed. Run the action again.'));
+});
+test('empty task result does not stage an edit',async()=>{
+ const {plugin,body,run,note}=await fixture();
+ plugin.assist.run=async()=>'NONE';
+ run('todos');await tick();
+ assert.ok(body.find('No to-dos found'));
+ assert.equal(plugin.miniEdits.size,0);
+ assert.equal(note(),'Body');
+});
+
+test('list to table keeps every item and uses two columns for key: value items',async()=>{
+ const {listToTable,dateLines}=await import('../src/mini');
+ assert.equal(listToTable('- passport\n- sun | screen\n- [x] towel'),'| Item |\n| --- |\n| passport |\n| sun \\| screen |\n| towel |');
+ assert.equal(listToTable('1. Ferry: 08:00\n2. Bus: 10:15'),'| Item | Details |\n| --- | --- |\n| Ferry | 08:00 |\n| Bus | 10:15 |');
+ assert.equal(listToTable('not a list'),'');
+ assert.deepEqual(dateLines('- Freitag, 20. Dezember: Tickets kaufen\n- We go to the ferry together.\n- Tickets arrive tomorrow\nNONE'),['Freitag, 20. Dezember: Tickets kaufen','Tickets arrive tomorrow']);
 });

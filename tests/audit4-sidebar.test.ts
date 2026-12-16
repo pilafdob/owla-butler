@@ -88,8 +88,9 @@ test('Home shows the saved chat activity date',()=>{
 test('Home recent chats are native buttons that open the corresponding conversation',()=>{
  const chat={id:'a',title:'Harbor',created:'2024-01-01',updated:'2024-06-03'};
  const {view,elements}=renderHome([chat]);
- const button=elements.find(el=>el.attr?.['aria-label']==='Open chat: Harbor');
+ const button=elements.find(el=>el.cls==='owla-home-row owla-enter');
  assert.equal(button.tag,'button');
+ assert.equal(button.attr['aria-label'],undefined);
  assert.equal(button.attr.role,undefined);
  let opened:unknown;
  view.openChat=(selected:unknown)=>{opened=selected;};
@@ -151,17 +152,17 @@ test('rewriting the first exchange refreshes the automatic title and ignores lat
  view.autoSaveCurrentChat(false);
  view.history=exchange('Three clouds','Nimbus');
  view.autoSaveCurrentChat(true);
- assert.equal(store.list()[0].title,'Three clouds');
- assert.match(requests[1].text,/Three clouds[\s\S]*Nimbus/);
- requests[1].finish('Cloud names');await Promise.resolve();
- requests[0].finish('Color names');await Promise.resolve();
- assert.equal(store.list()[0].title,'Cloud names');
+ assert.equal(store.list()[0].title,'About three clouds');
+ assert.equal(requests[1].text,'Three clouds');
+ requests[1].finish('Common cloud names');await Promise.resolve();
+ requests[0].finish('Common color names');await Promise.resolve();
+ assert.equal(store.list()[0].title,'Common cloud names');
  view.history.push(...exchange('More','Cirrus'));view.autoSaveCurrentChat(false);
  assert.equal(requests.length,2);
- assert.equal(store.list()[0].title,'Cloud names');
+ assert.equal(store.list()[0].title,'Common cloud names');
  view.history=exchange('Ferries','North');view.autoSaveCurrentChat(true);
  store.rename(view.currentChatId,'My title');
- requests[2].finish('Ferry names');await Promise.resolve();
+ requests[2].finish('Common ferry names');await Promise.resolve();
  view.history=exchange('Ships','South');view.autoSaveCurrentChat(true);
  assert.equal(requests.length,3);
  assert.equal(store.list()[0].title,'My title');
