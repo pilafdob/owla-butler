@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {searchScore} from '../src/search';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {compoundSubwordHits,searchScore} from '../src/search';
 test('exact note name outranks incidental generic mentions',()=>assert.ok(searchScore('OWLA Butler Test/Related Note.md','Use the same operation.','Related Note')>searchScore('Guide.md','Many related notes.','Related Note')));
 test('unrelated notes score zero and topical content remains searchable',()=>{assert.equal(searchScore('Travel.md','Train times','equation balancing'),0);assert.ok(searchScore('Math.md','Balance an equation','equation balancing')>0);});
 test('terms match on word boundaries, not substrings',()=>{assert.equal(searchScore('English/Future.md','Write a paragraph about your hopes.','graph'),0);assert.ok(searchScore('Math/Graphs.md','Plot the graph of f(x).','graph')>0);assert.equal(searchScore('Notes.md','The paragraph ends here.','function graph derivative integral parabel'),0);});
@@ -7,3 +7,17 @@ test('notes covering more query terms rank above single-term mentions',()=>{cons
 test('negative lookup instructions do not trigger vault access',async()=>{const {needsLookup,lookupText}=await import('../src/search');assert.equal(needsLookup('Solve 2x + 3 = 11. Do not edit or search notes.'),false);assert.equal(needsLookup('Do not read Secret Note.'),false);assert.equal(needsLookup('Find Related Note. Do not edit notes.'),true);assert.ok(lookupText('Find Related Note. Do not search private notes.').includes('Related Note'));});
 
 test('standalone school questions avoid unrelated active notes without losing explicit note references',async()=>{const {standaloneQuestion}=await import('../src/search');assert.equal(standaloneQuestion('Why does Earth have seasons? Explain for a school note.'),true);assert.equal(standaloneQuestion('Simplify 3/4 + 2/3. Do not search or edit notes.'),true);assert.equal(standaloneQuestion('What does my current note say about seasons?'),false);assert.equal(standaloneQuestion('According to the supplied note, what is the teacher email?'),false);});
+
+test('German compound fallback finds subwords in longer compounds without matching short prefixes like malfunction',()=>{
+ assert.equal(compoundSubwordHits('flussdiagramm grundlagen','diagramm'),1);
+ assert.equal(compoundSubwordHits('a hardware malfunction occurred','function'),0,'3-char prefix malfunction must not match function');
+ assert.equal(compoundSubwordHits('write a paragraph','graph'),0,'terms shorter than 6 chars never use compound fallback');
+ assert.equal(searchScore('Log.md','A hardware malfunction occurred.','function'),0);
+ const flow=searchScore('Schule/Informatik/Flussdiagramme.md','# Flussdiagramm Grundlagen\nStart, Ende, Verzweigung.','Diagramm');
+ const tree=searchScore('Schule/Mathe/Wahrscheinlichkeit.md','# Wahrscheinlichkeitsrechnung\nBaumdiagramme für Zufallsexperimente.','Diagramm');
+ const exact=searchScore('Schule/Informatik/Diagramm.md','# Diagramm\nÜbersicht.','Diagramm');
+ assert.ok(flow>0,'Diagramm matches Flussdiagramme');
+ assert.ok(tree>0,'Diagramm matches Baumdiagramme');
+ assert.ok(exact>flow&&flow>tree,'exact path outranks compound path, which outranks compound body');
+ assert.ok(searchScore('Schule/Physik/Kräfte.md','Kräfteparallelogramm zur Zerlegung.','Kräfte')>0);
+});
