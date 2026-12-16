@@ -18,3 +18,10 @@ test('bouncing OWLA speaker letters are removed while is-working and stream labe
  assert.match(main,/heading\.addClass\('is-working'\)/);
  assert.match(css,/owla-label-sweep/);
 });
+
+test('narrow model button keeps the real model name truncated with an ellipsis',()=>{
+ const css=readFileSync('styles.css','utf8');
+ assert.equal(/\.owla-model::after\s*\{\s*content:\s*["']Model["']/.test(css),false,'must not replace model name with literal "Model"');
+ assert.equal(/\.owla-model\s+span\s*\{\s*display:\s*none/.test(css),false,'must not hide the model name span at narrow widths');
+ assert.match(css,/\.owla-toolbar\s+button\.owla-model\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
+});
