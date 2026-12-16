@@ -90,7 +90,7 @@ type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
-type QuickSource={path:string;before:string;selection:string;cursor:number;end:number;doc:Document;x:number;y:number;current:()=>boolean};
+type QuickSource={path:string;before:string;selection:string;cursor:number;end:number|null;table?:boolean;leaf?:WorkspaceLeaf;doc:Document;x:number;y:number;current:()=>boolean};
 export default class Butler extends Plugin {
  private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly geminiBridge=new GeminiBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
  /** Composer slash commands. Register further commands here. */
@@ -277,10 +277,10 @@ export default class Butler extends Plugin {
   }});
   this.addCommand({id:'show-welcome',name:"Show welcome and what's new",callback:()=>this.requestWelcome(false)});
   this.settingsTab=new ButlerSettingsTab(this.app,this);this.addSettingTab(this.settingsTab);
-  this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;}));
+  this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;this.pruneMinis(undefined,leaf);}));
   this.registerEvent(this.app.workspace.on('file-open',()=>{const v=this.app.workspace.getActiveViewOfType(MarkdownView);if(v)this.last=v;}));
   this.registerEvent(this.app.workspace.on('layout-change',()=>this.pruneMinis()));
-  this.registerEvent(this.app.workspace.on('file-open',()=>this.pruneMinis()));
+  this.registerEvent(this.app.workspace.on('file-open',()=>this.pruneMinis(undefined,this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf)));
   this.registerEvent(this.app.vault.on('rename',(_,old)=>this.pruneMinis(old)));
   this.registerEvent(this.app.vault.on('delete',file=>this.pruneMinis(file.path)));
   this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor,view)=>{
@@ -296,14 +296,19 @@ export default class Butler extends Plugin {
        entry.setTitle(quickActions[action][0]+(missing?' (needs a model)':''))
         .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(()=>{
          if(view.file!==file||file.path!==path||!this.allowedNote(path))return;
-         const before=main.getValue(),selection=editor.getSelection(),cursor=main.posToOffset(main.getCursor());
          try{
+          const anchor=this.quickAnchor(editor,main);
           const cm=(editor as Editor&{cm?:EditorView}).cm;
           const host=cm?.dom??(view instanceof MarkdownView?view.containerEl:activeWindow.document.body);
           const rect=cm?.coordsAtPos(cm.state.selection.main.head)??host.getBoundingClientRect();
           const doc=host.ownerDocument;
-          this.quickAction(action,{path,before,selection,cursor,end:main.posToOffset(main.getCursor('to')),doc,x:rect.left,y:rect.bottom,
-           current:()=>view.file===file&&file.path===path&&host.isConnected&&host.ownerDocument===doc});
+          let leaf=view instanceof MarkdownView?view.leaf:undefined;
+          if(!leaf)this.app.workspace.iterateAllLeaves(candidate=>{if(candidate.view.containerEl.contains(host))leaf=candidate;});
+          const owner=leaf?.view;
+          const source=anchor.table&&owner?owner.containerEl:host;
+          this.quickAction(action,{path,...anchor,leaf,doc,x:rect.left,y:rect.bottom,
+           current:()=>view.file===file&&file.path===path&&source.isConnected&&source.ownerDocument===doc&&
+            leaf?.view===owner&&(owner?.containerEl??source).isShown()});
          }
          catch(error){new Notice(friendlyError(error));}
         });
@@ -613,7 +618,7 @@ export default class Butler extends Plugin {
   this.prefs.enabledProviders={...this.prefs.enabledProviders,[provider]:enabled};
   if(!enabled){
    this.view?.clearWarmup();
-   this.view?.resetAssist();
+   this.resetAssist();
    this.bridgeFor(provider).disconnect('Switched off in settings');
    if(provider==='siri')this.prefs.siriFallback=false;
    if(this.prefs.provider===provider)this.prefs.provider=this.availableProviders().find(id=>this.isProviderEnabled(id)&&this.isProviderConnected(id))??this.availableProviders().find(id=>this.isProviderEnabled(id))!;
@@ -752,7 +757,7 @@ export default class Butler extends Plugin {
   // The model-unavailability memory is a lasting account fact: only the
   // settings reset clears it, never a disconnect or a reload.
   this.view?.clearWarmup();
-  this.view?.resetAssist();
+  this.resetAssist();
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
   if(this.autoProvider===provider)this.autoProvider=null;
@@ -818,6 +823,14 @@ export default class Butler extends Plugin {
   * right-clicking a cell opens the editor menu for that cell editor, whose text
   * is only the cell. Map the cell's table widget back to its line in the note.
   */
+ private quickAnchor(editor:Editor,main:Editor){
+  const before=main.getValue(),selection=editor.getSelection();
+  const line=editor===main?null:this.tableCellLine(editor,main);
+  const table=line===null?null:tableAt(before,line);
+  const cursor=table?main.posToOffset({line:table.start,ch:0}):main.posToOffset(main.getCursor());
+  const end=editor===main?main.posToOffset(main.getCursor('to')):table?cursor+table.text.length:null;
+  return {before,selection,cursor,end,table:!!table};
+ }
  tableCellLine(cellEditor:Editor,main:Editor):number|null{
   const cellDom=(cellEditor as unknown as {cm?:{dom?:HTMLElement}}).cm?.dom;
   const widget=cellDom?.closest('.cm-table-widget');
@@ -839,12 +852,25 @@ export default class Butler extends Plugin {
  /** Temporary export_pdf copies that exist right now; deleted after each export, and here on unload if an export was cut short. */
  readonly exportCopies=new Set<string>();
  /** OWLA's own Reduce motion switch, on top of the system setting: a body class turns every OWLA animation off. */
+ private readonly motionDocs=new Map<Document,()=>void>();
  applyMotionPreference(doc?:Document){
-  const docs=doc?[doc]:[globalThis.document,...Array.from(this.minis??[],panel=>panel.doc),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
-  for(const d of new Set(docs))d?.body?.toggleClass?.('owla-reduce-motion',this.prefs.reduceMotion);
+  const docs=doc?[doc]:[globalThis.document,...(this.motionDocs?.keys()??[]),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
+  for(const d of new Set(docs)){
+   if(!d?.body?.toggleClass)continue;
+   d.body.toggleClass('owla-reduce-motion',this.prefs.reduceMotion);
+   if(this.motionDocs.has(d))continue;
+   const forget=()=>{
+    d.body?.removeClass('owla-reduce-motion');
+    d.defaultView?.removeEventListener('pagehide',forget);
+    this.motionDocs.delete(d);
+   };
+   this.motionDocs.set(d,forget);
+   d.defaultView?.addEventListener('pagehide',forget);
+  }
  }
- onunload(){globalThis.document?.body?.removeClass?.('owla-reduce-motion');// OWLA's own temporary export copies are removed outright (see exportPdf).
-  for(const panel of this.minis){panel.doc.body.removeClass('owla-reduce-motion');panel.close(true);}
+ onunload(){
+  for(const forget of this.motionDocs.values())forget();
+  for(const panel of this.minis)panel.close(true);
   this.welcomeStopped=true;
   for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
@@ -1056,46 +1082,66 @@ export default class Butler extends Plugin {
  }
  private readonly minis=new Set<MiniWindow>();
  private readonly miniEdits=new Set<EditBatch>();
- private pruneMinis(removed?:string){
-  for(const panel of this.minis)if(!panel.current()||panel.path===removed||(removed&&panel.path.startsWith(removed+'/')))panel.close(true);
+ resetAssist(clear=false,pathsOnly=false){
+  for(const panel of this.minis)if((!pathsOnly&&panel.working)||!this.allowedNote(panel.path))panel.close(true);
+  this.view?.resetAssist(clear);
+ }
+ private pruneMinis(removed?:string,active?:WorkspaceLeaf|null){
+  for(const panel of this.minis){
+   const switched=active?.parent&&panel.leaf&&active!==panel.leaf&&active.parent===panel.leaf.parent;
+   if(switched||!panel.current()||panel.path===removed||(removed&&panel.path.startsWith(removed+'/')))panel.close(true);
+  }
  }
  quickAction(action:QuickAction,source:QuickSource){
   const {path,before,selection,cursor,end,doc,x,y,current}=source;
-  if(!current()||!this.prefs.smartAssist||!this.prefs.quickActions||!this.allowedNote(path))return;
-  if(action==='tags'&&(!this.prefs.tagSuggestions||!this.prefs.smartAssistProvider))return;
+  const allowed=()=>current()&&this.prefs.smartAssist&&this.prefs.quickActions&&this.allowedNote(path)&&
+   (action!=='tags'||(this.prefs.tagSuggestions&&!!this.prefs.smartAssistProvider));
+  if(!allowed())return;
   this.pruneMinis();
   const {oldest,slot}=miniStack([...this.minis],path);
   if(oldest){
-   oldest.close(false,()=>this.quickAction(action,source));
+   if(oldest.busy){new Notice('Wait for the change to '+oldest.path+' to finish, then try again.');return;}
+   oldest.close(false,()=>this.quickAction(action,source),doc);
    return;
   }
   this.applyMotionPreference(doc);
-  const panel=new MiniWindow(doc,path,slot,quickActions[action][0],x,y,current,()=>this.minis.delete(panel));
+  const panel=new MiniWindow(doc,path,slot,quickActions[action][0],x,y,current,()=>this.minis.delete(panel),source.leaf);
   this.minis.add(panel);
   const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
   const {signal}=panel.controller;
   let model='Smart Assist';
-  void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,
+  void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,allowed,
    onModel:(id,key)=>{model=id==='siri'?(key==='pcc'?'Private Cloud Compute':'Apple on-device model'):this.providerName(id)+' · '+key;}
   }).then(async result=>{
    if(signal.aborted)return;
-   if(!current()||!this.allowedNote(path)){panel.close(true);return;}
+   if(!allowed()){panel.close(true);return;}
    panel.finish(model);
    const value=result?(action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result)):'';
-   const content=panel.body.createDiv('owla-message-content');
-   if(!value){content.setText(result?'No new suggestion.':'No result. Check the Smart Assist model in settings.');return;}
-   try{await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);}
-   catch{content.setText(value);}
+   if(!value){panel.body.createDiv('owla-message-content').setText(result?'No new suggestion.':'No result. Check the Smart Assist model in settings.');return;}
+   // An inert document keeps even detached HTML images from starting a fetch.
+   try{
+    const content=doc.implementation.createHTMLDocument().createElement('div');
+    content.className='owla-message-content';
+    await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);
+    if(signal.aborted)return;
+    sanitizeRenderedReply(content);
+    const observer=new doc.defaultView!.MutationObserver(()=>sanitizeRenderedReply(content));
+    observer.observe(content,{childList:true,subtree:true,attributes:true,characterData:true});
+    signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    panel.body.append(content);
+   }catch{if(signal.aborted)return;panel.body.createDiv('owla-message-content').setText(value);}
    if(signal.aborted)return;
    const actions=panel.body.createDiv('owla-message-actions');
    const copy=actions.createEl('button',{text:'Copy'});
    copy.onclick=()=>void doc.defaultView!.navigator.clipboard.writeText(value).then(()=>copy.setText('Copied'),()=>copy.setText('Copy failed'));
+   const suggested=action==='tags'||action==='title';
+   if(!suggested&&end===null)return;
    const changes=panel.body.createDiv();
    const propose=async()=>{
     insert.disabled=true;
     changes.empty();
     try{
-     const edit=action==='tags'||action==='title'?suggestionEdit(action,path,before,value):insertBelow(path,before,end,value,selection);
+     const edit=suggested?suggestionEdit(action,path,before,value):insertBelow(path,before,end??-1,value,source.table?'':selection);
      const batch:EditBatch={edit,reasons:[edit.reason],deferred:true};
      await this.applyProvisional(batch,signal,'mini');
      if(signal.aborted){await this.resolveEdit(batch,false);return;}
@@ -1104,8 +1150,7 @@ export default class Butler extends Plugin {
      this.miniReview(panel,changes,batch);
     }catch(error){changes.createDiv({cls:'owla-error',text:friendlyError(error)});insert.disabled=false;}
    };
-   const suggested=action==='tags'||action==='title';
-   const insert=actions.createEl('button',{text:suggested?'Review change':'Insert below selection'});
+   const insert=actions.createEl('button',{text:suggested?'Review change':source.table?'Insert after table':'Insert below selection'});
    insert.onclick=()=>void propose();
    if(suggested)await propose();
   });
@@ -1118,14 +1163,18 @@ export default class Butler extends Plugin {
   const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this,batch).open());
   const problem=card.createDiv('owla-card-problem');
   const ready=()=>{
+   panel.controller.signal.throwIfAborted();
    if(!panel.current()||!this.allowedNote(edit.path))throw Error('This note is unavailable.');
-   if(this.reviewBlocked||this.view?.isBusy()||this.resolvingEdits.size)throw Error('Finish the current reply and resolve pending changes first.');
+   if(this.reviewBlocked||this.view?.awaitingReview||this.view?.isBusy()||[...this.resolvingEdits].some(other=>other!==batch))throw Error('Finish the current reply and resolve pending changes first.');
   };
   const decide=async(keep:boolean)=>{
+   if(!panel.begin())return;
+   let success=false;
    accept.disabled=decline.disabled=true;
    try{
     if(keep)ready();
-    if(!await this.resolveEdit(batch,keep))return;
+    if(!await this.resolveEdit(batch,keep,ready))return;
+    success=true;
     panel.decided(keep);
     row.empty();
     problem.empty();
@@ -1134,12 +1183,16 @@ export default class Butler extends Plugin {
     if(keep){
      const undo=row.createEl('button',{text:'Undo'});
      undo.onclick=async()=>{
+      if(!panel.begin())return;
       undo.disabled=true;
-      try{ready();await this.restoreEdit(edit);update('undone');row.empty();problem.empty();}
+      let restored=false;
+      try{ready();await this.restoreEdit(edit,ready);restored=true;update('undone');row.empty();problem.empty();}
       catch(error){problem.setText(friendlyError(error));undo.disabled=false;}
+      finally{panel.end(restored);}
      };
     }
    }catch(error){problem.setText(friendlyError(error));accept.disabled=decline.disabled=false;}
+   finally{panel.end(success);}
   };
   accept.onclick=()=>void decide(true);
   decline.onclick=()=>void decide(false);
@@ -1243,7 +1296,7 @@ export default class Butler extends Plugin {
   }
   if(kept.length)new Notice('Kept '+kept.join(', ')+' because it changed after OWLA added it or was not added by OWLA.');
  }
- async restoreEdit(edit:Proposal) {
+ async restoreEdit(edit:Proposal,beforeWrite?:()=>void) {
   const plain=edit.path.toLowerCase().endsWith('.md')&&!isExcalidrawPath(edit.path)&&!isExcalidrawNote(edit.before)&&!isExcalidrawNote(edit.after);
   if(plain){
    // The user may have typed in the note since: undo only OWLA's part and keep their newer text.
@@ -1251,11 +1304,11 @@ export default class Butler extends Plugin {
    if(noteText(current)!==noteText(edit.after)){
     const reverted=revertRegion(noteText(edit.before),noteText(edit.after),noteText(current));
     if(reverted===null)throw Error('This note changed after the edit, so it can\'t be undone without losing newer text. Choose Accept to keep the note as it is.');
-    await this.writeEdit({...edit,before:current,after:reverted,reason:'Restore OWLA Butler edit'});
+    await this.writeEdit({...edit,before:current,after:reverted,reason:'Restore OWLA Butler edit'},beforeWrite);
     return;
    }
   }
-  await this.writeEdit({...edit,before:edit.after,after:this.restoredText(edit),reason:'Restore OWLA Butler edit'});
+  await this.writeEdit({...edit,before:edit.after,after:this.restoredText(edit),reason:'Restore OWLA Butler edit'},beforeWrite);
  }
  /** The text that undoes an edit: the original, except for drawings, which need a version-aware revert. */
  private restoredText(edit:Proposal){
@@ -1319,7 +1372,7 @@ export default class Butler extends Plugin {
   this.view?.renderPendingEdits();
  }
 
- async resolveEdit(batch:EditBatch, accept:boolean):Promise<boolean> {
+ async resolveEdit(batch:EditBatch, accept:boolean,beforeWrite?:()=>void):Promise<boolean> {
   const mini=this.miniEdits.has(batch);
   if ((!mini&&!this.pending.includes(batch)) || this.resolvingEdits.has(batch)) return false;
   this.resolvingEdits.add(batch);
@@ -1340,7 +1393,7 @@ export default class Butler extends Plugin {
      // Images are written first and removed again if the note edit fails.
      const written=await this.writeStagedImages(batch);
      try{
-      if(mini||await this.currentText(batch.edit.path)!==batch.edit.after)await this.apply(batch.edit);
+      if(mini||await this.currentText(batch.edit.path)!==batch.edit.after)await this.apply(batch.edit,beforeWrite);
      }catch(error){
       await this.removeWrittenImages(written);
       throw error;
@@ -1673,7 +1726,7 @@ export class ButlerView extends ItemView {
  private mentionVault:{notes:string[];folders:string[]}|null=null;
  private freshnessTimers=new Map<string,number>();
  clearMentionVault(){this.mentionVault=null;}
- private get awaitingReview(){return this.butler.reviewBlocked||this.annotationDrafts.size>0||this.removalDrafts.size>0||this.pluginDrafts.size>0;}
+ get awaitingReview(){return this.butler.reviewBlocked||this.annotationDrafts.size>0||this.removalDrafts.size>0||this.pluginDrafts.size>0;}
 
  private conversionAbort=new AbortController();private pdfCache=new PdfDocumentCache(2);private pdfAttachments=new Map<string,File|TFile>();private textAttachments=new Map<string,TextAttachment>();private annotationDrafts=new Map<string,{comments:PdfComment[];card:HTMLElement}>();private converting=0;private conversionQueue:Promise<void>=Promise.resolve();private pdfSelectionImageCache=new Map<string,string>();
  /** Export cards waiting for the user, and the PDF read-back findings for the next message. */
@@ -5198,7 +5251,7 @@ class ButlerSettingsTab extends PluginSettingTab {
  }
  private assistSettings():SettingDefinitionItem[]{
   const prefs=this.butler.prefs,visible=this.on('automatic');
-  const save=async()=>{this.butler.view?.resetAssist(true);await this.butler.save();this.update();};
+  const save=async()=>{this.butler.resetAssist(true);await this.butler.save();this.update();};
   const toggle=(key:Feature|'smartAssist',name:string,desc:string,blocked=false):SettingDefinitionItem=>({
    name,desc,visible,render:setting=>{
     setting.addToggle(control=>{
@@ -5366,7 +5419,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.visualScreenshots).onChange(async value=>{this.butler.prefs.visualScreenshots=value;await this.butler.save();}));
   }},
   {name:'Diff view',desc:'Choose how pending Markdown edits are displayed. Accept or decline changes in chat.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>dropdown.addOption('highlights','Highlights in editor').addOption('none','None').addOption('split','Split diff view').setValue(this.butler.prefs.diffView).onChange(async value=>{this.butler.prefs.diffView=value as DiffView;refreshEditorDiff();this.butler.syncSplitDiff();await this.butler.save();}));}},
-  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.previews.clear();this.butler.view?.clearMentionVault();this.butler.view?.resetAssist(true);await this.butler.save();}));}},
+  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.previews.clear();this.butler.view?.clearMentionVault();this.butler.resetAssist(true,true);await this.butler.save();}));}},
   {name:'Model unavailability memory',desc:'OWLA remembers models your plan refused, models blocked by your workspace’s privacy regions, and models that reject reasoning settings, and does not try them again. The memory survives restarts. Rate and usage limits are not stored here: they expire on their own.',visible:general(),render:setting=>{
    setting.settingEl.addClass('owla-wrap-controls');
    const remembered=this.butler.sessionAvailability.size;

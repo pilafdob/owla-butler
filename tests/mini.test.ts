@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULTS,type Proposal} from '../src/core';
 import {insertBelow,miniPosition,miniStack,miniTransition} from '../src/mini';
+import {SmartAssist} from '../src/smart-assist';
 import {loadMain} from './helpers/load-main';
 
 test('clamp both edges, including after content growth and a narrow viewport',()=>{
@@ -43,6 +44,10 @@ test('insertion preserves the selected line and following text when inserting mu
 type Options=string|{cls?:string;text?:string;attr?:Record<string,string>};
 class El{
  children:El[]=[];
+ tagName='div';
+ attributes=[];
+ motion=false;
+ querySelectorAll():El[]{return this.children.flatMap(child=>[child,...child.querySelectorAll()]);}
  dataset:Record<string,string>={};
  cls='';text='';label='';
  onclick=()=>{};
@@ -50,15 +55,16 @@ class El{
   if(typeof opts==='string')this.cls=opts;
   else{this.cls=opts.cls??'';this.text=opts.text??'';this.label=opts.attr?.['aria-label']??'';}
  }
- createEl(tag:string,opts?:Options){const el=new El(this,opts);this.children.push(el);return el;}
+ createEl(tag:string,opts?:Options){const el=new El(this,opts);el.tagName=tag;this.children.push(el);return el;}
  createDiv(opts?:Options){return this.createEl('div',opts);}
  createSpan(opts?:Options){return this.createEl('span',opts);}
- append(el:El){el.remove();this.children.push(el);}
+ append(el:El){el.remove();el.parent=this;this.children.push(el);}
  empty(){this.children=[];}
  remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);}
  setText(text:string){this.text=text;}
  setCssProps(){}
- toggleClass(){}
+ toggleClass(_:string,on:boolean){this.motion=on;}
+ removeClass(){this.motion=false;}
  find(key:string):El|undefined{
   if(this.cls===key||this.label===key||this.text===key)return this;
   for(const child of this.children){const found=child.find(key);if(found)return found;}
@@ -69,17 +75,24 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(){
  const {Butler}=await loadMain();
  const body=new El(),feed=new El();
- const doc={body,defaultView:{innerWidth:800,innerHeight:600,ResizeObserver:class{observe(){}disconnect(){}},
-  setInterval(){},clearInterval(){},addEventListener(){},removeEventListener(){}}};
+ const observers=new Set<()=>void>(),hide=new Set<()=>void>();
+ const doc={body,implementation:{createHTMLDocument:()=>({createElement:()=>new El()})},defaultView:{
+  MutationObserver:class{
+   constructor(private callback:()=>void){}
+   observe(){observers.add(this.callback);}
+   disconnect(){observers.delete(this.callback);}
+  },innerWidth:800,innerHeight:600,ResizeObserver:class{observe(){}disconnect(){}},
+  setInterval(){},clearInterval(){},addEventListener(name:string,fn:()=>void){if(name==='pagehide')hide.add(fn);},
+  removeEventListener(name:string,fn:()=>void){if(name==='pagehide')hide.delete(fn);}}};
  const plugin=new Butler({workspace:{}},{id:'owla-butler'});
  let note='Body';
- Object.assign(plugin,{prefs:{...DEFAULTS,smartAssistProvider:'codex'},organization:{blocked:false},view:{feed,isBusy:()=>false},
+ Object.assign(plugin,{prefs:{...DEFAULTS,smartAssistProvider:'codex'},organization:{blocked:false},view:{feed,isBusy:()=>false,resetAssist(){},clearWarmup(){},stop(){}},
   allowedNote:(path:string)=>path==='A.md',currentText:async()=>note,inlineTitle:()=>false,
   assist:{run:async(_:string,r:{onModel:CallableFunction})=>{r.onModel('codex','mini-model');return '#math';}},
   apply:async(edit:Proposal)=>{assert.equal(edit.before,note);note=edit.after;},
   restoreEdit:async(edit:Proposal)=>{assert.equal(edit.after,note);note=edit.before;}});
- const run=(action='tags',path='A.md')=>plugin.quickAction(action,{path,before:note,selection:'Bo',cursor:0,end:2,doc,x:20,y:60,current:()=>true});
- return {body,feed,plugin,run,note:()=>note};
+ const run=(action='tags',path='A.md',extra={})=>plugin.quickAction(action,{path,before:note,selection:'Bo',cursor:0,end:2,doc,x:20,y:60,current:()=>true,...extra});
+ return {body,doc,observers,hide,feed,plugin,run,note:()=>note,setNote:(value:string)=>note=value};
 }
 test('Quick Action creates a mini in the source document, no chat row, with deferred review and Undo',async()=>{
  const {plugin,body,feed,run,note}=await fixture();
@@ -147,7 +160,7 @@ test('a fourth action waits for confirmation when the oldest panel has a proposa
  assert.equal(plugin.miniEdits.size,3);
  run('explain');
  assert.equal(body.children.length,3);
- assert.ok(body.find('Discard this change?'));
+ assert.ok(body.find('Discard the change to A.md?'));
  body.find('Discard')!.onclick();await tick();
  assert.equal(body.children.length,3);
  assert.equal(plugin.miniEdits.size,2);
@@ -155,4 +168,168 @@ test('a fourth action waits for confirmation when the oldest panel has a proposa
  body.find('Decline')!.onclick();await tick();
  assert.equal(plugin.miniEdits.size,1);
  assert.equal(note(),'Body');
+});
+
+for(const action of ['Accept','Undo'])for(const forced of [false,true])
+test(action+' keeps ownership until settlement on '+(forced?'source teardown':'Close'),async()=>{
+ const {plugin,body,run,note,setNote}=await fixture();
+ run();await tick();
+ if(action==='Undo'){body.find('Accept')!.onclick();await tick();}
+ const before=note();
+ delete plugin.apply;delete plugin.restoreEdit;
+ let release!:()=>void;
+ plugin.writeEdit=async(edit:Proposal,check:()=>void)=>{
+  await new Promise<void>(resolve=>release=resolve);
+  check();setNote(edit.after);
+ };
+ body.find(action)!.onclick();await tick();
+ if(forced)plugin.pruneMinis('A.md');
+ else body.find('Close')!.onclick();
+ assert.ok(body.find('owla-mini'));
+ assert.equal(body.find('Discard'),undefined);
+ release();await tick();
+ assert.equal(note(),forced?before:action==='Accept'?'Body\n\n#math':'Body');
+ assert.equal(plugin.miniEdits.size,0);
+ assert.equal(plugin.minis.size,0);
+});
+test('failed write after Close stays reviewable and Discard releases it',async()=>{
+ const {plugin,body,run,note}=await fixture();
+ run();await tick();
+ plugin.apply=async()=>{throw Error('write failed');};
+ body.find('Accept')!.onclick();body.find('Close')!.onclick();await tick();
+ assert.ok(body.find('owla-card-problem')!.text);
+ body.find('Close')!.onclick();body.find('Discard')!.onclick();
+ assert.equal(plugin.miniEdits.size,0);
+ assert.equal(note(),'Body');
+});
+test('chat reviews block both mini writes independently of pending edits',async()=>{
+ const {plugin,body,run,note}=await fixture();
+ run();await tick();
+ plugin.view.awaitingReview=true;
+ body.find('Accept')!.onclick();await tick();
+ assert.equal(note(),'Body');
+ plugin.view.awaitingReview=false;
+ body.find('Accept')!.onclick();await tick();
+ plugin.view.awaitingReview=true;
+ body.find('Undo')!.onclick();await tick();
+ assert.equal(note(),'Body\n\n#math');
+ assert.ok(body.find('owla-card-problem')!.text);
+});
+test('a tab switch aborts only the panel in that tab group',async()=>{
+ const {plugin,run}=await fixture();
+ const parent={};
+ run('section','A.md',{leaf:{parent}});
+ run('section','A.md',{leaf:{parent:{}}});
+ const [first,second]=plugin.minis;
+ plugin.pruneMinis(undefined,{parent});
+ assert.ok(first.controller.signal.aborted);
+ assert.ok(!second.controller.signal.aborted);
+ await tick();
+ assert.equal(plugin.minis.size,1);
+});
+test('table cell insertion uses mapped table end or offers only Copy',async()=>{
+ const {plugin,body,run,setNote}=await fixture();
+ const before='Intro\n\n| H |\n| --- |\n| Cell |\n\nNext';
+ setNote(before);
+ const cell={getSelection:()=>'Cell',cm:{dom:{closest:()=>({})}}};
+ const main={getValue:()=>before,getCursor:()=>({line:0}),posToOffset:({line}:{line:number})=>line===2?7:0,
+  offsetToPos:()=>({line:2}),cm:{posAtDOM:()=>7}};
+ run('explain','A.md',plugin.quickAnchor(cell,main));await tick();
+ body.find('Insert after table')!.onclick();await tick();
+ assert.equal([...plugin.miniEdits][0].edit.after,before.replace('\n\nNext','\n\n#math\n\nNext'));
+ plugin.pruneMinis('A.md');
+ run('explain','A.md',plugin.quickAnchor({...cell,cm:null},main));await tick();
+ assert.ok(body.find('Copy'));
+ assert.equal(body.find('Insert below selection'),undefined);
+});
+test('remote eviction asks in the requesting document and drops cancelled handlers',async()=>{
+ const {plugin,body,run}=await fixture(),other=await fixture();
+ run();run();run();await tick();
+ const request=()=>run('explain','A.md',{doc:other.doc});
+ request();
+ assert.equal(body.find('Discard'),undefined);
+ assert.ok(other.body.find('Discard the change to A.md?'));
+ const discard=other.body.find('Discard')!;
+ other.body.find('Cancel')!.onclick();
+ assert.equal(discard.onclick,null);
+ assert.equal(other.body.children.length,0);
+ request();other.body.find('Discard')!.onclick();await tick();
+ assert.ok(other.body.find('Copy'));
+ assert.equal(plugin.miniEdits.size,2);
+});
+test('motion updates after the last panel closes and releases documents on pagehide and unload',async()=>{
+ const {plugin,body,run}=await fixture(),other=await fixture();
+ plugin.prefs.reduceMotion=true;
+ run();body.find('Close')!.onclick();
+ assert.ok(body.motion);
+ plugin.prefs.reduceMotion=false;plugin.applyMotionPreference();
+ assert.ok(!body.motion);
+ plugin.prefs.reduceMotion=true;plugin.applyMotionPreference();
+ plugin.applyMotionPreference(other.doc);
+ for(const close of other.hide)close();
+ assert.equal(plugin.motionDocs.size,1);
+ plugin.onunload();
+ assert.ok(!body.motion);
+ assert.equal(plugin.motionDocs.size,0);
+});
+test('mini Markdown is sanitized before attachment, observed until close and disconnected',async t=>{
+ const {obsidian}=await loadMain();
+ const {run,body,observers}=await fixture();
+ let rendered!:El,attached=false;
+ t.mock.method(obsidian.MarkdownRenderer,'render',async(_:unknown,text:string,content:El)=>{
+  rendered=content;
+  content.createEl('strong',{text:'safe'});
+  content.createEl('img',{text:'unsafe'});
+  attached=!!body.find('safe');
+ });
+ run('explain');await tick();
+ assert.ok(!attached);
+ assert.ok(body.find('safe'));
+ assert.equal(body.find('unsafe'),undefined);
+ rendered.createEl('img',{text:'late'});
+ for(const sanitize of observers)sanitize();
+ assert.equal(body.find('late'),undefined);
+ body.find('Close')!.onclick();
+ assert.equal(observers.size,0);
+});
+for(const reset of ['disabled','excluded','provider','before send'])
+test('queued note text is withheld on '+reset,async()=>{
+ const {plugin,run}=await fixture();
+ let release!:()=>void,sent=0;
+ plugin.assist=new SmartAssist({settings:()=>plugin.prefs,supported:()=>false,resolve:async()=>({
+  model:'mini',cwd:'',effort:'',executable:'',bridge:{id:'codex',run:async()=>{
+   if(++sent===1)await new Promise<void>(resolve=>release=resolve);
+   return {text:'#math'};
+  }} as never
+ })},'linux');
+ run();run();await tick();
+ const panels=[...plugin.minis];
+ if(reset==='disabled')plugin.prefs.smartAssist=false;
+ if(reset==='excluded'||reset==='before send')plugin.allowedNote=()=>false;
+ if(reset!=='before send'){
+  plugin.resetAssist(true,reset==='excluded');
+  assert.ok(panels.every(p=>p.controller.signal.aborted));
+ }
+ release();await tick();
+ assert.equal(sent,1);
+ assert.equal(plugin.miniEdits.size,0);
+});
+test('a chat review opened during a write blocks mutation and the old Discard handler is gone',async()=>{
+ const {plugin,body,run,note}=await fixture();
+ run();await tick();
+ body.find('Close')!.onclick();
+ const discard=body.find('Discard')!;
+ delete plugin.apply;
+ plugin.writeEdit=async(_:Proposal,check:()=>void)=>{
+  plugin.view.awaitingReview=true;
+  check();
+  assert.fail('write guard missed the new review');
+ };
+ body.find('Accept')!.onclick();await tick();
+ assert.equal(discard.onclick,null);
+ assert.match(body.find('owla-card-problem')!.text,/resolve pending changes/);
+ assert.equal(note(),'Body');
+ assert.equal(plugin.miniEdits.size,1);
+ body.find('Decline')!.onclick();await tick();
+ assert.equal(plugin.miniEdits.size,0);
 });

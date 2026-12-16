@@ -31,7 +31,7 @@ type Host={
  supported:()=>boolean;
  resolve:(engine:NonNullable<ReturnType<typeof chooseSmartAssistEngine>>,signal:AbortSignal)=>Promise<AssistTarget|null>;
 };
-type Request={instructions:string;text:string;maxChars:number;signal:AbortSignal;onModel?:(provider:ProviderId,model:string)=>void};
+type Request={instructions:string;text:string;maxChars:number;signal:AbortSignal;allowed?:()=>boolean;onModel?:(provider:ProviderId,model:string)=>void};
 let warned=false;
 function warn(){
  if(!warned){warned=true;console.warn('OWLA Smart Assist could not complete a request.');}
@@ -70,8 +70,12 @@ export class SmartAssist{
   const stopped=new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
   // Settles only when the work itself has, not when it was merely abandoned: its cleanup shares session directories with the next request.
   let settled:Promise<unknown>=Promise.resolve();
+  const allowed=()=>{
+   const prefs=this.host.settings();
+   return !controller.signal.aborted&&prefs.smartAssist&&prefs[feature]&&(request.allowed?.()??true);
+  };
   const execute=async()=>{
-   if(controller.signal.aborted)return null;
+   if(!allowed())return null;
    const work=async()=>{
     let target=await this.host.resolve(engine,controller.signal);
     controller.signal.throwIfAborted();
@@ -87,6 +91,7 @@ export class SmartAssist{
    };
    const invoke=async({bridge,model,effort,cwd,executable}:AssistTarget,onDevice:boolean)=>{
     controller.signal.throwIfAborted();
+    if(!allowed())return null;
     if(onDevice){
      if(bridge.id!=='siri'||model!=='system'||bridge.resolveModel('system')?.id!=='system')return null;
     }else{
@@ -102,7 +107,12 @@ export class SmartAssist{
    };
    const done=work();
    // A request whose work never settles after abort must not block Smart Assist for good: release the queue 60 s after the request started (15 s past its timeout).
-   settled=Promise.race([done.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,60000).unref?.())]);
+   settled=new Promise<void>(resolve=>{
+    const watchdog=setTimeout(resolve,60000);
+    watchdog.unref?.();
+    const finish=()=>{clearTimeout(watchdog);resolve();};
+    void done.then(finish,finish);
+   });
    return Promise.race([done,stopped]);
   };
   const result=this.tail.then(execute).catch(()=>{if(!signal.aborted)warn();return null;});
