@@ -1613,6 +1613,7 @@ export class ButlerView extends ItemView {
   if(!smooth||reduced){this.followLatest=true;this.updateScrollLatest();}
  }
  private setSendBusy(busy:boolean){
+  if(!busy&&this.resetPrompt)this.dismissNewChatPrompt(this.resetPrompt.contains(this.resetPrompt.ownerDocument.activeElement));
   if(!this.sendBtn)return;
   this.sendBtn.empty();setIcon(this.sendBtn,busy?'square':'arrow-up');
   const label=busy?'Stop reply':'Send message';this.sendBtn.setAttribute('aria-label',label);setTooltip(this.sendBtn,label);this.sendBtn.toggleClass('is-stop',busy);
@@ -1755,6 +1756,10 @@ export class ButlerView extends ItemView {
   this.releaseWarmup=undefined;
   void release?.();
  }
+ private dismissNewChatPrompt(returnFocus=false){
+  this.resetPrompt?.remove();this.resetPrompt=undefined;
+  if(returnFocus)(this.addButton??this.composer).focus();
+ }
  confirmNewChat(){
   const trigger=this.addButton??this.composer;
   if(this.awaitingReview){
@@ -1769,7 +1774,7 @@ export class ButlerView extends ItemView {
   // Sits right above the composer, next to the + menu it was opened from.
   this.composerWrap.before(panel);
   panel.createEl('p',{text:this.controller?'Stop the current reply and start a new chat?':'Start a new chat? Your draft and attachments will be cleared.'});
-  const close=()=>{panel.remove();this.resetPrompt=undefined;trigger.focus();};
+  const close=()=>this.dismissNewChatPrompt(true);
   const row=panel.createDiv('owla-prompt-actions');
   const cancel=row.createEl('button',{text:'Cancel'});
   cancel.onclick=close;
@@ -1782,7 +1787,7 @@ export class ButlerView extends ItemView {
    new Notice('Accept or decline pending changes before starting a new chat.');
    return false;
   }
-  this.resetPrompt?.remove();this.resetPrompt=undefined;this.setMessageEdit(undefined);this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
+  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();

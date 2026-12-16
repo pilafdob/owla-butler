@@ -33,3 +33,17 @@ test('model picker keeps the effort on reselect and across compatible models',as
   assert.deepEqual(prefs,{model:id,reasoning:effort});
  }
 });
+
+test('finishing a reply dismisses New chat and preserves focus outside the prompt',()=>{
+ for(const pending of [false,true])for(const inside of [false,true]){
+  const view=new ButlerView({app:{}},{reviewBlocked:pending});
+  let removed=false,focused=false;
+  view.resetPrompt={ownerDocument:{activeElement:{}},contains:()=>inside,remove:()=>{removed=true;}};
+  view.addButton={focus:()=>{focused=true;}};
+  view.setSendBusy(false);
+  assert.equal(removed,true);
+  assert.equal(view.resetPrompt,undefined);
+  assert.equal(focused,inside);
+  assert.equal(view.awaitingReview,pending);
+ }
+});
