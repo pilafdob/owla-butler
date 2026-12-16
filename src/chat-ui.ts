@@ -57,10 +57,10 @@ export function groupChatsByDate(chats:readonly ChatSummary[],now=Date.now()):re
 }
 
 /** Case-insensitive search across the title and every message's text. Empty query returns the list unchanged. */
-export function filterSavedChats(chats:readonly ChatSummary[],query:string):ChatSummary[]{
+export function filterSavedChats<T extends ChatSummary>(chats:readonly T[],query:string):T[]{
  const needle=query.trim().toLowerCase();
  if(!needle)return [...chats];
- return chats.filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)));
+ return chats.filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)||message.display?.toLowerCase().includes(needle)));
 }
 
 /** The first user message as an automatic title: one line, at most 60 characters. */

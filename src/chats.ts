@@ -1,5 +1,6 @@
 import {record,list} from './validation';
 import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
+import {filterSavedChats} from './chat-ui';
 import {retryLocked} from './fs-retry';
 export const MAX_CHAT_MESSAGES=200;
 const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000;
@@ -157,9 +158,7 @@ export class ChatStore{
  }
  /** Case-insensitive search across titles and message text; the list stays newest first. */
  search(query:string):SavedChat[]{
-  const needle=query.trim().toLowerCase();
-  if(!needle)return this.list();
-  return this.list().filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)));
+  return filterSavedChats(this.list(),query);
  }
  remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
 }
