@@ -32,3 +32,8 @@ test('effort select sizes to its labels instead of a fixed 70px or 66px width',(
  assert.match(css,/\.owla-toolbar\s+select\.owla-effort\s*\{[^}]*width:\s*auto[^}]*min-width:[^}]*max-width:[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
  assert.match(css,/\.owla-composer-models>\.owla-model[^{]*\{[^}]*flex:\s*1/);
 });
+
+test('the edit-and-resend bar stays hidden until a sent message is being edited',()=>{
+ const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+ assert.match(css,/\.owla-editing-bar\.owla-hidden\s*\{\s*display:\s*none/);
+});
