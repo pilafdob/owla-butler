@@ -2049,6 +2049,7 @@ export class ButlerView extends ItemView {
   // An unsent draft and its attachments come along to the opened chat instead of being cleared.
   const draft:Draft|null=this.canRestoreDraft()?null:{text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]};
   if(!this.newChat())return;
+  if(this.historyPanel?.isOpen())this.historyPanel.close(false);
   if(draft)this.restoreDraft(draft);
   this.currentChatId=chat.id;
   this.history=chat.messages.map(m=>({...m}));
@@ -2066,7 +2067,9 @@ export class ButlerView extends ItemView {
     this.replyMessageActions(row.createDiv('owla-reply-footer'),row,message);
    }
   }
+  if(epoch!==this.attachmentEpoch)return;
   this.scrollToLatest(false);
+  this.composer.focus();
  }
  openChatHistory(){this.historyPanel?.open();}
  /** Opens or closes the history panel from the header button. */
@@ -5342,7 +5345,7 @@ export class ChatHistoryPanel{
  private query='';
  private built=false;
  constructor(private app:App,private butler:Butler,private view:ButlerView,private host:HTMLElement,private trigger:HTMLElement|(()=>HTMLElement|undefined)){
-  this.overlay=host.createDiv({cls:'owla-history-overlay owla-hidden',attr:{role:'dialog','aria-labelledby':'owla-history-heading'}});
+  this.overlay=host.createDiv({cls:'owla-history-overlay owla-hidden',attr:{role:'dialog','aria-modal':'true','aria-labelledby':'owla-history-heading'}});
  }
  /** Builds the panel chrome once, on its first open. */
  build(){
@@ -5365,7 +5368,13 @@ export class ChatHistoryPanel{
   this.search.addEventListener('input',()=>{this.query=this.search.value;this.render();});
   this.list=panel.createDiv('owla-history-list');
   this.list.setAttribute('role','list');
-  this.overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.close();}});
+  this.overlay.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.close();return;}
+   if(event.key!=='Tab')return;
+   const controls=this.overlay.querySelectorAll<HTMLElement>('button:enabled,input:enabled');
+   const first=controls[0],last=controls[controls.length-1];
+   if(event.target===(event.shiftKey?first:last)){event.preventDefault();(event.shiftKey?last:first).focus();}
+  });
  }
  private overlay!:HTMLElement;
  private search!:HTMLInputElement;
@@ -5389,10 +5398,10 @@ export class ChatHistoryPanel{
    this.search.focus();
   }catch(error){this.close();new Notice(friendlyError(error));}
  }
- close(){
+ close(restoreFocus=true){
   this.overlay.addClass('owla-hidden');
   this.overlay.removeClass('is-open');
-  (typeof this.trigger==='function'?this.trigger():this.trigger)?.focus();
+  if(restoreFocus)(typeof this.trigger==='function'?this.trigger():this.trigger)?.focus();
  }
  isOpen(){return !this.overlay.hasClass('owla-hidden');}
  toggle(){if(this.isOpen())this.close();else this.open();}
@@ -5437,7 +5446,7 @@ export class ChatHistoryPanel{
   const open=row.createEl('button',{cls:'owla-history-open',attr:{type:'button'}});
   open.createSpan({text:chat.title,cls:'owla-history-chat-title'});
   open.createSpan({text:chatRowDate(chat.updated??chat.created),cls:'owla-history-date'});
-  open.onclick=()=>{this.close();void this.view.openChat(chat);};
+  open.onclick=()=>void this.view.openChat(chat);
   const menu=row.createEl('button',{cls:'owla-history-menu',attr:{type:'button','aria-label':'Chat options for '+chat.title,'aria-haspopup':'menu'}});
   setIcon(menu,'ellipsis');
   setTooltip(menu,'Chat options');
