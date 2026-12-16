@@ -68,15 +68,26 @@ export function autoChatTitle(messages:readonly {role:string;content:string;disp
  return text.slice(0,60)||'Untitled chat';
 }
 
-/** The @-token being typed at the caret, from an @ at the start or after whitespace to the end of the word. */
+const MAX_MENTION_QUERY=60;
+
+/** The @-mention being typed at the caret, allowing single spaces up to 60 characters until a newline or double space. */
 export function mentionQueryAt(text:string,caret:number):{start:number;end:number;query:string}|null{
  if(caret<0||caret>text.length)return null;
  let end=caret;
  while(end<text.length&&!/\s/.test(text[end]))end++;
- let start=end;
- while(start>0&&!/\s/.test(text[start-1]))start--;
- if(text[start]!=='@')return null;
- return {start,end,query:text.slice(start+1,end)};
+ let start=-1;
+ for(let i=caret-1;i>=0;i--){
+  const ch=text[i];
+  if(/\s/.test(ch)&&ch!==' ')break;
+  if(ch===' '&&text[i+1]===' ')break;
+  if(ch==='@'){start=i;break;}
+  if(end-i>MAX_MENTION_QUERY)break;
+ }
+ if(start===-1)return null;
+ if(start>0&&/[\p{L}\p{N}_]/u.test(text[start-1]))return null;
+ const query=text.slice(start+1,end);
+ if(query.length>MAX_MENTION_QUERY||query.startsWith(' ')||query.includes('  ')||/[^\S ]/.test(query))return null;
+ return {start,end,query};
 }
 
 /** Subsequence distance between a query and a target; -1 when the query is not a subsequence. */
