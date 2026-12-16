@@ -88,7 +88,7 @@ async function fixture(){
  let note='Body';
  Object.assign(plugin,{prefs:{...DEFAULTS,smartAssistProvider:'codex'},organization:{blocked:false},view:{feed,isBusy:()=>false,resetAssist(){},clearWarmup(){},stop(){}},
   allowedNote:(path:string)=>path==='A.md',currentText:async()=>note,inlineTitle:()=>false,
-  assist:{run:async(_:string,r:{onModel:CallableFunction})=>{r.onModel('codex','mini-model');return '#math';}},
+  assist:{run:async()=>'#math'},
   apply:async(edit:Proposal)=>{assert.equal(edit.before,note);note=edit.after;},
   restoreEdit:async(edit:Proposal)=>{assert.equal(edit.after,note);note=edit.before;}});
  const run=(action='tags',path='A.md',extra={})=>plugin.quickAction(action,{path,before:note,selection:'Bo',cursor:0,end:2,doc,x:20,y:60,current:()=>true,...extra});
@@ -107,7 +107,8 @@ test('Quick Action creates a mini in the source document, no chat row, with defe
  assert.equal(feed.children.length,0);
  assert.equal(plugin.pendingEdits.length,0);
  const panel=body.find('owla-mini')!;
- assert.match(panel.find('owla-mini-footer')!.text,/mini-model · \d+\.\d s/);
+ assert.equal(panel.find('owla-mini-footer'),undefined);
+ assert.equal(panel.find('owla-stream-status'),undefined);
  assert.ok(panel.find('owla-word-diff'));
  assert.ok(panel.find('View diff'));
  assert.ok(panel.find('Close'));

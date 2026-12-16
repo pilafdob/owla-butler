@@ -1116,13 +1116,10 @@ export default class Butler extends Plugin {
   this.minis.add(panel);
   const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
   const {signal}=panel.controller;
-  let model='Smart Assist';
-  void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,allowed,
-   onModel:(id,key)=>{model=id==='siri'?(key==='pcc'?'Private Cloud Compute':'Apple on-device model'):this.providerName(id)+' · '+key;}
-  }).then(async result=>{
+  void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,allowed}).then(async result=>{
    if(signal.aborted)return;
    if(!allowed()){panel.close(true);return;}
-   panel.finish(model);
+   panel.finish();
    const value=result?(action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result)):'';
    if(!value){panel.body.createDiv('owla-message-content').setText(result?'No new suggestion.':'No result. Check the Smart Assist model in settings.');return;}
    // An inert document keeps even detached HTML images from starting a fetch.

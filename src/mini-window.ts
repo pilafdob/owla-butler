@@ -71,12 +71,10 @@ export class MiniWindow extends Component{
   };
   this.load();
  }
- finish(model:string){
+ finish(){
   this.state=miniTransition(this.state,'result').state;
   this.stopTimer();
   this.status.remove();
-  const text=model+' · '+((Date.now()-this.started)/1000).toFixed(1)+' s';
-  this.root.createDiv({cls:'owla-mini-footer',text,attr:{title:text}});
  }
  pending(decline:()=>void){
   this.state=miniTransition(this.state,'stage').state;
