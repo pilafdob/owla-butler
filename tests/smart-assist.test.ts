@@ -30,14 +30,21 @@ for(const key of keys)test('routing matrix for '+key,()=>{
  }
 });
 const request={instructions:'Summarize',text:'🌳'.repeat(10000),signal:new AbortController().signal,maxChars:4};
-test('health miss uses selected provider with no tools, images or web and caps both directions',async()=>{
+test('device health miss stops before sending text to the configured provider',async()=>{
+ const calls:string[]=[];
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>true,
+  resolve:async engine=>{calls.push(engine);return null;}},'darwin');
+ assert.equal(await assist.run('quickActions',request),null);
+ assert.deepEqual(calls,['system']);
+});
+test('selected provider reports its model, disables tools, images and web and caps both directions',async()=>{
  const calls:string[]=[];
  let options!:ProviderRunOptions;
  const bridge={id:'codex',run:(o:ProviderRunOptions)=>{options=o;return {text:' answer '};}} as unknown as ProviderBridge;
  const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>true,
   resolve:async engine=>{calls.push(engine);return engine==='system'?null:{bridge,model:'small',effort:'low',executable:'',cwd:''};}},'darwin');
- assert.equal(await assist.run('tldr',request),'answ');
- assert.deepEqual(calls,['system','codex']);
+ assert.equal(await assist.run('tagSuggestions',{...request,onModel:(id,model)=>calls.push(id+'/'+model)}),'answ');
+ assert.deepEqual(calls,['codex','codex/small']);
  assert.deepEqual([options.tools,options.images,options.web],[[],[],false]);
  await assert.rejects(options.tool('read_note',{}));
  assert.equal(options.text.length,16000);
@@ -202,28 +209,6 @@ test('note suggestion requests are aborted when the active note changes',async t
  active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'Other'}};
  view.scheduleNoteSuggestions();
  assert.equal(signal.aborted,true);
-});
-
-test('quick action suggestions only stage deferred batches on click and skip excluded notes',async()=>{
- const {ButlerView}=await loadMain();
- const batches:any[]=[];
- const butler={prefs:{...DEFAULTS,smartAssistProvider:'codex'},allowedNote:(path:string)=>path==='A.md',assist:{run:async()=> '#math'},
-  applyProvisional:async(batch:unknown)=>batches.push(batch)};
- const view=new ButlerView({app:{}},butler);
- view.feed=new ElementStub();view.scrollToLatest=()=>{};view.renderPendingEdits=()=>{};view.showEditCard=()=>{};
- butler.prefs.smartAssistProvider='';
- view.quickAction('tags','A.md','Body','',0);
- butler.prefs.smartAssistProvider='codex';
- view.quickAction('tags','B.md','secret','',0);
- view.quickAction('tags','A.md','Body','',0);
- await Promise.resolve();
- assert.equal(view.feed.children.length,1);
- assert.equal(batches.length,0);
- view.feed.children[0].children.at(-1).children[0].onclick();
- await Promise.resolve();
- assert.equal(batches[0].deferred,true);
- assert.equal(batches[0].edit.after,'Body\n\n#math');
- assert.deepEqual(view.history,[]);
 });
 
 test('a provider mismatch cannot silently send text to another bridge',async()=>{

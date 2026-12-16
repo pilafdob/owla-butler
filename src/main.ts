@@ -1,3 +1,5 @@
+import {MiniWindow} from './mini-window';
+import {insertBelow,miniStack} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
 import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
@@ -13,7 +15,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,chooseSmartAssistEngine,missingTags,features,heavy,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,missingTags,features,heavy,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -88,6 +90,7 @@ type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
+type QuickSource={path:string;before:string;selection:string;cursor:number;end:number;doc:Document;x:number;y:number;current:()=>boolean};
 export default class Butler extends Plugin {
  private ownedModals=new Set<Modal>();private saveQueue:Promise<void>=Promise.resolve();prefs:ButlerSettings={...DEFAULTS};private readonly codexBridge=new CodexBridge();private readonly opencodeBridge=new OpencodeBridge();private readonly claudeBridge=new ClaudeBridge();private readonly hermesBridge=new HermesBridge();private readonly geminiBridge=new GeminiBridge();private readonly siriBridge=new SiriBridge();private fallbackProvider:ProviderId|null=null;view:ButlerView|null=null;settingsTab:ButlerSettingsTab|null=null;last:MarkdownView|null=null;
  /** Composer slash commands. Register further commands here. */
@@ -276,6 +279,10 @@ export default class Butler extends Plugin {
   this.settingsTab=new ButlerSettingsTab(this.app,this);this.addSettingTab(this.settingsTab);
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;}));
   this.registerEvent(this.app.workspace.on('file-open',()=>{const v=this.app.workspace.getActiveViewOfType(MarkdownView);if(v)this.last=v;}));
+  this.registerEvent(this.app.workspace.on('layout-change',()=>this.pruneMinis()));
+  this.registerEvent(this.app.workspace.on('file-open',()=>this.pruneMinis()));
+  this.registerEvent(this.app.vault.on('rename',(_,old)=>this.pruneMinis(old)));
+  this.registerEvent(this.app.vault.on('delete',file=>this.pruneMinis(file.path)));
   this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor,view)=>{
    const file=view.file;
    if(this.prefs.smartAssist&&this.prefs.quickActions&&file&&this.allowedNote(file.path)&&!isExcalidrawPath(file.path)){
@@ -287,10 +294,17 @@ export default class Butler extends Plugin {
       sub.addItem(entry=>{
        const missing=tags&&!this.prefs.smartAssistProvider;
        entry.setTitle(quickActions[action][0]+(missing?' (needs a model)':''))
-        .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(async()=>{
+        .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(()=>{
          if(view.file!==file||file.path!==path||!this.allowedNote(path))return;
          const before=main.getValue(),selection=editor.getSelection(),cursor=main.posToOffset(main.getCursor());
-         try{(await this.open()).quickAction(action,path,before,selection,cursor);}
+         try{
+          const cm=(editor as Editor&{cm?:EditorView}).cm;
+          const host=cm?.dom??(view instanceof MarkdownView?view.containerEl:activeWindow.document.body);
+          const rect=cm?.coordsAtPos(cm.state.selection.main.head)??host.getBoundingClientRect();
+          const doc=host.ownerDocument;
+          this.quickAction(action,{path,before,selection,cursor,end:main.posToOffset(main.getCursor('to')),doc,x:rect.left,y:rect.bottom,
+           current:()=>view.file===file&&file.path===path&&host.isConnected&&host.ownerDocument===doc});
+         }
          catch(error){new Notice(friendlyError(error));}
         });
       });
@@ -826,10 +840,11 @@ export default class Butler extends Plugin {
  readonly exportCopies=new Set<string>();
  /** OWLA's own Reduce motion switch, on top of the system setting: a body class turns every OWLA animation off. */
  applyMotionPreference(doc?:Document){
-  const docs=doc?[doc]:[globalThis.document,...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
+  const docs=doc?[doc]:[globalThis.document,...Array.from(this.minis??[],panel=>panel.doc),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
   for(const d of new Set(docs))d?.body?.toggleClass?.('owla-reduce-motion',this.prefs.reduceMotion);
  }
  onunload(){globalThis.document?.body?.removeClass?.('owla-reduce-motion');// OWLA's own temporary export copies are removed outright (see exportPdf).
+  for(const panel of this.minis){panel.doc.body.removeClass('owla-reduce-motion');panel.close(true);}
   this.welcomeStopped=true;
   for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
@@ -1039,14 +1054,108 @@ export default class Butler extends Plugin {
   this.validateNoteEdit(edit);
   if(await this.app.vault.adapter.exists(edit.path))throw Error('A file already exists at this path. Choose a different name.');
  }
- async applyProvisional(batch:EditBatch, signal?:AbortSignal) {
+ private readonly minis=new Set<MiniWindow>();
+ private readonly miniEdits=new Set<EditBatch>();
+ private pruneMinis(removed?:string){
+  for(const panel of this.minis)if(!panel.current()||panel.path===removed||(removed&&panel.path.startsWith(removed+'/')))panel.close(true);
+ }
+ quickAction(action:QuickAction,source:QuickSource){
+  const {path,before,selection,cursor,end,doc,x,y,current}=source;
+  if(!current()||!this.prefs.smartAssist||!this.prefs.quickActions||!this.allowedNote(path))return;
+  if(action==='tags'&&(!this.prefs.tagSuggestions||!this.prefs.smartAssistProvider))return;
+  this.pruneMinis();
+  const {oldest,slot}=miniStack([...this.minis],path);
+  if(oldest){
+   oldest.close(false,()=>this.quickAction(action,source));
+   return;
+  }
+  this.applyMotionPreference(doc);
+  const panel=new MiniWindow(doc,path,slot,quickActions[action][0],x,y,current,()=>this.minis.delete(panel));
+  this.minis.add(panel);
+  const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
+  const {signal}=panel.controller;
+  let model='Smart Assist';
+  void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,
+   onModel:(id,key)=>{model=this.providerName(id)+' · '+key;}
+  }).then(async result=>{
+   if(signal.aborted)return;
+   if(!current()||!this.allowedNote(path)){panel.close(true);return;}
+   panel.finish(model);
+   const value=result?(action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result)):'';
+   const content=panel.body.createDiv('owla-message-content');
+   if(!value){content.setText(result?'No new suggestion.':'No result. Check the Smart Assist model in settings.');return;}
+   try{await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);}
+   catch{content.setText(value);}
+   if(signal.aborted)return;
+   const actions=panel.body.createDiv('owla-message-actions');
+   const copy=actions.createEl('button',{text:'Copy'});
+   copy.onclick=()=>void doc.defaultView!.navigator.clipboard.writeText(value).then(()=>copy.setText('Copied'),()=>copy.setText('Copy failed'));
+   const changes=panel.body.createDiv();
+   const propose=async()=>{
+    insert.disabled=true;
+    changes.empty();
+    try{
+     const edit=action==='tags'||action==='title'?suggestionEdit(action,path,before,value):insertBelow(path,before,end,value,selection);
+     const batch:EditBatch={edit,reasons:[edit.reason],deferred:true};
+     await this.applyProvisional(batch,signal,'mini');
+     if(signal.aborted){await this.resolveEdit(batch,false);return;}
+     insert.remove();
+     panel.pending(()=>{void this.resolveEdit(batch,false);});
+     this.miniReview(panel,changes,batch);
+    }catch(error){changes.createDiv({cls:'owla-error',text:friendlyError(error)});insert.disabled=false;}
+   };
+   const suggested=action==='tags'||action==='title';
+   const insert=actions.createEl('button',{text:suggested?'Review change':'Insert below selection'});
+   insert.onclick=()=>void propose();
+   if(suggested)await propose();
+  });
+ }
+ private miniReview(panel:MiniWindow,container:HTMLElement,batch:EditBatch){
+  const {edit}=batch;
+  const card=editHeader(container,batch,this.prefs.smartAssist&&this.prefs.riskyEditWarning);
+  const diff=editWordDiff(edit);
+  if(diff)renderWordDiff(card,diff);
+  const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this,batch).open());
+  const problem=card.createDiv('owla-card-problem');
+  const ready=()=>{
+   if(!panel.current()||!this.allowedNote(edit.path))throw Error('This note is unavailable.');
+   if(this.reviewBlocked||this.view?.isBusy()||this.resolvingEdits.size)throw Error('Finish the current reply and resolve pending changes first.');
+  };
+  const decide=async(keep:boolean)=>{
+   accept.disabled=decline.disabled=true;
+   try{
+    if(keep)ready();
+    if(!await this.resolveEdit(batch,keep))return;
+    panel.decided(keep);
+    row.empty();
+    problem.empty();
+    const update=(state:CardState)=>{card.dataset.state=state;card.querySelector('.owla-state-pill')?.setText(CARD_STATE_LABEL[state]);};
+    update(keep?'applied':'declined');
+    if(keep){
+     const undo=row.createEl('button',{text:'Undo'});
+     undo.onclick=async()=>{
+      undo.disabled=true;
+      try{ready();await this.restoreEdit(edit);update('undone');row.empty();problem.empty();}
+      catch(error){problem.setText(friendlyError(error));undo.disabled=false;}
+     };
+    }
+   }catch(error){problem.setText(friendlyError(error));accept.disabled=decline.disabled=false;}
+  };
+  accept.onclick=()=>void decide(true);
+  decline.onclick=()=>void decide(false);
+ }
+ async applyProvisional(batch:EditBatch, signal?:AbortSignal,owner:'chat'|'mini'='chat') {
+  const mini=owner==='mini';
   if (this.pendingLoadError || this.applyingEdit || this.pending.some(item => item.edit.path===batch.edit.path)) {
    throw Error('Resolve the pending changes to this note before applying another edit.');
   }
-  this.applyingEdit = true;
+  // Window-owned deferred batches have no provisional writes or chat recovery records.
+  if(mini&&(!batch.deferred||batch.edit.create||batch.images?.length))throw Error('Expected a deferred note edit.');
+  if(!mini)this.applyingEdit = true;
   try {
    const stage=()=>{
     signal?.throwIfAborted();
+    if(mini){this.miniEdits.add(batch);return;}
     const pending = [...this.pending,batch];
     savePendingEdits(this.vaultStorage(),pending);
     this.pending = pending;
@@ -1060,7 +1169,7 @@ export default class Butler extends Plugin {
     stage();
    }else await this.apply(batch.edit,stage);
   } finally {
-   this.applyingEdit = false;
+   if(!mini)this.applyingEdit = false;
   }
  }
 
@@ -1211,7 +1320,8 @@ export default class Butler extends Plugin {
  }
 
  async resolveEdit(batch:EditBatch, accept:boolean):Promise<boolean> {
-  if (!this.pending.includes(batch) || this.resolvingEdits.has(batch)) return false;
+  const mini=this.miniEdits.has(batch);
+  if ((!mini&&!this.pending.includes(batch)) || this.resolvingEdits.has(batch)) return false;
   this.resolvingEdits.add(batch);
   try {
    if(batch.edit.create){
@@ -1230,7 +1340,7 @@ export default class Butler extends Plugin {
      // Images are written first and removed again if the note edit fails.
      const written=await this.writeStagedImages(batch);
      try{
-      if(await this.currentText(batch.edit.path)!==batch.edit.after)await this.apply(batch.edit);
+      if(mini||await this.currentText(batch.edit.path)!==batch.edit.after)await this.apply(batch.edit);
      }catch(error){
       await this.removeWrittenImages(written);
       throw error;
@@ -1240,6 +1350,7 @@ export default class Butler extends Plugin {
     // A note deleted since the edit has nothing left to revert; declining only drops the record.
     await this.restoreEdit(batch.edit);
    }
+   if(mini)return this.miniEdits.delete(batch);
    const pending = this.pending.filter(item => item!==batch);
    savePendingEdits(this.vaultStorage(),pending);
    this.pending = pending;
@@ -1432,6 +1543,60 @@ class SplitDiffView extends ItemView {
    if(row){row.addClass('owla-reveal-line');window.setTimeout(()=>row.removeClass('owla-reveal-line'),1200);}
   }
  }
+}
+function editWordDiff(edit:Proposal):WordDiff|null {
+  const lower = edit.path.toLowerCase();
+  if (!lower.endsWith('.md') || isExcalidrawPath(edit.path) || isExcalidrawNote(edit.before) || isExcalidrawNote(edit.after)) return null;
+  if (edit.before.length + edit.after.length > 400_000) return null;
+  try { return wordDiff(edit.create ? '' : edit.before, edit.after); } catch { return null; }
+ }
+export function renderWordDiff(parent:HTMLElement, diff:WordDiff) {
+  const body = parent.createDiv({cls:'owla-word-diff', attr:{tabindex:'0', 'aria-label':'Changes: ' + wordCountLabel(diff)}});
+  for (const block of diff.blocks) {
+   if (block.kind === 'same') body.createSpan({text:block.text});
+   else if (block.kind === 'gap') {
+    const label = block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's');
+    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button', 'aria-label':'Show ' + label}});
+    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); body.focus({preventScroll:true}); };
+   } else for (const part of block.parts) {
+    if (part.type === 'same') body.createSpan({text:part.text});
+    else if (part.type === 'add') body.createEl('ins', {text:part.text, cls:'owla-diff-add'});
+    else body.createEl('del', {text:part.text, cls:'owla-diff-del'});
+   }
+  }
+  if (diff.truncated) body.createDiv({text:'Diff shortened. Open the full diff to see every change.', cls:'owla-change-status'});
+ }
+function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
+   const {edit,reasons} = batch;
+   const card = parent.createDiv('owla-edit-card');
+   card.dataset.state = 'pending';
+   const header = card.createDiv('owla-edit-header');
+   // The card is named by its note; the pill carries the state, and a folder path shows only when there is one.
+   const slash=edit.path.lastIndexOf('/');
+   header.createDiv({text:edit.path.slice(slash+1),cls:'owla-edit-title'});
+   header.createSpan({text:edit.create?'New note':CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
+   if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
+   card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
+   if(warn){
+    const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
+    if(warnings.length){
+     const warning=card.createDiv({cls:'owla-risk-warning',attr:{role:'note'}});
+     const heading=warning.createDiv('owla-risk-heading');
+     const icon=heading.createSpan({cls:'owla-risk-icon',attr:{'aria-hidden':'true'}});
+     setIcon(icon,'alert-triangle');
+     heading.createSpan({text:'This edit may be destructive'});
+     const list=warning.createEl('ul');
+     for(const reason of warnings)list.createEl('li',{text:reason});
+    }
+   }
+ return card;
+}
+function reviewButtons(card:HTMLElement,review:()=>void){
+   const row = card.createDiv('owla-message-actions');
+   const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
+   const decline = row.createEl('button',{text:'Decline'});
+   row.createEl('button',{text:'View diff'}).onclick = review;
+ return {row,accept,decline};
 }
 class EditDiff extends Modal {
  constructor(app:App, butler:Butler, private batch:EditBatch) {
@@ -3494,7 +3659,7 @@ export class ButlerView extends ItemView {
 
  async decideEdit(batch: EditBatch, keep: boolean):Promise<boolean> {
   const edit = batch.edit;
-  const diff = this.editWordDiff(edit);
+  const diff = editWordDiff(edit);
   try {
    if (!await this.butler.resolveEdit(batch, keep)) return false;
    this.relatedReview?.decisions.set(edit.path, keep ? 'accepted' : 'declined');
@@ -3557,12 +3722,6 @@ export class ButlerView extends ItemView {
   new Notice((keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.'));
  }
  /** The inline word diff for a plain Markdown edit, or null for drawings, canvases, bases and very large notes. */
- private editWordDiff(edit:Proposal):WordDiff|null {
-  const lower = edit.path.toLowerCase();
-  if (!lower.endsWith('.md') || isExcalidrawPath(edit.path) || isExcalidrawNote(edit.before) || isExcalidrawNote(edit.after)) return null;
-  if (edit.before.length + edit.after.length > 400_000) return null;
-  try { return wordDiff(edit.create ? '' : edit.before, edit.after); } catch { return null; }
- }
  private markPendingCard(batch:EditBatch, state:CardState, message:string) {
   this.cardProblems.set(batch, {state, message});
   const card = this.pendingCards.get(batch);
@@ -3572,22 +3731,6 @@ export class ButlerView extends ItemView {
   card.querySelector('.owla-card-problem')?.remove();
   card.createEl('p', {text:message, cls:'owla-card-problem'});
   for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = this.decidingAll || this.butler.resolvingEdits.has(batch);
- }
- private renderWordDiff(parent:HTMLElement, diff:WordDiff) {
-  const body = parent.createDiv({cls:'owla-word-diff', attr:{tabindex:'0', 'aria-label':'Changes: ' + wordCountLabel(diff)}});
-  for (const block of diff.blocks) {
-   if (block.kind === 'same') body.createSpan({text:block.text});
-   else if (block.kind === 'gap') {
-    const label = block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's');
-    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button', 'aria-label':'Show ' + label}});
-    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); body.focus({preventScroll:true}); };
-   } else for (const part of block.parts) {
-    if (part.type === 'same') body.createSpan({text:part.text});
-    else if (part.type === 'add') body.createEl('ins', {text:part.text, cls:'owla-diff-add'});
-    else body.createEl('del', {text:part.text, cls:'owla-diff-del'});
-   }
-  }
-  if (diff.truncated) body.createDiv({text:'Diff shortened. Open the full diff to see every change.', cls:'owla-change-status'});
  }
  /** Marks a pending card out of date when the note no longer matches what the edit expects. */
  private async checkPendingFreshness(batch:EditBatch) {
@@ -3721,29 +3864,9 @@ export class ButlerView extends ItemView {
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
   for (const batch of pendingEdits) {
-   const {edit,reasons} = batch;
-   const card = this.pendingArea.createDiv('owla-edit-card');
-   this.pendingCards.set(batch, card);
-   card.dataset.state = 'pending';
-   const header = card.createDiv('owla-edit-header');
-   // The card is named by its note; the pill carries the state, and a folder path shows only when there is one.
-   const slash=edit.path.lastIndexOf('/');
-   header.createDiv({text:edit.path.slice(slash+1),cls:'owla-edit-title'});
-   header.createSpan({text:edit.create?'New note':CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
-   if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
-   card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
-   if(!this.controller&&this.butler.prefs.smartAssist&&this.butler.prefs.riskyEditWarning){
-    const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
-    if(warnings.length){
-     const warning=card.createDiv({cls:'owla-risk-warning',attr:{role:'note'}});
-     const heading=warning.createDiv('owla-risk-heading');
-     const icon=heading.createSpan({cls:'owla-risk-icon',attr:{'aria-hidden':'true'}});
-     setIcon(icon,'alert-triangle');
-     heading.createSpan({text:'This edit may be destructive'});
-     const list=warning.createEl('ul');
-     for(const reason of warnings)list.createEl('li',{text:reason});
-    }
-   }
+   const {edit}=batch;
+   const card=editHeader(this.pendingArea,batch,!this.controller&&this.butler.prefs.smartAssist&&this.butler.prefs.riskyEditWarning);
+   this.pendingCards.set(batch,card);
    for(const image of batch.images??[]){
     // Show the downloaded picture itself, so it can be judged before Accept writes anything.
     const bytes=this.butler.stagedImages.get(image.path);
@@ -3757,12 +3880,9 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
-   const diff = this.editWordDiff(edit);
-   if (diff) this.renderWordDiff(card, diff);
-   const row = card.createDiv('owla-message-actions');
-   const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
-   const decline = row.createEl('button',{text:'Decline'});
-   row.createEl('button',{text:'View diff'}).onclick = () => new EditDiff(this.app,this.butler,batch).open();
+   const diff = editWordDiff(edit);
+   if (diff) renderWordDiff(card, diff);
+   const {accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
    this.summarizeEdit(card,batch,diff);
    accept.disabled = decline.disabled = this.decidingAll;
    const decide = async (keep:boolean) => {
@@ -3975,30 +4095,6 @@ export class ButlerView extends ItemView {
   void result.then(value=>{
    if(value&&!signal.aborted)line.setText(value);
    else line.remove();
-  });
- }
- quickAction(action:QuickAction,path:string,before:string,selection:string,cursor:number){
-  const {prefs}=this.butler;
-  if(this.closing||!prefs.smartAssist||!prefs.quickActions||!this.butler.allowedNote(path))return;
-  if(action==='tags'&&(!prefs.tagSuggestions||!prefs.smartAssistProvider))return;
-  const text=action==='section'?sectionAt(before,cursor):action==='explain'?selection:before;
-  const signal=this.assistAbort.signal;
-  void this.butler.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal}).then(result=>{
-   if(!result&&!signal.aborted&&!chooseSmartAssistEngine(action==='tags'?'tagSuggestions':'quickActions',process.platform,!(action==='tags')&&process.platform==='darwin'&&siriSupported(),prefs))new Notice('Choose a Smart Assist model in settings to use Quick Actions.');
-   if(!result||signal.aborted||!this.butler.allowedNote(path))return;
-   const value=action==='tags'?missingTags(before,suggestion(action,result)):suggestion(action,result);
-   if(!value)return;
-   this.clearNoteSuggestions();
-   const answer=this.feed.createDiv('owla-assistant');
-   this.replyHeading(answer);
-   answer.createDiv({cls:'owla-message-content',text:value});
-   if(action==='tags'||action==='title'){
-    const label=action==='tags'?'Review tags':'Review title';
-    const row=answer.createDiv('owla-assist owla-follow-ups');
-    const button=row.createEl('button',{text:label,attr:{type:'button','aria-label':label}});
-    button.onclick=()=>{if(this.controller||this.awaitingReview){new Notice('Finish the current reply and resolve pending changes first.');return;}row.remove();void this.applyReplyAction(()=>suggestionEdit(action,path,before,value),answer,true);};
-   }
-   this.scrollToLatest(false);
   });
  }
  private assistAbort=new AbortController();
