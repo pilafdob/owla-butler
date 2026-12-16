@@ -18,3 +18,18 @@ test('send closes open History before capturing the new turn',async()=>{
  await assert.rejects(view.send('Hello'),captured);
  assert.deepEqual(events,['close','capture']);
 });
+
+test('model picker keeps the effort on reselect and across compatible models',async()=>{
+ const model=(id:string,efforts:string[])=>({id,defaultReasoningEffort:'medium',supportedReasoningEfforts:efforts.map(reasoningEffort=>({reasoningEffort}))});
+ const prefs={model:'one',reasoning:'low'};
+ let modal:any;
+ const butler={activeProvider:'codex',isProviderConnected:()=>true,connect:async()=>{},save:async()=>{},ownModal:(m:any)=>{modal=m;},modelPrefs:prefs,
+  bridge:{models:[model('one',['low','medium']),model('two',['low','medium']),model('three',['medium'])]}};
+ const view=new ButlerView({app:{}},butler);
+ view.refreshModel=()=>{};
+ for(const [id,effort] of [['one','low'],['two','low'],['three','medium']]){
+  await view.chooseModel();
+  modal.onChooseItem(id);
+  assert.deepEqual(prefs,{model:id,reasoning:effort});
+ }
+});

@@ -1638,9 +1638,9 @@ export class ButlerView extends ItemView {
   const prefs=this.butler.modelPrefs;
   new ModelPicker(this.app,this.butler,models.map(m=>modelKey(provider,m)),async id=>{
    const model=models.find(m=>modelKey(provider,m)===id);
-   if(!model)return;
+   if(!model||prefs.model===id)return;
    prefs.model=id;
-   prefs.reasoning=model.defaultReasoningEffort;
+   if(!model.supportedReasoningEfforts.some(option=>option.reasoningEffort===prefs.reasoning))prefs.reasoning=model.defaultReasoningEffort;
    await this.butler.save();
    this.refreshModel();
   },prefs.model).open();
