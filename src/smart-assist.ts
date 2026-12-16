@@ -100,7 +100,8 @@ export class SmartAssist{
     return result.text.trim().slice(0,Math.min(800,maxChars)).trim()||null;
    };
    const done=work();
-   settled=done.catch(()=>{});
+   // A request whose work never settles after abort must not block Smart Assist for good: release the queue 60 s after the request started (15 s past its timeout).
+   settled=Promise.race([done.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,60000).unref?.())]);
    return Promise.race([done,stopped]);
   };
   const result=this.tail.then(execute).catch(()=>{if(!signal.aborted)warn();return null;});

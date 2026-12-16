@@ -161,3 +161,21 @@ test('Hermes: a disconnect while waiting for a closing process tree starts nothi
   assert.equal(writes,0);
  }finally{bridge.disconnect();fake.cleanup();rmSync(root,{recursive:true,force:true});}
 });
+
+test('work that never settles releases the queue 60 s after it started',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const started:number[]=[];
+ const assist=new SmartAssist({settings,supported:()=>false,
+  resolve:async()=>{const index=started.push(started.length+1);if(index===1)await new Promise<void>(()=>{});return target('answer '+index);}},'linux');
+ const one=assist.run('tldr',{...base,signal:new AbortController().signal});
+ await Promise.resolve();
+ t.mock.timers.tick(45000);
+ assert.equal(await one,null);
+ const two=assist.run('tldr',{...base,signal:new AbortController().signal});
+ await tick();
+ assert.deepEqual(started,[1]);
+ t.mock.timers.tick(15000);
+ await tick();
+ assert.deepEqual(started,[1,2]);
+ assert.equal(await two,'answer 2');
+});
