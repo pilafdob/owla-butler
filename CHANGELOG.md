@@ -4,7 +4,7 @@
 
 A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. This entry is the detailed record of everything on `5.0.0-RC` compared with `main`, written from the code at RC commit `8a3ad64`. It is meant to be mined for marketing copy: every measured number is listed once, in "Measured figures", with its test conditions.
 
-**Placeholders for work still landing on the RC** (not described below until merged): more Quick Actions, tooltip cleanup, the router v2 task-type integration, automatic chat-title rules. Router v2 figures exist but are not in this entry, because the code is not on the RC yet.
+**Placeholders for work still landing on the RC** (not described below until merged): further Quick Actions, the router v2 task-type integration and its figures (not on the RC yet, so no router numbers appear here), and any further chat-title rules. Written against RC commit `52d8a96`; the measured table's test count is from the earlier `8a3ad64`.
 
 ### Sidebar and composer
 
@@ -56,27 +56,32 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### OWLA Quick Actions
 
-- **Right-click menu.** One expandable **OWLA Quick Actions** submenu in the editor's context menu: Summarize this section, Explain selection (disabled without a selection), Suggest a title, Suggest tags (hidden when Tag suggestions is off; "(needs a model)" and disabled when no Smart Assist model is set).
-- **Independent mini windows.** Each action opens its own small movable window next to the cursor (drag by the header, Escape or × closes). The header shows a live timer; the footer names the model that answered and the time. Up to three windows can be open; a fourth closes the oldest. A window closes when its note changes, is renamed or deleted, or when you switch to another tab in its pane.
-- **Review before writing.** A section summary or explanation offers Copy and **Insert below selection** (**Insert after table** in a table); a title or tags suggestion goes straight to **Review change** with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".
-- **Tags** are added to the note's `tags:` list (inline or YAML list, tolerant of comments and CRLF), only those not already present. Title edits add or replace the first heading.
-- **Respects exclusions**: a note in an excluded folder does not get Quick Actions.
-- **Translate:** there is no Translate quick action in the RC at `8a3ad64`, so no language support claim can be made from the code. Placeholder for the Mac build thread's additions.
+- **Right-click menu.** One expandable **OWLA Quick Actions** submenu in the editor's context menu, grouped:
+  - **Explain or define selection** (only with a selection): a single term gets a plain-language definition, code or a formula is explained step by step, other text is explained briefly.
+  - **Summarize**: This section, Whole note, TL;DR line (adds a `**TL;DR:**` line under the title), Quiz me (exactly three question and answer pairs).
+  - **Edit selection** (only with a selection, in a note you can edit): Rewrite clearly, Fix spelling & grammar, Tone (More formal, More casual), Translate, Bullet list, and List to table (only when the selection is a list). With nothing selected the menu offers Fix spelling & grammar in section instead.
+  - **Organize**: Suggest title, Suggest heading, Suggest tags (hidden when Tag suggestions is off), Suggest links (to existing notes), Frontmatter description, Extract to-dos, Dates & deadlines.
+- **Translate supports English and German only, in the code.** The selection is translated into English when a word-list check finds it German, and into German otherwise, so any non-German text (including a third language) is sent to German.
+- **Model-free parts.** List to table is built by code, not a model ("Key: value" items become two columns, other items one). Dates & deadlines keeps only model lines that mention a date, time or deadline.
+- **Independent mini windows.** Each action opens its own small movable window next to the cursor (drag by the header; Escape or × closes it). The header shows a live timer. Up to three windows can be open; a fourth closes the oldest. A window closes when its note changes, is renamed or deleted, or when you switch to another tab in its pane. The window no longer shows a model name footer (removed late in the RC).
+- **Review before writing.** Read-only results (Explain, Summarize section, Whole note) offer Copy and **Insert below selection** (**Insert after table** in a table). Everything that changes the note is staged as a normal review card inside the window, with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".
+- **Safety checks before staging.** Fix spelling & grammar is refused if it changed Markdown structure, links, code or checkboxes ("Try a smaller selection"). Bullet list and List to table refuse an answer that is not a list or table. An edit is refused with "The note changed; run the action again." when the selection moved. Suggest links wraps only whole, literal note names in prose (at most 5 links, from at most 40 candidate names that occur in the section; never inside code, links, embeds, URLs or HTML). Suggest tags adds only tags the note does not have, to its `tags:` list (inline or YAML list, tolerant of comments and CRLF).
+- **Respects exclusions**: a note in an excluded folder, and Excalidraw notes, get no Quick Actions. Without a Smart Assist provider on a Mac with the on-device model, Quick Actions (tags included) run on-device; text above the on-device limit is declined rather than cut. Where neither exists (no provider and no on-device model), every action is disabled and labelled "(needs a model)".
 
 ### Smart Assist
 
 - **Settings tab** renamed from Automatic to **Smart Assist Features**. On by default: Smart Assist, TL;DR, Edit summaries, Quick actions, Chat titles, Note suggestions, Tag suggestions, Risky edit warning (Context ranking exists in settings, defaults on and is hidden because it is not built).
 - **TL;DR** expands above replies longer than 1,200 characters (summary in one or two sentences, up to 450 characters).
-- **Chat titles**: short titles for new auto-saved chats, from the typed text. Automatic titles keep the chat evictable; a rename protects it.
+- **Chat titles**: new auto-saved chats get a 3 to 6 word sentence-case title (at most 48 characters) that names the topic of the first request; it is first generated by rules from the typed text (greetings and Markdown stripped, "New chat discussion" when nothing is usable) and then replaced by a Smart Assist title when one arrives. A model title that answers the request in the first person, names OWLA Butler uninvited or repeats the reply is discarded. Automatic titles keep the chat evictable; a rename protects it.
 - **Note suggestions**: up to three short suggestions for the open note in an empty chat, based on the note's title and first 4,000 characters; they run only when the open note changes, not on every save, survive focusing OWLA, and click through (OWLA's own leaf no longer clears them on mousedown).
-- **Engine choice.** Light features use Apple Intelligence's on-device model on supported Macs. Elsewhere, and for Tag suggestions, they need a **Smart Assist provider** (none by default), chosen with a model and effort in settings. **Automatic** picks a low-cost, low-effort model among compatible connected providers.
+- **Engine choice.** By default Smart Assist uses only Apple Intelligence's on-device model where available, including Tag suggestions and Quick Actions. If you choose a **Smart Assist provider** (none by default), with a model and effort in settings, it handles every Smart Assist model request, even on a supported Mac, and there is no silent retry on another engine. Without either, features do nothing. **Automatic** picks a low-cost, low-effort model among compatible connected providers. The risky-edit warning and context ranking never use the on-device model.
 - **Gemini and Siri AI cannot be the Smart Assist provider.** Antigravity can search the web before OWLA gets a permission request, and Siri AI's other model is Private Cloud Compute, which Smart Assist never uses (Apple refuses it to apps not launched from Terminal.app).
 - **Isolation.** Smart Assist has no vault tools and no web search, runs in private sessions independent of chat, uses one request at a time (single-flight; the queue releases 60 s after a request started if its work never settles), cancels on disconnect and on turning a feature off, rejects mismatched provider routes, and spawns nothing for a cancelled provider start. Text for the on-device model is bounded to 2,600 bytes; for providers, 16,000 characters. It never falls back to a paid provider on its own and adds nothing to chat history.
 - Turning the Smart Assist master switch off also hides the risky-edit warning on cards, although the warning itself uses no model.
 
 ### Image search
 
-- Off by default; desktop only; enabling it shows a privacy notice (search terms and IP address reach Openverse and Wikimedia Commons). Settings: **Image search**, **Image folder** (empty = Obsidian's attachment folder; resolved case-insensitively to the real folder; refuses excluded folders) and **Include NonCommercial and NoDerivatives images** (off: public domain, CC0, CC BY, CC BY-SA only).
+- Off by default; desktop only; enabling it shows a privacy notice (search terms and IP address reach Openverse and Wikimedia Commons). Settings: **Image search**, **Image folder** (empty = Obsidian's attachment folder; resolved case-insensitively to the real folder; refuses excluded folders) and **Include NonCommercial and NoDerivatives images** (off: public domain, CC0, CC BY, CC BY-SA only; on: "Also show images whose licences forbid commercial use or sharing edited versions", with a reminder to check the licence before selling or publishing).
 - New tools `search_images` and `propose_image`. Up to 12 results per search. The model sees titles, creators and licenses, never download addresses. Only `api.openverse.org`, `commons.wikimedia.org`, `upload.wikimedia.org` and `thumb.wikimedia.org` are contacted.
 - PNG, JPEG, WebP and GIF only, up to 10 MB, checked by content; SVG refused; search JSON is capped at 2 MB; 20 s request timeout.
 - The note gets an embed with an attribution line (title, creator, license, source) through a normal review card; nothing is saved until you accept; Undo moves the image to the trash. Targets other than Markdown are refused (Canvas, Base). Windows-reserved image names (COM0, LPT0) are handled. Staged image bytes are freed at the end of each turn unless a pending edit uses them.
@@ -87,7 +92,13 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Motion
 
+- **Word-by-word reveal.** Streamed text is revealed word by word, paced by animation frame, and a provider that sends its reply in large blocks (or not streamed at all) gets the same reveal; at the end the remaining words finish at about 25 ms a word and never more than 1.2 s after the reply ended, before the Markdown render takes over. With Reduce motion on, text appears at once.
 - **Ink settle**: streamed text comes into focus (0.5 s, 4 px blur to sharp), the "Thinking/Writing" label carries a light sweep (1.9 s loop), note suggestions rise in staggered, new user messages, edit cards and change rows rise once. The stream dot pulse is unchanged. **General → Reduce motion** turns every OWLA animation off for OWLA alone; the system setting is always respected, including the Home screen's rise and the stream label gradient.
+
+### Settings defaults
+
+- **Diff view** defaults to **Highlights in editor** on fresh installs; existing settings are kept (before 5.0 the default was None).
+- Word diff and note suggestion row no longer show a hover tooltip; the word diff exposes its summary to screen readers as a description.
 
 ### Chat context, routing and search
 
