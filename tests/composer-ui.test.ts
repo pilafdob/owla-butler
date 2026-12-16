@@ -25,3 +25,11 @@ test('narrow model button keeps the real model name truncated with an ellipsis',
  assert.equal(/\.owla-model\s+span\s*\{\s*display:\s*none/.test(css),false,'must not hide the model name span at narrow widths');
  assert.match(css,/\.owla-toolbar\s+button\.owla-model\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
 });
+
+test('chat selectors only inspect direct children and expanded sidebars use visibility state',()=>{
+ const css=readFileSync('styles.css','utf8');
+ assert.doesNotMatch(css,/:has\(\.(?:workspace-leaf|owla-user|owla-activities)/);
+ assert.equal(css.split(':has(> .owla-user)').length-1,4);
+ assert.ok(css.includes(':has(> .owla-activities:not(:empty))'));
+ for(const side of ['left','right'])assert.ok(css.includes('.workspace-split.mod-'+side+'-split:not(.is-sidedock-collapsed).owla-chat-visible'));
+});

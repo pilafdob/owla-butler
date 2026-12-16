@@ -1495,7 +1495,18 @@ export class ButlerView extends ItemView {
  pdfs:DocumentAttachment[]=[];selections:SelectionItem[]=[];private notes=new Set<string>();private folders=new Set<string>();private images:Attachment[]=[];private history:ChatMessage[]=[];private historyShortened=false;private controller:AbortController|null=null;private closing=false;private imageInput!:HTMLInputElement;private snapshots=new Map<string,string>();private turnSources=new Set<string>();private attachmentEpoch=0;private effortSelect!:HTMLSelectElement;private connectButton!:HTMLButtonElement;private latestUndo:(()=>Promise<void>)|null=null;
  constructor(leaf:WorkspaceLeaf,public butler:Butler){super(leaf);}
  getViewType(){return VIEW;}getDisplayText(){return 'OWLA';}getIcon(){return 'owla-bird';}
+ private sidebar:HTMLElement|null=null;
+ private syncSidebar(){
+  const leaf=this.contentEl.closest<HTMLElement>('.workspace-leaf');
+  const split=leaf&&leaf.style.display!=='none'?leaf.closest<HTMLElement>('.workspace-split.mod-left-split,.workspace-split.mod-right-split'):null;
+  if(this.sidebar===split)return;
+  this.sidebar?.removeClass('owla-chat-visible');
+  this.sidebar=split;
+  split?.addClass('owla-chat-visible');
+ }
  async onOpen(){
+  this.syncSidebar();
+  this.registerEvent(this.app.workspace.on('layout-change',()=>this.syncSidebar()));
   this.butler.view=this;this.contentEl.empty();this.contentEl.addClass('owla-root');
   // Windows mtime has millisecond granularity: a same-ms same-size edit could
   // alias the cache key. Every change Obsidian sees invalidates that file.
@@ -1516,7 +1527,7 @@ export class ButlerView extends ItemView {
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('rename',()=>{this.mentionVault=null;}));
-  this.registerEvent(this.app.workspace.on('active-leaf-change',()=>this.scheduleNoteSuggestions()));
+  this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{this.syncSidebar();this.scheduleNoteSuggestions();}));
   this.registerEvent(this.app.workspace.on('file-open',()=>this.scheduleNoteSuggestions()));
   // No header bar: New chat and Chat history live in the + menu, and the empty chat shows
   // OWLA's name and recent chats. The name stays for screen readers, as it labels the chat log.
@@ -4689,7 +4700,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
    };
   }
  }
- async onClose(){this.resetAssist();this.conversionAbort.abort();this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();this.attachmentEpoch++;this.closing=true;this.pluginDrafts.clear();this.clearWarmup();this.stop();this.butler.view=null;this.contentEl.empty();}
+ async onClose(){this.sidebar?.removeClass('owla-chat-visible');this.sidebar=null;this.resetAssist();this.conversionAbort.abort();this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();this.attachmentEpoch++;this.closing=true;this.pluginDrafts.clear();this.clearWarmup();this.stop();this.butler.view=null;this.contentEl.empty();}
 }
 const externalFileIds=new WeakMap<File,string>();
 function pdfCacheKey(file:File|TFile):PdfDocumentKey{
