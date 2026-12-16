@@ -4,7 +4,7 @@
 import {test,before} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {loadMain} from './helpers/load-main';
@@ -246,7 +246,9 @@ test('a failed pending save keeps the staged bytes of a deferred edit for a retr
  const {butler,cleanup}=makeButler();
  try{
   const batch=imageBatch();butler.pending=[batch];butler.stagedImages.set('Attachments/owl.png',PNG);
-  butler.vaultStorage=()=>'/dev/null/owla-no-such-dir';
+  // A regular file as the parent folder makes the save fail on every platform (Windows maps /dev/null to a creatable D:\\dev\\null).
+  const blocker=join(mkdtempSync(join(tmpdir(),'owla-blocked-')),'file');writeFileSync(blocker,'');
+  butler.vaultStorage=()=>join(blocker,'storage');
   await assert.rejects(butler.resolveEdit(batch,false));
   assert.equal(butler.stagedImages.has('Attachments/owl.png'),true);
   assert.deepEqual(butler.pending,[batch]);
