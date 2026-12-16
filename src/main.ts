@@ -3635,6 +3635,8 @@ export class ButlerView extends ItemView {
   }
   this.pendingCards=new Map();
   const pendingEdits=this.butler.pendingEdits;
+  const missingImage=(batch:EditBatch)=>batch.images?.some(image=>!this.butler.stagedImages.has(image.path))??false;
+  const missingReason='The downloaded image is gone after a restart. Decline and ask for it again.';
   if (pendingEdits.length > 1) {
    const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-label':'All pending edits'}});
    bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count'});
@@ -3642,6 +3644,7 @@ export class ButlerView extends ItemView {
    const acceptAll = both.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy();
+   if(pendingEdits.some(missingImage)){acceptAll.disabled=true;setTooltip(acceptAll,missingReason);}
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -3677,7 +3680,7 @@ export class ButlerView extends ItemView {
      const url=URL.createObjectURL(new Blob([bytes.slice()]));
      const img=figure.createEl('img',{attr:{src:url,alt:'Image to add: '+image.path.slice(image.path.lastIndexOf('/')+1)}});
      img.onload=img.onerror=()=>URL.revokeObjectURL(url);
-    }else figure.createDiv({text:'The downloaded image is gone after a restart. Decline and ask for it again.',cls:'owla-image-missing'});
+    }else figure.createDiv({text:missingReason,cls:'owla-image-missing'});
     const caption=figure.createEl('figcaption');
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
@@ -3689,7 +3692,6 @@ export class ButlerView extends ItemView {
    const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
    const decline = row.createEl('button',{text:'Decline'});
    row.createEl('button',{text:'View diff'}).onclick = () => new EditDiff(this.app,this.butler,batch).open();
-   accept.disabled = decline.disabled = this.decidingAll;
    const decide = async (keep:boolean) => {
     accept.disabled = decline.disabled = true;
     await this.decideEdit(batch, keep);
@@ -3699,6 +3701,7 @@ export class ButlerView extends ItemView {
    const problem = this.cardProblems.get(batch);
    if (problem) this.markPendingCard(batch, problem.state, problem.message);
    accept.disabled = decline.disabled = this.decidingAll;
+   if(missingImage(batch)){accept.disabled=true;setTooltip(accept,missingReason);}
    void this.checkPendingFreshness(batch);
   }
   const organization=this.butler.organization;
