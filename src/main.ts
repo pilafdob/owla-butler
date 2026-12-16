@@ -1821,13 +1821,7 @@ export class ButlerView extends ItemView {
  }
  private replyHeading(row:HTMLElement,working=false){
   const heading=row.createDiv('owla-reply-heading');
-  // Only a reply still being written shows the animated name; finished replies carry no label.
-  if(working){
-   heading.addClass('is-working');
-   const name=heading.createDiv('owla-speaker');
-   name.createSpan({cls:'owla-visually-hidden',text:'OWLA'});
-   for(const letter of 'OWLA')name.createSpan({cls:'owla-speaking-letter',text:letter,attr:{'aria-hidden':'true'}});
-  }
+  if(working)heading.addClass('is-working');
   return heading;
  }
  private changeCard(container:HTMLElement,path:string,status:string,activate:(()=>void)|null,folder=false):ChangeCardUpdate{
@@ -4528,7 +4522,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');heading.querySelector('.owla-speaker')?.remove();summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));

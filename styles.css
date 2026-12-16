@@ -7,7 +7,7 @@
 .owla-feed{flex:1;width:100%;min-height:0;overflow-y:auto;padding:14px 12px 20px;overscroll-behavior:contain}
 .owla-scroll-latest{position:absolute;z-index:var(--layer-popover);bottom:12px;right:12px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--background-modifier-border);border-radius:50%;background:var(--interactive-normal);color:var(--text-normal);box-shadow:var(--shadow-s)}
 .owla-scroll-latest:hover:enabled{background:var(--interactive-hover);color:var(--interactive-accent)}.owla-scroll-latest svg{width:16px;height:16px}.owla-scroll-latest.owla-hidden{display:none}
-.owla-user{padding:8px 10px;margin:12px 0 14px 16px;border-radius:11px 11px 3px 11px;background:var(--background-modifier-hover);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.owla-assistant{margin:12px 0 24px;padding:0 4px;overflow-wrap:anywhere}.owla-speaker{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--text-muted)}.owla-activity{color:var(--text-muted);font-size:var(--font-ui-smaller);padding:4px 0}.owla-error{margin-top:8px;color:var(--text-error);line-height:1.6}.owla-message-image{display:block;max-width:100%;max-height:220px;object-fit:contain;border-radius:6px;margin:8px 0}
+.owla-user{padding:8px 10px;margin:12px 0 14px 16px;border-radius:11px 11px 3px 11px;background:var(--background-modifier-hover);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.owla-assistant{margin:12px 0 24px;padding:0 4px;overflow-wrap:anywhere}.owla-activity{color:var(--text-muted);font-size:var(--font-ui-smaller);padding:4px 0}.owla-error{margin-top:8px;color:var(--text-error);line-height:1.6}.owla-message-image{display:block;max-width:100%;max-height:220px;object-fit:contain;border-radius:6px;margin:8px 0}
 .owla-composer-wrap{flex:none;position:relative;margin:0 10px 5px;padding:9px;border:1px solid var(--background-modifier-border);border-radius:12px;background:var(--background-primary)}.owla-composer-wrap:focus-within{border-color:var(--interactive-accent)}.owla-composer{display:block;width:100%;height:var(--owla-composer-height,auto);min-height:60px;max-height:var(--owla-composer-max-height,40vh);resize:none;overflow-y:hidden;padding:4px 3px;border:0;box-shadow:none;background:transparent;color:var(--text-normal);font-family:var(--font-interface);font-size:13px;line-height:1.5}.owla-composer:focus{box-shadow:none;border:0}.owla-model{box-shadow:none;background:transparent;border:0;height:24px;text-align:left;min-width:0;font-size:10px;line-height:1.3;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px}.owla-send{display:grid;place-items:center;flex:none;box-sizing:border-box;width:30px;min-width:0;max-width:30px;height:30px;min-height:30px;max-height:30px;padding:0;border:0;border-radius:50%;box-shadow:none}.owla-send svg{width:16px;height:16px}.owla-status{font-size:var(--font-ui-smaller);color:var(--text-muted);padding:3px 14px 11px;line-height:1.5;overflow-wrap:anywhere}.owla-hidden{display:none}
 .owla-chips{display:flex;flex-wrap:wrap;gap:5px}.owla-chip{display:flex;align-items:center;gap:5px;max-width:100%;background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:6px;font-size:10px;padding:3px 5px;margin-bottom:5px;color:var(--text-muted)}.owla-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}.owla-chip img{width:28px;height:28px;object-fit:cover;border-radius:3px}.owla-chip button{border:0;box-shadow:none;padding:0 3px;height:20px;background:transparent;color:var(--text-muted)}.owla-chip-pending{color:var(--text-faint);font-style:italic;flex:none}
 .owla-edit-card{border:1px solid var(--background-modifier-border);background:var(--background-secondary);padding:11px;border-radius:9px;margin:10px 0}.owla-edit-title{font-size:12px;font-weight:600}.owla-edit-path{font-family:var(--font-monospace);color:var(--text-muted);font-size:10px;margin-top:4px}.owla-edit-card p{font-size:12px;line-height:1.5}.owla-edit-card button{font-size:11px;margin:0 5px 0 0}.owla-message-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.owla-message-actions button{font-size:10px;height:25px;padding:3px 7px;box-shadow:none;color:var(--text-muted);background:var(--background-secondary)}
@@ -296,17 +296,6 @@
  background: var(--background-secondary);
 }
 .owla-new-chat-prompt p { margin: 0; }
-.owla-speaking-letter { display: inline-block; }
-@media (prefers-reduced-motion: no-preference) {
- .owla-reply-heading.is-working .owla-speaking-letter { animation: owla-letter-bounce 1s ease-in-out infinite; }
- .owla-reply-heading.is-working .owla-speaking-letter:nth-of-type(3) { animation-delay: 0.09s; }
- .owla-reply-heading.is-working .owla-speaking-letter:nth-of-type(4) { animation-delay: 0.18s; }
- .owla-reply-heading.is-working .owla-speaking-letter:nth-of-type(5) { animation-delay: 0.27s; }
-}
-@keyframes owla-letter-bounce {
- 0%, 65%, 100% { transform: translateY(0); }
- 30% { transform: translateY(-3px); }
-}
 
 .owla-organization-preview { max-height: 55vh; overflow: auto; overflow-wrap: anywhere; }
 .owla-organization-preview .owla-diff { max-height: none; }
@@ -723,8 +712,6 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-history-row button.owla-history-open, .owla-history-row button.owla-history-menu { background: transparent; box-shadow: none; }
 .owla-history-row button.owla-history-open:hover, .owla-history-row button.owla-history-open:focus-visible, .owla-history-row button.owla-history-menu:hover, .owla-history-row button.owla-history-menu:focus-visible { background: var(--background-modifier-hover); }
 
-/* No "OWLA" eyebrow above finished replies: the name only animates while OWLA is working. */
-
 /* Round 2 live and visual audit fixes. */
 .owla-reply-heading:empty { display: none; }
 .owla-working:not(:has(.owla-activities > *)) { display: none; }
@@ -798,8 +785,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Motion: "Ink settle". Streamed text comes into focus, the working label carries a light sweep,
    suggestions, the sent message and new edit cards rise into place. Nothing else moves; all of it
-   is off with reduced motion. The stream-dot pulse and letter bounce above are unchanged. */
-.owla-speaker { display: flex; gap: 1px; font-weight: var(--font-semibold); }
+   is off with reduced motion. The stream-dot pulse above is unchanged. */
 @media (prefers-reduced-motion: no-preference) {
  .owla-live-added.owla-live-new { animation: owla-ink .5s cubic-bezier(.2,.7,.2,1) var(--owla-live-delay) both; }
  .owla-live-removed.owla-live-new { animation: owla-live-fade .3s ease var(--owla-live-delay) both; }
