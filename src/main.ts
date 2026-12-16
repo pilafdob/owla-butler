@@ -15,7 +15,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,missingTags,features,heavy,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -166,7 +166,7 @@ export default class Butler extends Plugin {
     if(local.bridge.resolveModel('system')?.id!=='system'){local.bridge.disconnect();return null;}
     return {...local,model:'system',effort:'default'};
    }
-   const ids=this.automaticCandidates().filter(id=>eligible(id)&&(engine==='automatic'||id===engine));
+   const ids=this.automaticCandidates(false,false).filter(id=>eligible(id)&&(engine==='automatic'||id===engine));
    // Every started candidate except the chosen one is stopped on the way out, not left running until the request ends.
    const started=new Set<ProviderBridge>();
    let chosen:ProviderBridge|null=null;
@@ -295,7 +295,7 @@ export default class Butler extends Plugin {
       const tags=action==='tags';
       if(tags&&!this.prefs.tagSuggestions)continue;
       sub.addItem(entry=>{
-       const missing=tags&&!this.prefs.smartAssistProvider;
+       const missing=!this.prefs.smartAssistProvider&&!siriSupported();
        entry.setTitle(quickActions[action][0]+(missing?' (needs a model)':''))
         .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(()=>{
          if(view.file!==file||file.path!==path||!this.allowedNote(path))return;
@@ -560,7 +560,7 @@ export default class Butler extends Plugin {
   * chosen automatically only as the last resort, but a one-message override
   * (choosing by hand) lists it whenever it is switched on and connected.
   */
- automaticCandidates(manual=false):ProviderId[]{
+ automaticCandidates(manual=false,allowSiriFallback=true):ProviderId[]{
   const candidates=PROVIDER_IDS.filter(provider=>{
    // Switched-off providers are never started, weighed or offered.
    if((provider==='siri'&&!manual)||!this.isProviderEnabled(provider)||!this.isProviderConnected(provider))return false;
@@ -572,7 +572,7 @@ export default class Butler extends Plugin {
    return !this.recordExhaustion(provider).exhausted;
   });
   // Siri AI joins only as the last resort, when nothing else has usage left.
-  if(!candidates.length&&this.siriFallbackUsable()&&!this.recordExhaustion('siri').exhausted)return ['siri'];
+  if(allowSiriFallback&&!candidates.length&&this.siriFallbackUsable()&&!this.recordExhaustion('siri').exhausted)return ['siri'];
   return candidates;
  }
  /** Connects every candidate in parallel and collects what each can offer. */
@@ -1102,7 +1102,7 @@ export default class Butler extends Plugin {
  quickAction(action:QuickAction,source:QuickSource){
   const {path,before,selection,cursor,end,doc,x,y,current}=source;
   const allowed=()=>current()&&this.prefs.smartAssist&&this.prefs.quickActions&&this.allowedNote(path)&&
-   (action!=='tags'||(this.prefs.tagSuggestions&&!!this.prefs.smartAssistProvider));
+   (action!=='tags'||this.prefs.tagSuggestions)&&(!!this.prefs.smartAssistProvider||siriSupported());
   if(!allowed())return;
   this.pruneMinis();
   const {oldest,slot}=miniStack([...this.minis],path);
@@ -5367,7 +5367,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   const assistModelReady=()=>!!provider&&provider!=='automatic'&&eligible(provider)&&this.butler.isProviderEnabled(provider)&&this.butler.isProviderConnected(provider);
   return [
    {name:'Smart Assist',visible,render:setting=>{setting.setHeading();}},
-   toggle('smartAssist','Enable Smart Assist','On a Mac with Apple Intelligence, light features run free on device when available. Otherwise they use your Smart Assist model, if chosen. Features marked “uses your Smart Assist model” always use that provider and count against its usage limits.'),
+   toggle('smartAssist','Enable Smart Assist','Tag suggestions and Quick Actions use the Apple on-device model on supported Macs. Choosing a Smart Assist provider sends all model requests to that provider and counts against its usage limits.'),
    {name:'Smart Assist provider',desc:'Automatic selects a low-cost model with low effort from connected providers. Gemini is not offered: Smart Assist runs in the background, and Antigravity can search the web without asking and Google may keep those conversations.',visible,render:setting=>{
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist provider');
@@ -5412,10 +5412,10 @@ class ButlerSettingsTab extends PluginSettingTab {
    ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').map(key=>{
     const [name,desc]=features[key];
     // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
-    const needsModel=heavy(key)&&key!=='riskyEditWarning';
+    const needsModel=key!=='riskyEditWarning';
     // Automatic counts as ready; a chosen provider must be switched on and connected.
-    const ready=provider==='automatic'||assistModelReady();
-    return toggle(key,name,desc+(needsModel?(ready?' Uses your Smart Assist model.':' Needs a connected Smart Assist model.'):''),needsModel&&!ready);
+    const ready=provider?provider==='automatic'||assistModelReady():siriSupported();
+    return toggle(key,name+(needsModel&&!ready?' (needs a model)':''),desc,needsModel&&!ready);
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];

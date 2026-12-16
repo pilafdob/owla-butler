@@ -96,9 +96,9 @@ async function fixture(){
 }
 test('Quick Action creates a mini in the source document, no chat row, with deferred review and Undo',async()=>{
  const {plugin,body,feed,run,note}=await fixture();
- plugin.prefs.smartAssistProvider='';
+ plugin.prefs.tagSuggestions=false;
  run();
- plugin.prefs.smartAssistProvider='codex';
+ plugin.prefs.tagSuggestions=true;
  run('tags','B.md');
  assert.equal(body.children.length,0);
  run();
