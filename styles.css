@@ -879,3 +879,5 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-current-model { display: flex; align-items: center; gap: var(--size-4-2); }
 .owla-current-mark { display: inline-flex; margin-inline-start: auto; color: var(--interactive-accent); }
 .owla-current-mark svg { width: 14px; height: 14px; }
+/* Edit and resend: the message being replaced and the bar above the composer. */
+.owla-editing-bar{display:flex;align-items:center;gap:8px;font-size:var(--font-ui-smaller);color:var(--text-muted);margin-bottom:5px}.owla-editing-bar span{flex:1;min-width:0}.owla-editing-bar button{flex:none;height:22px;padding:0 8px;font-size:var(--font-ui-smaller);box-shadow:none}.owla-user.owla-editing{outline:1px dashed var(--interactive-accent);outline-offset:2px;border-radius:8px}
