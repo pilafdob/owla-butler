@@ -13,7 +13,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {SmartAssist,missingTags,features,heavy,eligible,boundedText,changeText,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,missingTags,features,heavy,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,suggestionEdit,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -3641,12 +3641,12 @@ export class ButlerView extends ItemView {
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
    const diff = this.editWordDiff(edit);
-   this.summarizeEdit(card,batch,diff);
    if (diff) this.renderWordDiff(card, diff);
    const row = card.createDiv('owla-message-actions');
    const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
    const decline = row.createEl('button',{text:'Decline'});
    row.createEl('button',{text:'View diff'}).onclick = () => new EditDiff(this.app,this.butler,batch).open();
+   this.summarizeEdit(card,batch,diff);
    accept.disabled = decline.disabled = this.decidingAll;
    const decide = async (keep:boolean) => {
     accept.disabled = decline.disabled = true;
@@ -3833,18 +3833,19 @@ export class ButlerView extends ItemView {
  private summarizeEdit(card:HTMLElement,batch:EditBatch,diff:WordDiff|null){
   const {prefs}=this.butler;
   if(!prefs.smartAssist||!prefs.editSummaries||!this.butler.allowedEditable(batch.edit.path))return;
+  // The model gets only this note's actual before/after change, delimited; an answer that is empty or names things outside the change is dropped.
+  const prompt=editSummaryPrompt(batch.edit.path,diff,!!batch.edit.create,batch.edit.after);
+  if(!prompt)return;
   const signal=this.assistAbort.signal;
   let result=this.editSummaries.get(batch);
   if(!result){
-   const text=diff?changeText(batch.reasons,diff):batch.reasons.join('; ');
-   result=this.butler.assist.run('editSummaries',{instructions:'In one short line, say what this proposed edit changes in the note. For a replacement name old and new, like: Wind 22 → 25 knots. Describe only the change shown; do not mention tools, access or whether it was applied.',text,maxChars:150,signal});
+   result=this.butler.assist.run('editSummaries',{...prompt,maxChars:150,signal}).then(value=>acceptedEditSummary(value,prompt.text));
    this.editSummaries.set(batch,result);
   }
+  // The summary arrives seconds after the card. It sits below the buttons, so its arrival never moves Accept and Decline.
   const line=card.createDiv('owla-assist owla-edit-summary');
   void result.then(value=>{
-   // A summary that talks about itself (no tools, can't edit, as an AI…) describes nothing: drop it.
-   const meta=/\b(?:I|I'm|I am)\b.*\b(?:can(?:no|')t|couldn(?:')?t|unable|don(?:')?t have|no access)\b|\b(?:tools?|as an AI)\b/i;
-   if(value&&!signal.aborted&&!meta.test(value))line.setText(value.replace(/\s+/g,' '));
+   if(value&&!signal.aborted)line.setText(value);
    else line.remove();
   });
  }
