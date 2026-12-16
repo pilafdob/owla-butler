@@ -133,11 +133,12 @@ p { margin: 0 0 1em; }
 .lights { display: flex; gap: 7px; }
 .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--line-strong); }
 .win-tab { justify-self: start; font-size: 13px; padding: 4px 14px; background: var(--surface); border: 1px solid var(--line); border-bottom: 0; border-radius: 7px 7px 0 0; align-self: end; }
-.win-side-title { display: none; }
+.win-side-tab { display: none; }
 .win-body { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 @container demo (min-width: 640px) {
   .win-bar { grid-template-columns: auto 1fr 330px; }
-  .win-side-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; padding-left: 16px; }
+  /* Obsidian's sidebar tab strip: OWLA 5.0 has no header of its own, only its bird as the tab icon. */
+  .win-side-tab { display: grid; place-items: center; justify-self: start; width: 30px; height: 26px; margin-left: 10px; border-radius: 6px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
   .win-body { grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: none; }
   .side { border-top: 0; border-left: 1px solid var(--line); }
   .note { padding: 24px 30px 30px; }
@@ -195,13 +196,50 @@ p { margin: 0 0 1em; }
 .thread { flex: 1; min-height: 0; overflow: hidden; padding: 14px 14px 8px; display: flex; flex-direction: column; justify-content: flex-end; gap: 9px; }
 .thread > [hidden] { display: none; }
 .msg-user { align-self: flex-end; max-width: 92%; background: var(--bg-alt); border: 1px solid var(--line); border-radius: 11px 11px 3px 11px; padding: 7px 11px; }
-.msg-label { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; color: var(--muted); margin-top: 4px; }
 .msg-reply { margin: 0; }
-.activity { margin: 0; font-size: 12px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.activity { margin: 0; font-size: 12px; color: var(--faint); display: flex; align-items: center; gap: 5px; }
+.activity svg { flex: none; }
 .stream { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stream-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 :root[data-motion="full"] .stream-dot { animation: pulse 1.4s ease-in-out infinite; }
 .stream.is-still .stream-dot { animation: none; }
+/* Ink settle, as OWLA 5.0 streams: chunks come into focus, the working label carries a light sweep,
+   the sent message and a new card rise into place once. All of it is off with reduced motion. */
+:root[data-motion="full"] {
+  .thread .stream-label { background: linear-gradient(90deg, var(--muted) 0 35%, var(--accent) 50%, var(--muted) 65% 100%) 0 0 / 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 1.9s linear infinite; }
+  .msg-reply .chunk { animation: ink .5s cubic-bezier(.2,.7,.2,1) both; }
+  .n-src.on { animation: ink .5s cubic-bezier(.2,.7,.2,1) both; }
+  .msg-user.rise { animation: rise .3s cubic-bezier(.2,.7,.2,1) both; }
+  :is(.card, .crow).rise { animation: lift .45s cubic-bezier(.2,.7,.2,1) both; }
+  .home > * { animation: rise .38s cubic-bezier(.2,.7,.2,1) both; }
+  .home > :nth-child(2) { animation-delay: 40ms; }
+  .home > :nth-child(3) { animation-delay: 100ms; }
+}
+@keyframes ink { from { opacity: 0; filter: blur(4px); } }
+@keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 6px; } }
+@keyframes lift { from { opacity: 0; translate: 0 8px; scale: .985; } }
+
+/* The empty chat: OWLA's name and the latest chats. */
+.thread:has(> .home:not([hidden])) { justify-content: flex-start; }
+.home { display: grid; gap: 4px; }
+.home-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.home-bird { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--bg-alt); color: var(--accent); }
+.home-name { font-weight: 650; }
+.home-label { font-size: 12px; color: var(--muted); padding-inline: 8px; }
+.home-rows { display: grid; gap: 1px; }
+.home-row { display: flex; align-items: baseline; gap: 10px; padding: 5px 8px; border-radius: 5px; font-size: 13px; }
+.home-row > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-date { flex: none; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.home-all { color: var(--accent); }
+
+/* Live edit preview: while the reply streams, the new lines appear in the note as read-only source. */
+.b-live { display: none; }
+[data-state="live"] .b-before { background: var(--del-bg); color: var(--del-text); text-decoration: line-through; box-shadow: inset 2px 0 0 var(--del-text); padding: 4px 10px; border-radius: 4px; margin: 2px 0; opacity: .75; }
+[data-state="live"] .b-live { display: block; background: var(--ins-bg); box-shadow: inset 2px 0 0 var(--ins-text); padding: 4px 10px; border-radius: 4px; margin: 2px 0; }
+.n-src { margin: 0; min-height: 1.5em; font: 12.5px/1.6 var(--mono); color: var(--ins-text); white-space: pre-wrap; overflow-wrap: anywhere; visibility: hidden; }
+.n-src.on { visibility: visible; }
+@container demo (max-width: 639px) { [data-state="live"] .b-before { padding: 2px 8px; } [data-state="live"] .b-before .n-line { display: inline; } [data-state="live"] .b-before .n-line + .n-line::before { content: " · "; } }
 @keyframes pulse { 0%, 100% { opacity: .35; scale: .8; } 50% { opacity: 1; scale: 1; } }
 
 /* Edit card and its one-line form. --st is the state colour. */
@@ -221,7 +259,8 @@ p { margin: 0 0 1em; }
 .card-path, .crow-path { font: 11.5px/1.4 var(--mono); color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 .card-reason { margin: 6px 0 0; font-size: 13px; }
 .card-problem { margin: 6px 0 0; font-size: 12.5px; color: var(--text); }
-.card-problem[hidden] { display: none; }
+.card-problem[hidden], .card-summary[hidden] { display: none; }
+.card-summary { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 /* An empty line at the end of the demo note that visitors can type in. */
 .n-scratch { min-height: 3em; margin-top: 10px; cursor: text; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .n-scratch:focus-visible { box-shadow: inset 2px 0 0 var(--accent); padding-left: 8px; }
@@ -238,6 +277,9 @@ p { margin: 0 0 1em; }
 .crow-text { display: grid; gap: 2px; min-width: 0; }
 .crow-path { margin: 0; }
 .crow-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.undo-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.undo-icon:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.undo-icon[hidden] { display: none; }
 
 .act { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 13px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 600 13px var(--font); cursor: pointer; transition: border-color .15s, background-color .15s; }
 span.act { cursor: default; }
@@ -262,7 +304,7 @@ button.act-accept:hover { background: var(--accent-strong); border-color: var(--
 .cmodels, .cacts { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .cpill { padding: 2px 7px; border-radius: 6px; background: var(--bg-alt); color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cplus { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); }
-.csend { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.csend { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .csend .s-stop, .csend.is-stop .s-up { display: none; }
 .csend.is-stop .s-stop { display: block; }
 .asks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -273,9 +315,6 @@ button.act-accept:hover { background: var(--accent-strong); border-color: var(--
 .ask:disabled { cursor: not-allowed; opacity: .5; }
 .ask[data-done]::before { content: "✓ "; color: var(--ins-text); }
 
-.caret::after { content: ""; display: inline-block; width: .5em; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 2px; opacity: .6; }
-:root[data-motion="full"] .caret::after { animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
 
 .demo-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: .9rem; margin: 0; padding: 12px 2px 0; color: var(--muted); }
 .demo:not([data-scene="play"]) .demo-note:not(.noscript) { visibility: hidden; }
@@ -631,7 +670,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .obs-btn.mod-cta { background: var(--interactive-accent); color: var(--text-on-accent); box-shadow: none; }
 .obs .owla-composer-wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 9px; border: 1px solid var(--interactive-accent); border-radius: 12px; background: var(--background-primary); }
 .obs .owla-composer { min-height: 40px; padding: 4px 3px; color: var(--text-faint); font-size: 13px; }
-.obs .owla-send { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--interactive-accent); color: var(--text-on-accent); }
+.obs .owla-send { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--interactive-accent); color: var(--text-on-accent); }
 .native > div { display: grid; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }
 @media (min-width: 560px) { .native > div { grid-template-columns: 11rem 1fr; gap: 4px 20px; } }
 .native dt { font-weight: 650; }
@@ -675,7 +714,8 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
   .note .n-title, .note .n-scratch { display: none; }
   .demo[data-focus="path"] .note .n-title { display: block; }
   .note .n-h { margin-top: 0; }
-  .card .wdiff, .card .card-reason { display: none; }
+  .card .wdiff, .card .card-reason, .card .card-summary { display: none; }
+  .home-label, .home-rows { display: none; }
   .composer-input { min-height: 0; padding-bottom: 4px; }
   .thread { padding: 10px 12px 6px; gap: 7px; }
   .asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -10px; padding-inline: 10px; }

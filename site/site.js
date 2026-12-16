@@ -42,7 +42,8 @@
     var blocks = {};
     demo.querySelectorAll('[data-block]').forEach(function (b) { blocks[b.dataset.block] = b; });
     var asks = Array.prototype.slice.call(demo.querySelectorAll('[data-ask]'));
-    var user = $('[data-user]'), label = $('[data-label]'), reply = $('[data-reply]'), activity = $('[data-activity]');
+    var user = $('[data-user]'), home = $('[data-home]'), reply = $('[data-reply]'), activity = $('[data-activity]'), activityLabel = $('[data-activity-label]');
+    var summary = $('[data-card-summary]');
     var stream = $('[data-stream]'), elapsed = $('[data-elapsed]'), send = $('[data-send]');
     var card = $('[data-card]'), cardTitle = $('[data-card-title]'), pill = $('[data-pill]'), cardPath = $('[data-card-path]');
     var cardReason = $('[data-card-reason]'), wdiff = $('[data-wdiff]'), actions = $('[data-actions]');
@@ -60,10 +61,11 @@
     var S = {
       budget: {
         prompt: 'Turn the budget into a table with a total row.',
-        reply: 'I’ve set up a pending edit that turns the Budget section into a table with a <strong>Total</strong> row of 335. Your note changes only once you accept it.',
+        reply: 'I turned the Budget section into a table and added a <strong>Total</strong> row of 335.',
+        summary: 'Replaces the three budget lines with a table and adds a total of 335.',
         tools: ['read note', 'propose edit'],
         reason: 'Budget as a table with a total row',
-        words: '+33 −9 words',
+        words: '+24 −3 words',
         blocks: ['budget'],
         parts: [['a', '| Item | Cost |\n| --- | ---: |\n| '], ['s', 'Gravel and edging'], ['d', ':'], ['s', ' '], ['a', '| '], ['s', '180'], ['a', ' |'], ['s', '\n'], ['a', '| '], ['s', 'Plants'], ['d', ':'], ['s', ' '], ['a', '| '], ['s', '95'], ['a', ' |'], ['s', '\n'], ['a', '| '], ['s', 'Rain barrel'], ['d', ':'], ['s', ' '], ['a', '| '], ['s', '60'], ['a', ' |'], ['s', '\n'], ['a', '| **Total** | **335** |']],
         diff: [['d', 'Gravel and edging: 180'], ['d', 'Plants: 95'], ['d', 'Rain barrel: 60'],
@@ -72,10 +74,11 @@
       },
       questions: {
         prompt: 'Make the open questions tasks I can tick off.',
-        reply: 'I’ve staged an edit that turns both open questions into tasks. The wording stays the same; only the list markers change.',
+        reply: 'I turned both open questions into tasks. The wording is the same; only the list markers change.',
+        summary: 'Turns the two open questions into unchecked tasks.',
         tools: ['read note', 'propose edit'],
         reason: 'Open questions as tasks',
-        words: '+21 −17 words',
+        words: '+4 −0 words',
         blocks: ['questions'],
         parts: [['s', '- '], ['a', '[ ] '], ['s', 'Does lavender survive the shady end?\n- '], ['a', '[ ] '], ['s', 'Do we need a permit for the rain barrel?']],
         diff: [['d', '- Does lavender survive the shady end?'], ['d', '- Do we need a permit for the rain barrel?'],
@@ -83,7 +86,7 @@
       },
       path: {
         prompt: 'Rename this note to Herb Bed and move it to Garden.',
-        reply: 'I’ve staged a rename and a move to <code>Garden/Herb Bed.md</code>. The file stays where it is until you accept.',
+        reply: 'I renamed the note to Herb Bed and moved it to <code>Garden/Herb Bed.md</code>.',
         tools: ['list vault paths', 'propose organization'],
         reason: 'Rename to Herb Bed and move it into Garden',
         org: true,
@@ -110,10 +113,12 @@
     };
     var setSend = function (busy) { send.classList.toggle('is-stop', busy); };
     var clearThread = function () {
-      [user, label, stream, activity, reply, card, row].forEach(function (el) { el.hidden = true; });
+      [user, stream, activity, reply, card, row].forEach(function (el) { el.hidden = true; });
+      home.hidden = false;
+      user.classList.remove('rise');
+      card.classList.remove('rise');
+      row.classList.remove('rise');
       reply.textContent = '';
-      reply.classList.remove('caret');
-      activity.textContent = '';
       typed.textContent = '';
       ph.hidden = false;
       raw.hidden = true;
@@ -141,11 +146,15 @@
       card.hidden = false;
       row.hidden = true;
       card.dataset.state = org ? 'org' : 'pending';
-      cardTitle.textContent = org ? 'Organization proposal' : 'Pending changes';
+      // As in OWLA 5.0 the card is named by its note; the folder shows under the name.
+      var path = notePath(), slash = path.lastIndexOf('/');
+      cardTitle.textContent = org ? 'Organization proposal' : path.slice(slash + 1);
       pill.hidden = org;
       pill.textContent = 'Pending';
-      cardPath.textContent = org ? 'Projects/Garden Redesign.md → Garden/Herb Bed.md' : notePath();
+      cardPath.textContent = org ? 'Projects/Garden Redesign.md → Garden/Herb Bed.md' : path.slice(0, slash);
       cardReason.textContent = S[key].reason;
+      summary.textContent = '';
+      summary.hidden = true;
       actions.hidden = false;
       problem.hidden = true;
       atProposal = scratch ? scratch.textContent : '';
@@ -161,14 +170,15 @@
       row.dataset.state = state;
       rowPath.textContent = notePath();
       rowPill.textContent = { applied: 'Applied', declined: 'Declined', undone: 'Undone' }[state];
-      rowStatus.textContent = state === 'applied' ? (org ? 'Moved' : 'Edited · ' + S[key].words)
-        : state === 'declined' ? (org ? 'Declined' : 'Edit declined') : 'Edit undone';
-      undoBtn.hidden = !(state === 'applied' && !org && demo.dataset.scene === 'play');
+      // The pill names the state; the line adds only the word count of an accepted edit.
+      rowStatus.textContent = state === 'applied' ? (org ? 'Moved' : S[key].words) : '';
+      undoBtn.hidden = !(state === 'applied' && !org);
     };
     var fillStatic = function (key) {
       user.textContent = S[key].prompt;
-      user.hidden = label.hidden = false;
-      activity.innerHTML = S[key].tools.map(function (t) { return '<span>Using ' + t + '…</span>'; }).join(' ');
+      user.hidden = false;
+      home.hidden = true;
+      activityLabel.textContent = 'Sources & activity';
       activity.hidden = false;
       reply.innerHTML = S[key].reply;
       reply.hidden = false;
@@ -207,43 +217,64 @@
       typed.textContent = '';
       ph.hidden = false;
       user.textContent = S[key].prompt;
-      user.hidden = label.hidden = false;
+      user.hidden = false;
+      home.hidden = true;
+      user.classList.add('rise');
       stream.hidden = false;
       setSend(true);
       startTimer();
-      activity.textContent = '';
+      // Tool calls collect in a folded "Working" line while the reply runs.
+      activityLabel.textContent = 'Working';
+      await wait(700);
+      if (my !== run) return false;
       activity.hidden = false;
-      for (var i = 0; i < S[key].tools.length; i++) {
-        await wait(700);
-        if (my !== run) return false;
-        var t = document.createElement('span');
-        t.textContent = 'Using ' + S[key].tools[i] + '…';
-        activity.appendChild(t);
-        activity.appendChild(document.createTextNode(' '));
-      }
-      return true;
+      await wait(700 * S[key].tools.length);
+      return my === run;
     };
+    /* The reply streams in short chunks that come into focus (Ink settle); while it streams, the
+       staged lines appear in the note as a read-only preview. Once settled, the chunks merge
+       back into plain text. */
     var write = async function (key, my) {
+      var live = S[key].blocks.map(function (b) { return blocks[b]; }).filter(function (b) { return b.querySelector('.b-live'); });
+      var lines = [];
+      live.forEach(function (b) {
+        b.dataset.state = 'live';
+        b.querySelectorAll('.n-src').forEach(function (l) { l.classList.remove('on'); lines.push(l); });
+      });
       reply.hidden = false;
-      reply.classList.add('caret');
+      reply.textContent = '';
       var tmp = document.createElement('div');
       tmp.innerHTML = S[key].reply;
-      var words = tmp.innerHTML.split(/(\s+)/);
-      var shown = '';
-      for (var w = 0; w < words.length; w++) {
-        shown += words[w];
-        if (!reduce.matches && w % 2 === 0) {
-          reply.innerHTML = shown;
-          await wait(30);
+      var chunks = tmp.textContent.match(/\S+(\s+\S+){0,2}\s*/g) || [];
+      var steps = Math.max(chunks.length, lines.length);
+      for (var i = 0; i < steps; i++) {
+        if (chunks[i]) {
+          var c = document.createElement('span');
+          c.className = 'chunk';
+          c.textContent = chunks[i];
+          reply.appendChild(c);
+        }
+        if (lines[i]) lines[i].classList.add('on');
+        if (!reduce.matches) {
+          await wait(190);
           if (my !== run) return false;
         }
       }
+      lines.forEach(function (l) { l.classList.add('on'); });
+      if (!reduce.matches) { await wait(450); if (my !== run) return false; }
       reply.innerHTML = S[key].reply;
-      reply.classList.remove('caret');
       stopTimer();
       stream.hidden = true;
+      activityLabel.textContent = 'Sources & activity';
       setSend(false);
       return true;
+    };
+    // Smart Assist's one-line summary arrives a moment after the card.
+    var summarize = async function (key, my) {
+      if (!S[key].summary) return;
+      if (!reduce.matches) { await wait(900); if (my !== run) return; }
+      summary.textContent = S[key].summary;
+      summary.hidden = false;
     };
 
     /* Scripted scenes, chosen by scroll. Each one draws its whole state, so scrolling back works. */
@@ -258,14 +289,23 @@
         if (my === run) await typeInto(S.budget.prompt, my);
       } else if (name === 'work') {
         if (await work('budget', my)) {
-          await wait(600);
+          await wait(300);
           if (my === run && !reduce.matches) await write('budget', my);
-          if (reduce.matches && my === run) { stream.hidden = false; elapsed.textContent = 'Thinking · 2 s'; stopTimer(); setSend(true); }
+          if (reduce.matches && my === run) {
+            // A still of the same moment: the reply half written, the preview already in the note.
+            stopTimer();
+            elapsed.textContent = 'Writing · 4 s';
+            reply.hidden = false;
+            reply.textContent = 'I turned the Budget section into a table…';
+            blocks.budget.dataset.state = 'live';
+            blocks.budget.querySelectorAll('.n-src').forEach(function (l) { l.classList.add('on'); });
+          }
         }
       } else if (name === 'staged' || name === 'decided') {
         fillStatic('budget');
         setBlocks('budget', name === 'staged' ? 'staged' : 'accepted');
-        if (name === 'staged') showCard('budget'); else showRow('budget', 'applied');
+        if (name === 'staged') { showCard('budget'); summary.textContent = S.budget.summary; summary.hidden = false; }
+        else showRow('budget', 'applied');
       } else if (name === 'play') {
         fillStatic('budget');
         done.budget = true;
@@ -296,6 +336,8 @@
       if (my !== run) return;
       setBlocks(key, 'staged');
       showCard(key);
+      card.classList.add('rise');
+      summarize(key, my);
       status.textContent = 'OWLA proposed a change. It is highlighted in the note: press Accept or Decline.';
     };
 
@@ -320,6 +362,7 @@
         setBlocks(key, 'accepted');
         if (key === 'path') tab.textContent = 'Herb Bed';
         showRow(key, 'applied');
+        row.classList.add('rise');
         status.textContent = 'Accepted. The note keeps the change.';
       } else {
         setBlocks(key, null);
@@ -350,7 +393,7 @@
       if ((card.dataset.state === 'stale') === stale) return;
       card.dataset.state = stale ? 'stale' : 'pending';
       pill.textContent = stale ? 'Out of date' : 'Pending';
-      problem.textContent = 'The note changed since this edit was proposed. Accepting may be refused; ask for a fresh edit if it is.';
+      problem.textContent = 'The note changed after this edit was proposed.';
       problem.hidden = !stale;
       status.textContent = stale ? 'You changed the note, so the card is out of date. OWLA checks the note again before it writes anything.' : 'The note matches the proposal again, so the card is back to Pending.';
     });
@@ -361,7 +404,7 @@
       if (b.dataset.ask && !b.disabled) ask(b.dataset.ask);
       else if (b.dataset.act === 'accept') decide(true);
       else if (b.dataset.act === 'decline') decide(false);
-      else if (b.dataset.act === 'undo') undo();
+      else if (b.dataset.act === 'undo') { if (demo.dataset.scene !== 'play') scrollToPlay(); else undo(); }
       else if (b.dataset.act === 'diff') {
         raw.hidden = !raw.hidden;
         b.setAttribute('aria-expanded', String(!raw.hidden));
