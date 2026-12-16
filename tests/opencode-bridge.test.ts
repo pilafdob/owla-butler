@@ -218,5 +218,10 @@ test('connect waits briefly while OpenCode 2.5 still answers with an empty model
  try{
   await bridge.connect(executable,workdir,false,[]);
   assert.deepEqual(bridge.models.map(model=>model.id),['opencode/free-model']);
- }finally{bridge.disconnect();rmSync(root,{recursive:true,force:true});}
+ }finally{
+  bridge.disconnect();
+  // On Windows the fake server, started through a .cmd shim, holds its session folder until it exits.
+  await (bridge as unknown as {closing:Promise<void>}).closing;
+  rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});
+ }
 });

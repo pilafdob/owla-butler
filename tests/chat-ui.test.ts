@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -12,6 +12,21 @@ test('elapsed labels clamp invalid and negative durations',()=>{
  assert.equal(formatElapsedLabel(-100,false),'Thinking · 0 s');
  assert.equal(formatElapsedLabel(Number.NaN,true),'Writing · 0 s');
  assert.equal(formatElapsedLabel(Number.POSITIVE_INFINITY,false),'Thinking · 0 s');
+});
+
+test('stream hand-off keeps followers pinned to the bottom',()=>{
+ assert.equal(anchoredScrollTop(true,600,1_000,400,50,20),600);
+ assert.equal(anchoredScrollTop(true,500,1_200,400,50,50),800,'new footer below the text is followed');
+ assert.equal(anchoredScrollTop(true,0,300,400,0,0),0,'short feed stays at the top');
+});
+
+test('stream hand-off keeps the reply text in place for readers who scrolled up',()=>{
+ assert.equal(anchoredScrollTop(false,300,2_000,400,120,96),276,'status line removed above the text');
+ assert.equal(anchoredScrollTop(false,300,2_000,400,120,150),330,'content inserted above the text');
+ assert.equal(anchoredScrollTop(false,300,2_000,400,120,120),300,'no shift leaves the position alone');
+ assert.equal(anchoredScrollTop(false,10,2_000,400,120,60),0,'never below zero');
+ assert.equal(anchoredScrollTop(false,1_590,2_000,400,0,40),1_600,'never past the bottom');
+ assert.equal(anchoredScrollTop(false,300,2_000,400,Number.NaN,40),300,'unmeasurable anchors do not move the feed');
 });
 
 test('near-bottom uses the distance after the viewport and defaults to 120 px',()=>{
@@ -52,7 +67,7 @@ test('history truncation returns a copy for stale or invalid targets',()=>{
 
 const NOW=new Date(2026,11,14,12,30).getTime();
 const stamp=(daysAgo:number,hour=10)=>new Date(2026,11,14-daysAgo,hour,0,0).toISOString();
-const chat=(id:string,title:string,created:string,message='body'):ChatSummary=>({id,title,created,messages:[{role:'user',content:message}]});
+const chat=(id:string,title:string,created:string,message='body'):ChatSummary=>({id,title,created,updated:created,messages:[{role:'user',content:message}]});
 
 test('relative dates label today, yesterday and older chats',()=>{
  assert.equal(relativeChatDate(stamp(0,9),NOW),'Today');
@@ -188,4 +203,28 @@ test('chatRowDate matches the history groups: time today, Yesterday or weekday t
  assert.match(chatRowDate(new Date(2026,11,11,9,5).toISOString(),now),new RegExp('^'+new Date(2026,11,11).toLocaleDateString([],{weekday:'short'})+', '));
  assert.equal(chatRowDate(new Date(2026,11,1).toISOString(),now),new Date(2026,11,1).toLocaleDateString());
  assert.equal(chatRowDate('nope',now),'');
+});
+
+test('shortenPath keeps the file name and truncates leading folders first',()=>{
+ assert.equal(shortenPath('Kräfte.md'),'Kräfte.md');
+ assert.equal(shortenPath('Physik/Kräfte.md'),'Physik/Kräfte.md');
+ assert.equal(shortenPath('School/2026/Semester 2/Physik/Kräfte.md',24),'…/Physik/Kräfte.md');
+ assert.equal(shortenPath('School/2026/Semester 2/Physik/Kräfte.md',16),'…/Kräfte.md','drops parent before cutting the file name');
+ assert.equal(shortenPath('VeryLongSingleFolderNameHere/Kräfte.md',20),'…/Kräfte.md');
+ assert.equal(shortenPath('A/B/ExtremelyLongFileNameThatExceedsBudget.md',20),'…/ExtremelyLongFileNameThatExceedsBudget.md');
+ assert.equal(shortenPath('School\\2026\\Semester 2\\Physik\\Kräfte.md',24),'…/Physik/Kräfte.md');
+ assert.equal(shortenPath('School/Physik/'),'School/Physik');
+ assert.equal(shortenPath(''),'');
+});
+
+test('splitDisplayPath separates file name from shortened parent folder',()=>{
+ assert.deepEqual(splitDisplayPath('Kräfte.md'),{name:'Kräfte.md',folder:''});
+ assert.deepEqual(splitDisplayPath('Physik/Kräfte.md'),{name:'Kräfte.md',folder:'Physik'});
+ assert.deepEqual(splitDisplayPath('School/2026/Semester 2/Physik/Kräfte.md',16),{name:'Kräfte.md',folder:'…/Physik'});
+ assert.deepEqual(splitDisplayPath('School/2026/Semester 2/Physik/Kräfte.md',24),{name:'Kräfte.md',folder:'…/2026/Semester 2/Physik'});
+ assert.deepEqual(splitDisplayPath('VeryLongSingleFolderNameExceedingLimit/Kräfte.md',16),{name:'Kräfte.md',folder:'VeryLongSingleFolderNameExceedingLimit'});
+ assert.deepEqual(splitDisplayPath('A/VeryLongImmediateParent/Kräfte.md',16),{name:'Kräfte.md',folder:'…/VeryLongImmediateParent'});
+ assert.deepEqual(splitDisplayPath('School/2026/Physik/'),{name:'Physik',folder:'School/2026'});
+ assert.deepEqual(splitDisplayPath('School\\2026\\Physik\\Kräfte.md'),{name:'Kräfte.md',folder:'School/2026/Physik'});
+ assert.deepEqual(splitDisplayPath(''),{name:'',folder:''});
 });
