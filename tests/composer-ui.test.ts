@@ -43,7 +43,8 @@ test('reduce motion resets the stream label gradient to plain muted text',()=>{
 test('word diff container is focusable and keeps focus when a gap button expands',async()=>{
  const css=readFileSync('styles.css','utf8');
  assert.match(css,/\.owla-word-diff:focus-visible\s*\{[^}]*outline:/);
- const {ButlerView}=await loadMain();
+ await loadMain();
+ const {renderWordDiff}=await import('../src/main');
  let focused=0,replacedWith:{tag:string;textContent:string}|null=null;
  let bodyAttr:Record<string,string>={},gapOpts:{text?:string;attr?:Record<string,string>}={};
  let gapClick:(()=>void)|undefined;
@@ -62,7 +63,7 @@ test('word diff container is focusable and keeps focus when a gap button expands
   },
  };
  const parent={createDiv(opts?:{attr?:Record<string,string>}){bodyAttr=opts?.attr??{};return body;}};
- (ButlerView.prototype as unknown as {renderWordDiff:(p:unknown,d:unknown)=>void}).renderWordDiff(parent,{added:0,removed:0,truncated:false,blocks:[{kind:'gap',lines:3,text:'a\nb\nc\n'}]});
+ renderWordDiff(parent as unknown as HTMLElement,{added:0,removed:0,truncated:false,blocks:[{kind:'gap',lines:3,text:'a\nb\nc\n'}]});
  assert.equal(bodyAttr.tabindex,'0');
  assert.equal(gapOpts.attr?.['aria-label'],'Show 3 unchanged lines');
  assert.equal(gapOpts.text,'… 3 unchanged lines …');

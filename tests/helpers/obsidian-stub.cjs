@@ -4,7 +4,7 @@
 // instances whatever state a code path needs.
 'use strict';
 class Base{constructor(...args){this.args=args;}}
-class Component extends Base{register(){}registerEvent(){}registerDomEvent(){}registerInterval(){}addChild(c){return c;}}
+class Component extends Base{load(){}unload(){}register(){}registerEvent(){}registerDomEvent(){}registerInterval(){}addChild(c){return c;}}
 class Plugin extends Component{constructor(app,manifest){super();this.app=app;this.manifest=manifest;}}
 class View extends Component{constructor(leaf){super();this.leaf=leaf;this.app=leaf&&leaf.app;}}
 class ItemView extends View{}

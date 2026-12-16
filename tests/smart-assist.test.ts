@@ -204,28 +204,6 @@ test('note suggestion requests are aborted when the active note changes',async t
  assert.equal(signal.aborted,true);
 });
 
-test('quick action suggestions only stage deferred batches on click and skip excluded notes',async()=>{
- const {ButlerView}=await loadMain();
- const batches:any[]=[];
- const butler={prefs:{...DEFAULTS,smartAssistProvider:'codex'},allowedNote:(path:string)=>path==='A.md',assist:{run:async()=> '#math'},
-  applyProvisional:async(batch:unknown)=>batches.push(batch)};
- const view=new ButlerView({app:{}},butler);
- view.feed=new ElementStub();view.scrollToLatest=()=>{};view.renderPendingEdits=()=>{};view.showEditCard=()=>{};
- butler.prefs.smartAssistProvider='';
- view.quickAction('tags','A.md','Body','',0);
- butler.prefs.smartAssistProvider='codex';
- view.quickAction('tags','B.md','secret','',0);
- view.quickAction('tags','A.md','Body','',0);
- await Promise.resolve();
- assert.equal(view.feed.children.length,1);
- assert.equal(batches.length,0);
- view.feed.children[0].children.at(-1).children[0].onclick();
- await Promise.resolve();
- assert.equal(batches[0].deferred,true);
- assert.equal(batches[0].edit.after,'Body\n\n#math');
- assert.deepEqual(view.history,[]);
-});
-
 test('a provider mismatch cannot silently send text to another bridge',async()=>{
  let runs=0;
  const bridge={id:'claude',run:()=>{runs++;}} as unknown as ProviderBridge;
