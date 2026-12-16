@@ -28,7 +28,7 @@ import type {ProviderId,ProviderModel} from './provider';
 import {PROVIDER_IDS,PROVIDER_NAMES} from './provider';
 import type {UsageSnapshot} from './usage';
 import {opencodeGoUsage,usageWindows} from './usage';
-import {currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
+import {codexReplacement,currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
 import {
  askFoundationModels,
  DEFAULT_ROUTING_TOKEN_BUDGET,
@@ -350,6 +350,8 @@ function correctKind(task:TaskClass,prompt:string,context?:RoutingContext):TaskK
  return task.kind;
 }
 
+const SHORT_EDIT_IMPERATIVE=/^(?:(?:please|bitte)\s+)?(?:(?:delete|remove|rewrite|format|fix|correct|bold|put|add|insert|replace|shorten|translate|lösch(?:e|en)?|entfern(?:e|en)?|formatier(?:e|en)?|korrigier(?:e|en)?|setz(?:e|en)?|ersetz(?:e|en)?|kürz(?:e|en)?|übersetz(?:e|en)?|umschreib(?:e|en)?|(?:ein|hinzu)füg(?:e|en)?)|(?:turn|make)(?![\p{L}\p{N}_])[\s\S]*(?<![\p{L}\p{N}_])into|mach(?:e|en)?\s+(?:bitte\s+)?aus|schreib(?:e|en)?(?![\p{L}\p{N}_])[\s\S]*(?<![\p{L}\p{N}_])um|füg(?:e|en)?(?![\p{L}\p{N}_])[\s\S]*(?<![\p{L}\p{N}_])(?:ein|hinzu))(?![\p{L}\p{N}_])/iu;
+
 /**
  * Local heuristic task classifier (B3, B4).
  * Returns a calibrated TaskClass for clear-cut requests so OWLA can skip an
@@ -455,7 +457,8 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
 
  // 11. Short simple question without attachments or code
  const shortWordLimit=mode==='intelligence'?8:12;
- if(words>0&&words<shortWordLimit&&totalAttachments===0&&!hasCodeFence&&!hasEditWords){
+ const hasTargetNote=!!(context?.activeNote||(context?.selections??0)>0||notes>0||(context?.activeNoteChars??0)>0||context?.activeNoteOutline||context?.activeNotePreview);
+ if(words>0&&words<shortWordLimit&&totalAttachments===0&&!hasCodeFence&&!hasEditWords&&!(hasTargetNote&&SHORT_EDIT_IMPERATIVE.test(trimmed))){
   const matchedKind=KIND_SYNONYMS.find(([pattern])=>pattern.test(lower))?.[1]??'lookup';
   if(matchedKind==='lookup'){
    return calibrateTask({difficulty:1,kind:'lookup',tools:/\b(note|vault)\b/i.test(trimmed),effort:'low'},prompt,context,{trustTools:true});
@@ -790,7 +793,9 @@ export function autoFallbackRoute(offers:ProviderOffer[],entries:AutoEntry[],ord
   const choices=entries.filter(entry=>entry.provider===provider);
   if(!offer||!choices.length)continue;
   const preferred=offer.preferred;
-  const own=preferred&&choices.find(entry=>entry.key===preferred.model);
+  // A retired Codex model maps to the current version of its family.
+  const replacement=preferred&&provider==='codex'?codexReplacement(choices.map(entry=>entry.model),preferred.model):undefined;
+  const own=preferred&&(choices.find(entry=>entry.key===preferred.model)??choices.find(entry=>entry.model===replacement));
   const chosen=own??choices.find(entry=>entry.model.isDefault)??choices[0];
   const effort=own&&own.model.supportedReasoningEfforts.some(option=>option.reasoningEffort===preferred.effort)?preferred.effort:chosen.model.defaultReasoningEffort;
   return {provider,model:chosen.key,effort,reason:'local selection unavailable'};

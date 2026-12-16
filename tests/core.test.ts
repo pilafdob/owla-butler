@@ -52,6 +52,14 @@ test('invalid persisted setting values fall back to safe defaults',async()=>{
  assert.equal(prefs.codexExecutable,'');assert.equal(prefs.models.codex.model,'');assert.equal(prefs.models.codex.reasoning,'');assert.equal(prefs.excludedFolders,'Private');assert.equal(prefs.webSearch,false);
 });
 
+test('chat history is on by default and survives migrations',async()=>{
+ const {migrateSettings,DEFAULTS}=await import('../src/core');
+ assert.equal(DEFAULTS.keepChatHistory,true);
+ assert.equal(migrateSettings(null).keepChatHistory,true);
+ assert.equal(migrateSettings({schemaVersion:3,webSearch:false}).keepChatHistory,true);
+ assert.equal(migrateSettings({schemaVersion:3,keepChatHistory:false}).keepChatHistory,false);
+});
+
 test('only a saved Codex opt-in enables automatic startup after reload',async()=>{
  const {migrateSettings}=await import('../src/core');
  assert.equal(migrateSettings(null).codexConnected,false);
@@ -337,4 +345,43 @@ test('a platforms block keeps modern settings readable when the top-level versio
  // The v2 top-level model remains the Codex fallback; a record still wins.
  assert.equal(migrateSettings({schemaVersion:2,model:'legacy-codex'}).models.codex.model,'legacy-codex');
  assert.equal(migrateSettings({schemaVersion:2,model:'legacy-codex',models:{codex:{model:'chosen',reasoning:''}}}).models.codex.model,'chosen');
+});
+
+test('revertRegion undoes only the edited span and keeps newer typing', async () => {
+ const {revertRegion}=await import('../src/core');
+ const before='# Plan\nWind 22 knots at noon.\nTide low.\n',after='# Plan\nWind 25 knots at noon.\nTide low.\n';
+ assert.equal(revertRegion(before,after,after),before);
+ assert.equal(revertRegion(before,after,after+'Confirm with Ada.\n'),before+'Confirm with Ada.\n');
+ assert.equal(revertRegion(before,after,'# Plan\nWind 25 knots at noon. Confirm with Ada.\nTide low.\n'),'# Plan\nWind 22 knots at noon. Confirm with Ada.\nTide low.\n');
+ assert.equal(revertRegion(before,after,'Something else entirely'),null);
+});
+
+test('a new note drops an opening heading that only repeats its filename', async () => {
+ const {withoutFilenameHeading}=await import('../src/core');
+ assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Arrival brief\n\n- [ ] Tickets\n'),'- [ ] Tickets\n');
+ assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Before boarding\n\n- [ ] Tickets\n'),'# Before boarding\n\n- [ ] Tickets\n');
+});
+test('revertRegion never rewrites unrelated numbers that share a digit with the edit', async () => {
+ const {revertRegion}=await import('../src/core');
+ const before='Wind limit is 22 knots.\nWe found 5 empty nests.\n';
+ const after='Wind limit is 25 knots.\nWe found 5 empty nests.\n';
+ // The user replaced OWLA's 25 with 28: the edit is gone, so nothing may be reverted.
+ assert.equal(revertRegion(before,after,'Wind limit is 28 knots.\nWe found 5 empty nests.\n'),null);
+ // Typing elsewhere keeps the revert exact.
+ assert.equal(revertRegion(before,after,'Wind limit is 25 knots.\nWe found 5 empty nests. Ada\n'),'Wind limit is 22 knots.\nWe found 5 empty nests. Ada\n');
+ const b2='Salinity 8 ppt. Depth is 8 m.',a2='Salinity 9 ppt. Depth is 8 m.';
+ assert.equal(revertRegion(b2,a2,'Salinity 7 ppt. Depth is 9 m.'),null);
+});
+
+test('revertRegion never splits a word the user extended at the start or end of the note', async () => {
+ const {revertRegion}=await import('../src/core');
+ assert.equal(revertRegion('# Foo\nDelete me','# Foo','# Foobar'),null);
+ assert.equal(revertRegion('Delete me\nFoo','Foo','BarFoo'),null);
+ assert.equal(revertRegion('# Foo\nDelete me','# Foo','# Foo\nnew line'),'# Foo\nDelete me\nnew line');
+});
+
+test('stripFence preserves separate fenced blocks',()=>{
+ const reply='```markdown\nfirst\n```\nprose\n```markdown\nsecond\n```';
+ assert.equal(stripFence(reply),reply);
+ assert.equal(stripFence(reply.replace(/\n/g,'\r\n')),reply.replace(/\n/g,'\r\n'));
 });

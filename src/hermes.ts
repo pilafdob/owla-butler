@@ -647,6 +647,13 @@ export class HermesBridge implements ProviderBridge{
   }
  }
 
+ /** Throws the cancellation error when a disconnect superseded this start; frees a loopback endpoint it created after that. */
+ private assertCurrent(generation:number):void{
+  if(generation===this.generation)return;
+  if(!this.child&&!this.connecting&&this.callback){this.callback.close();this.callback.closeAllConnections();this.callback=null;this.callbackPort=0;}
+  throw Error('Hermes connection cancelled.');
+ }
+
  private async ensureCallback():Promise<void>{
   if(this.callback)return;
   const token=randomBytes(24).toString('hex');
@@ -810,11 +817,11 @@ export class HermesBridge implements ProviderBridge{
   if(this.child)this.disconnect('Switching Hermes mode…');
   this.connectionKey=key;
   const generation=this.generation;
-  void generation;
   // The reservation stays synchronous; waiting for a resting disconnect's
   // process tree happens inside it so two connects cannot both spawn (U9).
   const starting=(async()=>{
    if(this.closing){const closing=this.closing;await closing;if(this.closing===closing)this.closing=null;}
+   if(generation!==this.generation)throw Error('Hermes connection cancelled.');
    await this.start(executable,cwd,web,tools);
   })();
   this.connecting=starting;
@@ -837,7 +844,6 @@ export class HermesBridge implements ProviderBridge{
   // Hermes reads tools/list while the session is created, so the specs must be known now.
   this.setToolSpecs(tools);
   const generation=this.generation;
-  void generation;
   this.setStatus('Connecting…');
   this.lastFailure=null;
   const env=sanitizedEnv();
@@ -846,11 +852,14 @@ export class HermesBridge implements ProviderBridge{
   if(!file||!isCliExecutable(file))throw Error('Hermes was not found. Install Hermes Agent, or choose its executable in settings.');
   // version check (best effort)
   try{this.version=(await runCliVersion(file)).trim();}catch{this.version='';}
+  // A cancelled start must not write the private home, stop a gateway or spawn a child.
+  this.assertCurrent(generation);
   this.executable=file;
   const home=this.privateHomePath();
   // The loopback endpoint must exist before the config is written: Hermes reads
   // its native MCP servers from that config when the session is created.
   await this.ensureCallback();
+  this.assertCurrent(generation);
   this.ensurePrivateHome(file,web,{url:'http://127.0.0.1:'+this.callbackPort+'/mcp',token:this.mcpToken});
   this.cwd=cwd||home;
   mkdirSync(this.cwd,{recursive:true,mode:0o700});
@@ -859,6 +868,13 @@ export class HermesBridge implements ProviderBridge{
   if(hermesBlockedProvider(hermesDefaultModel(userConfig).provider))throw Error(HERMES_ANTHROPIC_REFUSED);
   const inheritedFiles=hermesInheritedInstructions(this.cwd);
   if(inheritedFiles.length)throw Error('Hermes would read project instructions from '+inheritedFiles.slice(0,3).join(', ')+'. Remove those files or move the OWLA storage folder, then reconnect.');
+  // A private gateway left running by an earlier connection (it idles for up to
+  // 10 minutes) still dials the old loopback endpoint. Once that endpoint is gone
+  // Hermes parks the `owla` MCP server for at least 5 minutes and ignores the new
+  // config, so the next turns run without any OWLA tools. Stop it first; the ACP
+  // session starts a fresh gateway that reads the current endpoint.
+  await stopStalePrivateGateway(file,home,hermesChildEnv(env,home,extendedPath(inheritedPath,defaultBinDirectories())));
+  this.assertCurrent(generation);
   // spawn
   const child=spawnCli(file,['acp'],{cwd:home,env:hermesChildEnv(env,home,extendedPath(inheritedPath,defaultBinDirectories())),detached:process.platform!=='win32'});
   this.child=child;
@@ -1069,4 +1085,11 @@ export class HermesBridge implements ProviderBridge{
 // The version probe runs with the sanitized environment too: an inherited
 // execution-hijack variable must not fire before isolation applies
 // (SECURITY-AUDIT-3.6.2 L1).
+/** Stops the gateway that runs from OWLA's own private Hermes home, if one is recorded there. Best effort. */
+export async function stopStalePrivateGateway(file:string,home:string,env:NodeJS.ProcessEnv):Promise<boolean>{
+ let state:Record<string,unknown>;
+ try{state=record(JSON.parse(readFileSync(join(home,'gateway_state.json'),'utf8')));}catch{return false;}
+ if(state.gateway_state!=='running'||typeof state.hermes_home!=='string'||resolve(state.hermes_home)!==resolve(home))return false;
+ try{const {runCli}=await import('./cli');await runCli(file,['gateway','stop'],{env,timeout:15000,maxBuffer:100000});return true;}catch{return false;}
+}
 async function runCliVersion(file:string):Promise<string>{const {runCli}=await import('./cli');return runCli(file,['--version'],{env:sanitizedEnv(),timeout:10000,maxBuffer:100000});}

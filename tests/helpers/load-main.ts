@@ -16,13 +16,13 @@ export function stubObsidian(){
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export async function loadMain():Promise<{Butler:any;ButlerView:any;obsidian:any}>{
+export async function loadMain():Promise<{Butler:any;ButlerView:any;ChatHistoryPanel:any;obsidian:any}>{
  stubObsidian();
  const main=await import('../../src/main');
  const obsidian=await import('obsidian' as string);
  const Butler=(main as any).default?.default??(main as any).default;
  const ButlerView=await viewClass(Butler);
- return {Butler,ButlerView,obsidian:(obsidian as any).default??obsidian};
+ return {Butler,ButlerView,ChatHistoryPanel:(main as any).ChatHistoryPanel,obsidian:(obsidian as any).default??obsidian};
 }
 
 /** ButlerView is not exported; onload hands its factory to registerView. Stop onload there. */

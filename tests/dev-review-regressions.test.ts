@@ -77,7 +77,7 @@ test('starting a new chat persists the rotated chat id (survives a reload)',asyn
   const view=new ButlerView({app},butler);
   // newChat() touches rendered DOM; stand-ins keep the seam test renderer-free.
   view.automaticLabel={setText(){}};view.renderAttachments=()=>{};view.feed={empty(){}};
-  view.composer={value:'draft'};view.status={setText(){}};view.stop=()=>{};view.clearWarmup=()=>{};
+  view.composer={value:'draft'};view.status={setText(){}};view.stop=()=>{};view.clearWarmup=()=>{};view.scheduleNoteSuggestions=view.renderHome=()=>{};
   assert.equal(view.newChat(),true);
   assert.notEqual(butler.devJournal.chatId,oldChat);
   const reloaded=new DevJournal();reloaded.load(root);

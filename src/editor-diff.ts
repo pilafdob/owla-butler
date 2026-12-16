@@ -28,7 +28,15 @@ export function diffDecorations(docText:string,before:string,after:string):Decor
   if(part.removed){ranges.push(Decoration.widget({widget:new RemovedText(part.value),block:true,side:-1}).range(offset));}
   else {
    if(part.added && part.value.length) {
-    ranges.push(Decoration.mark({class:'owla-editor-added',attributes:{'aria-label':'Added text'}}).range(offset,offset+part.value.length));
+    // One line decoration per added line, so the block is full width and even
+    // like the removed block, instead of ragged highlights hugging the text.
+    const end=offset+part.value.length-(part.value.endsWith('\n')?1:0);
+    const starts=[offset];
+    for(let index=a.indexOf('\n',offset);index>=0&&index<end;index=a.indexOf('\n',index+1))starts.push(index+1);
+    starts.forEach((start,index)=>{
+     const edge=(index===0?' owla-editor-added-first':'')+(index===starts.length-1?' owla-editor-added-last':'');
+     ranges.push(Decoration.line({class:'owla-editor-added'+edge,attributes:{'aria-label':'Added text'}}).range(start));
+    });
    }
    offset+=part.value.length;
   }
@@ -52,7 +60,22 @@ export function editorDiff(getState:()=>{enabled:boolean;pending:readonly EditBa
  });
  const updates=ViewPlugin.fromClass(class {
   private listener=()=>this.view.dispatch({effects:refresh.of(null)});
-  constructor(private view:EditorView){window.addEventListener('owla-diff-refresh',this.listener);}
+  constructor(private view:EditorView){window.addEventListener('owla-diff-refresh',this.listener);this.markBlocks();}
+  update(){this.markBlocks();}
+  /** Live Preview draws callouts, tables and embeds as block widgets, which line
+   *  decorations do not reach. Mark the widgets that start on an added line. */
+  private markBlocks(){
+   this.view.requestMeasure({key:this,read:view=>{
+    const added=new Set<number>();
+    const cursor=view.state.field(field).iter();
+    for(;cursor.value;cursor.next()){const spec=cursor.value.spec as {class?:unknown};if(typeof spec.class==="string"&&spec.class.startsWith("owla-editor-added"))added.add(cursor.from);}
+    return [...view.contentDOM.querySelectorAll<HTMLElement>('.cm-embed-block')].map(el=>{
+     let on=false;
+     try{const pos=view.posAtDOM(el);on=added.has(view.state.doc.lineAt(pos).from);}catch{/* Detached widget. */}
+     return {el,on};
+    });
+   },write:blocks=>{for(const {el,on} of blocks)el.toggleClass('owla-editor-added-block',on);}});
+  }
   destroy(){window.removeEventListener('owla-diff-refresh',this.listener);}
  });
  return [field,updates];

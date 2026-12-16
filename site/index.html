@@ -8,7 +8,12 @@
 <meta name="color-scheme" content="dark">
 <script>
 // Dark by default. Only a choice made with the theme button is stored, in this browser.
-try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector('meta[name="color-scheme"]').content = 'light'; } catch (e) {}
+// Motion follows the system setting until the motion button is pressed; that choice is stored too.
+(function () {
+  var d = document.documentElement, m = null;
+  try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector('meta[name="color-scheme"]').content = 'light'; m = localStorage.getItem('owla-motion'); } catch (e) {}
+  d.dataset.motion = m === 'reduce' || m === 'full' ? m : (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'full');
+})();
 </script>
 <meta name="theme-color" content="#1b1b1b">
 <link rel="canonical" href="https://pilafdob.github.io/owla-butler/">
@@ -45,6 +50,12 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
   <symbol id="i-moon" viewBox="0 0 256 256"><path fill="currentColor" d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></symbol>
   <symbol id="i-list" viewBox="0 0 256 256"><path fill="currentColor" d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/></symbol>
   <symbol id="i-replay" viewBox="0 0 256 256"><path fill="currentColor" d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z"/></symbol>
+  <symbol id="i-motion" viewBox="0 0 256 256"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"><circle cx="176" cy="128" r="44"/><path d="M24 96h68"/><path d="M48 128h44"/><path d="M24 160h68"/></g></symbol>
+  <symbol id="i-still" viewBox="0 0 256 256"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"><circle cx="128" cy="128" r="44"/><path d="M40 216 216 40"/></g></symbol>
+  <symbol id="i-stop" viewBox="0 0 256 256"><rect x="72" y="72" width="112" height="112" rx="16" fill="currentColor"/></symbol>
+  <symbol id="i-up" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
+  <symbol id="i-down" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 256 256"><path fill="currentColor" d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol>
 </svg>
 
@@ -57,17 +68,23 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
     <nav aria-label="Sections" class="nav">
       <ul id="site-menu" class="nav-list" popover="auto">
         <li><a href="#try">Try it</a></li>
+        <li><a href="#new">New in 5.0</a></li>
+        <li><a href="#native">In Obsidian</a></li>
         <li><a href="#providers">Providers</a></li>
-        <li><a href="#auto">Automatic</a></li>
-        <li><a href="#tour">Screenshots</a></li>
         <li><a href="#tools">Tools</a></li>
         <li><a href="#anatomy">How it works</a></li>
+        <li><a href="#history">History</a></li>
         <li><a href="#privacy">Privacy</a></li>
         <li><a href="#faq">FAQ</a></li>
         <li><a href="#install" class="nav-install">Install</a></li>
       </ul>
     </nav>
     <div class="bar-actions">
+      <button type="button" class="icon-btn motion-btn" data-motion-toggle aria-pressed="false" title="Reduce motion">
+        <svg class="i-motion" width="18" height="18" aria-hidden="true"><use href="#i-motion"/></svg>
+        <svg class="i-still" width="18" height="18" aria-hidden="true"><use href="#i-still"/></svg>
+        <span class="sr-only">Reduce motion</span>
+      </button>
       <button type="button" class="icon-btn theme-btn" data-theme-toggle>
         <svg class="i-sun" width="18" height="18" aria-hidden="true"><use href="#i-sun"/></svg>
         <svg class="i-moon" width="18" height="18" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -83,10 +100,12 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 
 <main id="main">
 
-<!-- Hero: one sentence, then the product you can press -->
-<section class="hero" id="top">
-  <div class="wrap">
-    <div class="hero-top">
+<!-- Hero and walkthrough in one: on wide screens the headline sits above the steps on the left
+     and the window is pinned on the right from the first screen. The window stays pinned while
+     the steps scroll past; the last step hands it over. Simulated in this page: nothing is sent anywhere. -->
+<section class="walk" id="try" aria-labelledby="walk-title">
+  <div class="wrap walk-grid">
+    <div class="walk-intro" id="top">
       <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
       <div class="hero-side">
         <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
@@ -97,105 +116,343 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
         <p class="fine">Free, MIT licence. Desktop Obsidian 1.14.5 or newer, macOS or Windows.</p>
       </div>
     </div>
-  </div>
-
-  <!-- The playable demo. Simulated in this page: nothing is sent anywhere. -->
-  <div class="wrap" id="try">
-    <section class="demo" aria-labelledby="demo-title" data-ready="false">
-      <h2 id="demo-title" class="sr-only">Try it: a simulated OWLA Butler window</h2>
-      <div class="win">
-        <div class="win-bar">
-          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="win-tab" data-path-tab>Garden Redesign</span>
-          <span class="win-side-title" aria-hidden="true"><svg width="14" height="14"><use href="#bird"/></svg> OWLA</span>
-        </div>
-        <div class="win-body">
-          <!-- Note pane: the vault note the assistant is working on -->
-          <div class="note" aria-label="Note: Garden Redesign" role="region">
-            <div class="crumbs" data-block="path">
-              <span class="b-before"><span class="crumb">Projects</span> / <span class="crumb">Garden Redesign</span></span>
-              <span class="b-after"><span class="crumb">Garden</span> / <span class="crumb">Herb Bed</span></span>
-            </div>
-            <div class="n-title" data-block="title"><span class="b-before">Garden Redesign</span><span class="b-after">Herb Bed</span></div>
-            <p class="n-p n-opt">Goal: turn the north corner of the garden into a low-water herb bed by May.</p>
-            <div class="n-h n-opt">Plan</div>
-            <ul class="n-ul n-opt">
-              <li>Remove the old lawn strip (about 12 m²)</li>
-              <li>Lay a gravel path from the shed to the bench</li>
-              <li>Plant thyme, rosemary, sage and lavender</li>
-              <li>Add a rain barrel next to the shed</li>
-            </ul>
-            <div class="n-h">Budget</div>
-            <div class="block" data-block="budget" data-state="staged">
-              <div class="b-before">
-                <p class="n-line">Gravel and edging: 180</p>
-                <p class="n-line">Plants: 95</p>
-                <p class="n-line">Rain barrel: 60</p>
-              </div>
-              <div class="b-after">
-                <table class="n-table">
-                  <thead><tr><th scope="col">Item</th><th scope="col">Cost</th></tr></thead>
-                  <tbody>
-                    <tr><td>Gravel and edging</td><td>180</td></tr>
-                    <tr><td>Plants</td><td>95</td></tr>
-                    <tr><td>Rain barrel</td><td>60</td></tr>
-                    <tr class="tot"><td>Total</td><td>335</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div class="n-h">Open questions</div>
-            <div class="block" data-block="questions">
-              <ul class="n-ul b-before">
-                <li>Does lavender survive the shady end?</li>
-                <li>Do we need a permit for the rain barrel?</li>
-              </ul>
-              <ul class="n-ul n-tasks b-after">
-                <li><span class="box" aria-hidden="true"></span>Does lavender survive the shady end?</li>
-                <li><span class="box" aria-hidden="true"></span>Do we need a permit for the rain barrel?</li>
-              </ul>
-            </div>
+    <h2 id="walk-title" class="walk-title">Follow one edit, then make your own</h2>
+    <div class="walk-stage">
+      <section class="demo" aria-label="A simulated OWLA Butler window" data-ready="false" data-scene="staged">
+        <div class="win">
+          <div class="win-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="win-tab" data-path-tab>Garden Redesign</span>
+            <span class="win-side-tab" aria-hidden="true"><svg width="14" height="14"><use href="#bird"/></svg></span>
           </div>
+          <div class="win-body">
+            <!-- Note pane: the vault note the assistant is working on -->
+            <div class="note" aria-label="Note: Garden Redesign" role="region">
+              <div class="crumbs" data-block="path">
+                <span class="b-before"><span class="crumb">Projects</span> / <span class="crumb">Garden Redesign</span></span>
+                <span class="b-after"><span class="crumb">Garden</span> / <span class="crumb">Herb Bed</span></span>
+              </div>
+              <div class="n-title" data-block="title"><span class="b-before">Garden Redesign</span><span class="b-after">Herb Bed</span></div>
+              <p class="n-p n-opt">Goal: turn the north corner of the garden into a low-water herb bed by May.</p>
+              <div class="n-h n-opt">Plan</div>
+              <ul class="n-ul n-opt">
+                <li>Remove the old lawn strip (about 12 m²)</li>
+                <li>Lay a gravel path from the shed to the bench</li>
+                <li>Plant thyme, rosemary, sage and lavender</li>
+              </ul>
+              <div class="n-h">Budget</div>
+              <div class="block" data-block="budget" data-state="staged">
+                <div class="b-before">
+                  <p class="n-line">Gravel and edging: 180</p>
+                  <p class="n-line">Plants: 95</p>
+                  <p class="n-line">Rain barrel: 60</p>
+                </div>
+                <div class="b-live" aria-hidden="true"><p class="n-src">| Item | Cost |</p><p class="n-src">| --- | ---: |</p><p class="n-src">| Gravel and edging | 180 |</p><p class="n-src">| Plants | 95 |</p><p class="n-src">| Rain barrel | 60 |</p><p class="n-src">| **Total** | **335** |</p></div>
+                <div class="b-after">
+                  <table class="n-table">
+                    <thead><tr><th scope="col">Item</th><th scope="col">Cost</th></tr></thead>
+                    <tbody>
+                      <tr><td>Gravel and edging</td><td>180</td></tr>
+                      <tr><td>Plants</td><td>95</td></tr>
+                      <tr><td>Rain barrel</td><td>60</td></tr>
+                      <tr class="tot"><td>Total</td><td>335</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="n-h">Open questions</div>
+              <div class="block" data-block="questions">
+                <ul class="n-ul b-before">
+                  <li>Does lavender survive the shady end?</li>
+                  <li>Do we need a permit for the rain barrel?</li>
+                </ul>
+                <div class="b-live" aria-hidden="true"><p class="n-src">- [ ] Does lavender survive the shady end?</p><p class="n-src">- [ ] Do we need a permit for the rain barrel?</p></div>
+                <ul class="n-ul n-tasks b-after">
+                  <li><span class="box" aria-hidden="true"></span>Does lavender survive the shady end?</li>
+                  <li><span class="box" aria-hidden="true"></span>Do we need a permit for the rain barrel?</li>
+                </ul>
+              </div>
+              <p class="n-p n-scratch" data-scratch contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Type in the note"></p>
+            </div>
 
-          <!-- Sidebar: the OWLA chat -->
-          <div class="side" role="region" aria-label="OWLA chat">
-            <div class="thread" data-thread>
-              <div class="msg-user" data-user>Turn the budget into a table with a total row.</div>
-              <div class="msg-label">OWLA</div>
-              <p class="msg-reply" data-reply>I've set up a pending edit that turns the Budget section into a table with a <strong>Total</strong> row of 335. Your note changes only once you accept it.</p>
-              <p class="activity" data-activity><span>Using read note…</span> <span>Using propose edit…</span></p>
-              <div class="review" data-review>
-                <div class="review-head">
-                  <svg width="16" height="16" aria-hidden="true"><use href="#i-file"/></svg>
-                  <div>
-                    <div class="review-path" data-review-path>Projects/Garden Redesign.md</div>
-                    <div class="review-state" data-review-state>Edited · awaiting review</div>
+            <!-- Sidebar: the OWLA 5.0 chat -->
+            <div class="side" role="region" aria-label="OWLA chat">
+              <div class="thread" data-thread>
+                <!-- The empty chat: OWLA's name and the latest chats; hidden once a message is sent -->
+                <div class="home" data-home>
+                  <div class="home-brand"><span class="home-bird"><svg width="18" height="18" aria-hidden="true"><use href="#bird"/></svg></span><span class="home-name">OWLA Butler</span></div>
+                  <div class="home-label">Recent chats</div>
+                  <div class="home-rows" aria-hidden="true">
+                    <span class="home-row"><span>Watering plan for July</span><span class="home-date">Yesterday</span></span>
+                    <span class="home-row"><span>Compare herb varieties</span><span class="home-date">Mon</span></span>
+                    <span class="home-row"><span>Permit questions</span><span class="home-date">12 Dec</span></span>
+                    <span class="home-row home-all">All chats</span>
                   </div>
                 </div>
-                <div class="review-actions" data-actions>
-                  <button type="button" class="act act-accept" data-act="accept">Accept</button>
-                  <button type="button" class="act" data-act="decline">Decline</button>
-                  <button type="button" class="act act-quiet" data-act="diff" aria-expanded="false">View diff</button>
+                <div class="msg-user" data-user>Turn the budget into a table with a total row.</div>
+                <p class="stream" data-stream hidden><span class="stream-dot" aria-hidden="true"></span><span class="stream-label" data-elapsed>Thinking · 0 s</span></p>
+                <p class="activity" data-activity><svg width="10" height="10" aria-hidden="true"><use href="#i-caret"/></svg><span data-activity-label>Sources &amp; activity</span></p>
+                <div class="msg-reply" data-reply>I turned the Budget section into a table and added a <strong>Total</strong> row of 335.</div>
+                <div class="card" data-card data-state="pending">
+                  <div class="card-head"><span class="card-title" data-card-title>Garden Redesign.md</span><span class="pill" data-pill>Pending</span></div>
+                  <div class="card-path" data-card-path>Projects</div>
+                  <p class="card-reason" data-card-reason>Budget as a table with a total row</p>
+                  <p class="card-problem" data-card-problem hidden></p>
+                  <p class="card-summary" data-card-summary></p>
+                  <div class="wdiff" data-wdiff></div>
+                  <div class="card-actions" data-actions>
+                    <button type="button" class="act act-accept" data-act="accept">Accept</button>
+                    <button type="button" class="act" data-act="decline">Decline</button>
+                    <button type="button" class="act act-quiet" data-act="diff" aria-expanded="false">View diff</button>
+                  </div>
+                  <pre class="raw-diff" data-raw-diff hidden></pre>
                 </div>
-                <pre class="raw-diff" data-raw-diff hidden></pre>
+                <div class="crow" data-row data-state="applied" hidden>
+                  <span class="crow-main">
+                    <svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg>
+                    <span class="crow-text"><span class="crow-path" data-row-path>Projects/Garden Redesign.md</span><span class="crow-line"><span class="pill" data-row-pill>Applied</span><span data-row-status>+24 −3 words</span></span></span>
+                  </span>
+                  <button type="button" class="undo-icon" data-act="undo" aria-label="Undo the accepted edit" title="Undo"><svg width="16" height="16" aria-hidden="true"><use href="#i-undo"/></svg></button>
+                </div>
               </div>
-            </div>
-            <div class="composer">
-              <div class="composer-input" data-input aria-hidden="true"><span data-typed></span><span class="ph" data-ph>Accept or decline pending changes to continue…</span></div>
-              <p class="composer-hint" data-hint>Accept or decline pending changes to continue…</p>
-              <div class="asks" role="group" aria-label="Ask OWLA">
-                <button type="button" class="ask" data-ask="budget" aria-pressed="true">Turn the budget into a table</button>
-                <button type="button" class="ask" data-ask="questions" aria-pressed="false">Make the open questions tasks</button>
-                <button type="button" class="ask" data-ask="path" aria-pressed="false">Rename it and move it to Garden</button>
+              <div class="composer">
+                <div class="cbox">
+                  <div class="composer-input" data-input aria-hidden="true"><span data-typed></span><span class="ph" data-ph>Ask about your note, or paste a screenshot…</span></div>
+                  <div class="cfoot" aria-hidden="true">
+                    <span class="cmodels"><span class="cpill">opus</span><span class="cpill">medium</span></span>
+                    <span class="cacts"><span class="cplus"><svg width="14" height="14"><use href="#i-plus"/></svg></span><span class="csend" data-send><svg class="s-up" width="14" height="14"><use href="#i-up"/></svg><svg class="s-stop" width="12" height="12"><use href="#i-stop"/></svg></span></span>
+                  </div>
+                </div>
+                <div class="asks" role="group" aria-label="Ask OWLA">
+                  <button type="button" class="ask" data-ask="budget" aria-pressed="true">Turn the budget into a table</button>
+                  <button type="button" class="ask" data-ask="questions" aria-pressed="false">Make the open questions tasks</button>
+                  <button type="button" class="ask" data-ask="path" aria-pressed="false">Rename it and move it to Garden</button>
+                </div>
               </div>
-              <div class="composer-foot" aria-hidden="true"><span class="pill">opus</span><span>medium</span><span class="send">Send</span></div>
             </div>
           </div>
         </div>
+        <p class="demo-note"><span data-status role="status" aria-live="polite">Press Accept or Decline, then pick another request.</span> <button type="button" class="linkish" data-reset hidden>Start over</button></p>
+        <noscript><p class="demo-note noscript">This demo needs JavaScript. Without it you see the first proposed change as OWLA shows it: removed lines in red, the new table in green.</p></noscript>
+      </section>
+    </div>
+
+    <ol class="walk-steps">
+      <li class="walk-step" data-step="ask">
+        <div class="cap">
+        <h3>Ask in the sidebar</h3>
+        <p>An empty chat opens on your latest chats. OWLA already has the note you are looking at, including text you have not saved yet and whatever you selected. Enter sends; Shift+Enter starts a new line. The box grows with what you type.</p></div>
+      </li>
+      <li class="walk-step" data-step="work">
+        <div class="cap">
+        <h3>It reads before it writes</h3>
+        <p>A timer reads Thinking, then Writing, and the tool calls collect in a folded line under it. Send turns into Stop. As the reply comes into focus, the new lines already show in your note, read-only, so you can follow the edit while it is written. The model reaches your vault only through OWLA's tools, and an edit needs a note it has already read.</p></div>
+      </li>
+      <li class="walk-step" data-step="staged">
+        <div class="cap">
+        <h3>The edit waits in your note</h3>
+        <p>Removed text is struck through in red and new text is green, right in the editor. The card in the sidebar is named after the note, shows the same change word by word, and gets a one-line summary from Smart Assist. Nothing is final yet.</p></div>
+      </li>
+      <li class="walk-step" data-step="decided">
+        <div class="cap">
+        <h3>Accept keeps it, Undo takes it back</h3>
+        <p>After Accept the card folds into one Applied line with the word count, +24&nbsp;−3, and an Undo button that stays for the rest of the session. Decline puts back the snapshot taken before the change. If the note changed in the meantime, the card says the edit is out of date instead of writing over your text.</p></div>
+      </li>
+      <li class="walk-step" data-step="play">
+        <div class="cap">
+        <h3>Your turn</h3>
+        <p>The window is live now. Undo the table, or pick one of the requests under the composer and press Accept, Decline or View diff on what comes back. Each request changes a different part of the note, and accepted changes stay while you try the next.<span class="hint-wide"> You can type in the note too, even while an edit is waiting.</span></p>
+        <p class="muted small">A simulation in this page: nothing is sent anywhere. Real captures are in the <a href="#tour">screenshots</a>.</p></div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- New in 5.0: only what is merged on the 5.0 branch -->
+<section id="new" class="section">
+  <div class="wrap">
+    <h2>New in 5.0</h2>
+    <p class="section-lede">5.0 rebuilds the two parts of the sidebar you touch most, the box you type in and the cards that hold OWLA's edits, and adds Smart Assist: small, separate requests that summarise, suggest and warn around your chats and notes.</p>
+    <div class="new-grid">
+      <div class="new-part">
+        <h3>The composer</h3>
+        <div class="spec-win composer-spec" aria-hidden="true">
+          <div class="ex-user"><span>Summarise the attached files and cite their filenames.</span><span class="hover-acts"><span title="Copy">Copy</span><span title="Edit and resend">Edit</span></span></div>
+          <p class="stream is-still"><span class="stream-dot"></span><span class="stream-label" data-spec-elapsed>Writing · 7 s</span></p>
+          <div class="ex-lines"><i></i><i></i><i class="short"></i></div>
+          <span class="jump"><svg width="14" height="14"><use href="#i-down"/></svg></span>
+          <div class="cbox">
+            <div class="composer-input"><span class="ph">Ask about your note, or paste a screenshot…</span></div>
+            <div class="cfoot"><span class="cmodels"><span class="cpill">gpt-6.3-astra</span><span class="cpill">high</span></span><span class="cacts"><span class="cplus"><svg width="14" height="14"><use href="#i-plus"/></svg></span><span class="csend is-stop"><svg width="12" height="12"><use href="#i-stop"/></svg></span></span></div>
+          </div>
+        </div>
+        <ul class="facts">
+          <li>The box grows as you type, up to a limit, then scrolls. Enter sends; Shift+Enter adds a line.</li>
+          <li>While a reply runs, Send becomes Stop, next to a timer that says whether OWLA is still thinking or already writing.</li>
+          <li>Model and effort sit at the left of the footer; the + menu and Send sit at the right.</li>
+          <li>Hover a message to copy it, edit and resend your own, or retry OWLA's reply. The turns after it are dropped and the ones before it stay.</li>
+          <li>Scroll up and a round button takes you back to the latest message. A streaming reply only pulls the feed down while you are near the bottom.</li>
+        </ul>
       </div>
-      <p class="demo-note"><span class="dot" aria-hidden="true"></span><span data-status role="status" aria-live="polite">Press Accept or Decline, then pick another request.</span> <span class="muted">A simulation in this page: nothing is sent anywhere. The real thing is in the <a href="#tour">screenshots below</a>.</span> <button type="button" class="linkish" data-reset hidden>Start over</button></p>
-      <noscript><p class="demo-note">This demo needs JavaScript. Without it you see the first proposed change as OWLA shows it: removed lines in red, the new table in green.</p></noscript>
-    </section>
+      <div class="new-part">
+        <h3>Edit cards</h3>
+        <div class="seg card-states" role="tablist" aria-label="Edit card state">
+          <button type="button" role="tab" id="cs-pending" aria-selected="true" tabindex="0">Pending</button>
+          <button type="button" role="tab" id="cs-applied" aria-selected="false" tabindex="-1">Applied</button>
+          <button type="button" role="tab" id="cs-declined" aria-selected="false" tabindex="-1">Declined</button>
+          <button type="button" role="tab" id="cs-stale" aria-selected="false" tabindex="-1">Out of date</button>
+          <button type="button" role="tab" id="cs-failed" aria-selected="false" tabindex="-1">Failed</button>
+          <button type="button" role="tab" id="cs-undone" aria-selected="false" tabindex="-1">Undone</button>
+        </div>
+        <div class="spec-win cards-spec">
+          <div class="bulk" aria-hidden="true"><span>2 edits pending</span><span class="act act-small act-accept">Accept all</span><span class="act act-small">Decline all</span></div>
+          <div role="tabpanel" aria-labelledby="cs-pending" class="state-panel">
+            <div class="card" data-state="pending">
+              <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Pending</span></div>
+              <div class="card-path">Garden</div>
+              <p class="card-reason">Open questions as tasks</p>
+              <div class="wdiff">- <ins>[ ] </ins>Does lavender survive the shady end?
+- <ins>[ ] </ins>Do we need a permit for the rain barrel?</div>
+              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+            </div>
+          </div>
+          <div role="tabpanel" aria-labelledby="cs-applied" class="state-panel" hidden>
+            <div class="crow" data-state="applied"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Applied</span><span>+4 −0 words</span></span></span></span><button type="button" class="undo-icon" tabindex="-1" aria-hidden="true"><svg width="16" height="16"><use href="#i-undo"/></svg></button></div>
+          </div>
+          <div role="tabpanel" aria-labelledby="cs-declined" class="state-panel" hidden>
+            <div class="crow" data-state="declined"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Declined</span></span></span></span></div>
+          </div>
+          <div role="tabpanel" aria-labelledby="cs-stale" class="state-panel" hidden>
+            <div class="card" data-state="stale">
+              <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Out of date</span></div>
+              <div class="card-path">Garden</div>
+              <p class="card-problem">The note changed after this edit was proposed.</p>
+              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+            </div>
+          </div>
+          <div role="tabpanel" aria-labelledby="cs-failed" class="state-panel" hidden>
+            <div class="card" data-state="failed">
+              <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Failed</span></div>
+              <div class="card-path">Garden</div>
+              <p class="card-problem">The note changed since this proposal. Ask for a fresh edit; your newer text was preserved.</p>
+              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+            </div>
+          </div>
+          <div role="tabpanel" aria-labelledby="cs-undone" class="state-panel" hidden>
+            <div class="crow" data-state="undone"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Undone</span></span></span></span></div>
+          </div>
+        </div>
+        <ul class="facts">
+          <li>Each state has one colour, on the card's left edge and in its label: the accent while pending, green once applied, orange when out of date, red when it failed, grey when declined or undone.</li>
+          <li>The diff sits in the card, word by word. Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
+          <li>Once two or more edits are waiting, Accept all and Decline all appear above them.</li>
+          <li>Every accepted edit keeps its own Undo for the session. Undo refuses if the note changed after that edit, so it never throws away newer text.</li>
+          <li>Each pending card checks the note against what the edit expects, so a stale edit is flagged before you press Accept.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="assist" id="smart-assist">
+      <div class="assist-head">
+        <h3>Smart Assist</h3>
+        <p>Seven switches under Settings → OWLA Butler → Smart Assist Features. Each feature makes its own short request, apart from your chat: text in, plain text out, no tools, no web search and no access to the vault.</p>
+      </div>
+      <div class="assist-grid">
+        <div class="spec-win assist-spec" aria-hidden="true">
+          <div class="as-head"><span class="as-tldr"><svg width="10" height="10"><use href="#i-caret"/></svg> TL;DR</span></div>
+          <div class="ex-lines"><i></i><i></i><i></i><i class="short"></i></div>
+          <div class="card" data-state="pending">
+            <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Pending</span></div>
+            <div class="card-path">Garden</div>
+            <p class="card-reason">Turn the note into a shopping list</p>
+            <div class="as-risk"><b>This edit may be destructive</b><ul><li>Removes 2 headings</li><li>Removes 3 links</li></ul></div>
+            <p class="as-summary">Replaces the plan and budget with a single shopping list.</p>
+            <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+          </div>
+          <p class="as-caption">A sketch: a long reply with its TL;DR folded, and an edit card with its summary line and a warning.</p>
+        </div>
+        <dl class="assist-list">
+          <div><dt>TL;DR</dt><dd>A reply longer than about 1,200 characters gets a folded TL;DR in its heading line, with a one- or two-sentence summary inside, so the reply itself never moves.</dd></div>
+          <div><dt>Edit summaries</dt><dd>Each pending edit card gets one plain line above its diff that says what the change does, such as “Adds a total row to the budget table.”</dd></div>
+          <div><dt>Risky edit warning</dt><dd>A card warns when an edit would empty the note, remove a large share of it, drop frontmatter, properties, headings or links, or rewrite nearly every line. This one is fixed rules inside OWLA; no model is asked.</dd></div>
+          <div><dt>Chat titles</dt><dd>A new chat's automatic name, cut from your first message, is replaced by a title of at most six words. A name you gave a chat yourself is never replaced.</dd></div>
+          <div><dt>Note suggestions</dt><dd>With the sidebar on an empty chat, opening a note brings up to three things you could do with it. A click puts one in the composer.</dd></div>
+          <div><dt>OWLA Quick Actions</dt><dd>One submenu in the editor's right-click menu: Summarize this section, Explain selection, Suggest a title and Suggest tags. The answer lands in the chat; a title or tags come with a Review button that stages them like any other edit.</dd></div>
+          <div><dt>Tag suggestions</dt><dd>Up to five tags for the open note, through Suggest tags. These always use your Smart Assist model.</dd></div>
+        </dl>
+      </div>
+      <div class="assist-where">
+        <div>
+          <h4>Free on a Mac</h4>
+          <p>On macOS 27 with Apple Intelligence, the features that ask a model, except tag suggestions, run on Apple's on-device model on your Mac: no usage limits and nothing sent. If that model is unavailable, OWLA uses your Smart Assist model instead, when you chose one.</p>
+        </div>
+        <div>
+          <h4>Your choice everywhere else</h4>
+          <p>On Windows, and on Macs without Apple Intelligence, you pick one Smart Assist model for all features. Automatic takes a low-cost model at low effort from your connected providers; or choose Codex, Claude Code, OpenCode or Hermes Agent with a model and effort. Gemini is not offered, because it cannot promise a request without web search. These requests count against that provider's limits.</p>
+        </div>
+        <div>
+          <h4>Off when you want</h4>
+          <p>Smart Assist is on by default with no model chosen, so until you choose one, only the on-device features can run. One switch turns all of it off, and every feature has its own. Requests run one at a time and stop after 15 seconds on device or 45 seconds through a provider.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="also">
+      <h3>Also in 5.0</h3>
+      <dl class="native">
+        <div><dt>A sidebar without a header</dt><dd>An empty chat opens on OWLA's name and your three latest chats. New chat and Chat history sit at the top of the + menu, and New chat is also a command you can give a hotkey. The sidebar stops shrinking at 320 px while OWLA is its open tab.</dd></div>
+        <div><dt>Chat history</dt><dd>A history panel that fills the chat area, to search, rename and delete chats, or delete all of them after a confirmation. Chats save themselves while Keep chat history is on.</dd></div>
+        <div><dt>Mentions</dt><dd>Type @ in the composer to attach notes and folders without leaving your draft.</dd></div>
+        <div><dt>Tools and thinking</dt><dd>Tool calls and thinking blocks fold away, so the conversation stays in view.</dd></div>
+        <div><dt>Ink settle</dt><dd>Streamed text comes into focus, the Thinking and Writing label carries a light sweep, and new cards rise into place once. General → Reduce motion turns all of it off for OWLA alone; your system setting is always respected too.</dd></div>
+        <div><dt>Image search</dt><dd>Off by default, desktop only, and turned on only after a notice that says what leaves your computer. The assistant then searches Openverse and Wikimedia Commons for openly licensed images and stages one in a note, with an attribution line under it. The image file and the note change are saved only when you accept.</dd></div>
+        <div><dt>Welcome dialog</dt><dd>On install, and after each major or minor update, five short pages: how OWLA works, usage limits, data and privacy, the Smart Assist switches, and what is new. Patch updates skip it, and one checkbox turns it off for updates.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- Native to Obsidian: each line traces to an Obsidian API the plugin calls -->
+<section id="native" class="section alt">
+  <div class="wrap">
+    <h2>Built from Obsidian's own parts</h2>
+    <p class="section-lede">OWLA does not draw a second app inside Obsidian. Where Obsidian already has a way to show, move, check or print something, OWLA calls it, so the sidebar looks and behaves like the rest of your vault.</p>
+    <div class="native-grid">
+    <figure class="obs-panel">
+      <div class="obs-controls" role="group" aria-label="Obsidian appearance for the sample sidebar">
+        <div class="obs-row"><span class="obs-label" id="obs-base-label">Base color scheme</span>
+          <span class="seg obs-seg" role="group" aria-labelledby="obs-base-label"><button type="button" data-obs-base="dark" aria-pressed="true">Dark</button><button type="button" data-obs-base="light" aria-pressed="false">Light</button></span></div>
+        <div class="obs-row"><label class="obs-label" for="obs-accent">Accent color</label>
+          <span class="obs-accent"><input type="color" id="obs-accent" value="#8a5cf5" data-obs-accent><button type="button" class="linkish" data-obs-reset hidden>Restore default</button></span></div>
+      </div>
+      <div class="obs theme-dark" data-obs aria-hidden="true">
+        <div class="obs-side">
+          <div class="obs-user">Make the open questions tasks I can tick off.</div>
+          <p class="obs-reply">I turned both open questions into tasks.</p>
+          <div class="owla-edit-card" data-state="pending">
+            <div class="owla-edit-header"><span class="owla-edit-title">Herb Bed.md</span><span class="owla-state-pill">Pending</span></div>
+            <div class="owla-edit-path">Garden</div>
+            <p>Open questions as tasks</p>
+            <div class="owla-word-diff">- <ins class="owla-diff-add">[ ] </ins>Does lavender survive the shady end?
+- <ins class="owla-diff-add">[ ] </ins>Do we need a permit for the rain barrel?</div>
+            <div class="owla-edit-actions"><span class="obs-btn mod-cta">Accept</span><span class="obs-btn">Decline</span><span class="obs-btn">View diff</span></div>
+          </div>
+          <div class="owla-composer-wrap"><span class="owla-composer">Ask about your note, or paste a screenshot…</span><span class="owla-send"><svg width="14" height="14"><use href="#i-up"/></svg></span></div>
+        </div>
+      </div>
+      <figcaption class="small muted">The sample sidebar is drawn with OWLA's own card and composer rules, using Obsidian's theme variables filled with Obsidian's default values. Change the two settings Obsidian puts under Appearance and the sidebar follows, as it does in the app.</figcaption>
+    </figure>
+    <dl class="native">
+      <div><dt>Your theme</dt><dd>The sidebar is styled with Obsidian's theme variables: background, borders, accent, text sizes, fonts. Switch themes or go light and OWLA follows. Its icons are Obsidian's own icon set.</dd></div>
+      <div><dt>Replies render like notes</dt><dd>Answers go through Obsidian's Markdown renderer, so wikilinks, callouts, Mermaid and maths look as they do in your notes. A link in a reply opens the note in Obsidian.</dd></div>
+      <div><dt>Diffs in the editor</dt><dd>A pending edit is drawn inside the note you are editing, in Obsidian's editor, not in a copy. If you prefer, it opens as a split diff pane beside the note instead.</dd></div>
+      <div><dt>Moves keep links</dt><dd>Accepted renames and moves go through Obsidian's file manager, which updates every link to the file. Deletions go to the trash you chose in Obsidian's settings.</dd></div>
+      <div><dt>Your folders</dt><dd>A new note lands where Obsidian puts new notes, by your "Default location for new notes" setting. An accepted image from image search goes to the attachment folder from Obsidian's Files and links settings, unless you pick another.</dd></div>
+      <div><dt>The link graph</dt><dd>Backlinks, tags, properties, broken links and orphan notes come from Obsidian's metadata cache, the same data behind the graph view, so the assistant can answer without opening every note.</dd></div>
+      <div><dt>Checked by Obsidian</dt><dd>A proposed base runs through Obsidian's Bases engine before you see it, with the rows it will list. A PDF comes from Obsidian's own Export to PDF, read back afterwards to fix headings left at the bottom of a page.</dd></div>
+      <div><dt>Where you already click</dt><dd>Right-click selected text or a table in a note, a file or folder in the file explorer, or a page in a PDF to hand it to OWLA. The PDF menu works in popout windows too. Commands are in the palette: open chat, add selection, add table, review or undo the last edit, saved chats.</dd></div>
+    </dl>
+    </div>
   </div>
 </section>
 
@@ -376,7 +633,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 <!-- Tools -->
 <section id="tools" class="section">
   <div class="wrap">
-    <h2>The 24 tools the assistant gets</h2>
+    <h2>The 26 tools the assistant gets</h2>
     <p class="section-lede">The provider CLI gets no shell and no file access of its own. Everything it does in your vault goes through the tools below, which OWLA defines and runs inside Obsidian. Tools that change something only stage the change.</p>
 
     <div class="filters" role="group" aria-label="Show tools">
@@ -423,6 +680,14 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
     </div>
 
     <div class="tool-group" data-group>
+      <h3>Images from the web <span class="avail">Off by default; desktop only, after you turn on image search</span></h3>
+      <div class="tools">
+        <article class="tool" data-kind="read"><h4><code>search_images</code></h4><span class="tag tag-read">Reads only</span><p>Searches Openverse and Wikimedia Commons for openly licensed images. The assistant gets titles, creators, licences and sizes, never links. NonCommercial and NoDerivatives licences are left out unless you allow them.</p></article>
+        <article class="tool" data-kind="stage"><h4><code>propose_image</code></h4><span class="tag tag-stage">Staged</span><p>Downloads one result and stages it in a note it has read, with an embed and an attribution line. The image file is saved, in your attachment folder or one you choose, only when you accept.</p></article>
+      </div>
+    </div>
+
+    <div class="tool-group" data-group>
       <h3>Other plugins <span class="avail">Off by default; each only while its plugin is enabled</span></h3>
       <div class="tools">
         <article class="tool" data-kind="read"><h4><code>read_canvas</code></h4><span class="tag tag-read">Reads only</span><p>Every node and edge of a <code>.canvas</code>, or the canvas as Obsidian draws it.</p></article>
@@ -436,8 +701,8 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
       </div>
     </div>
     </div>
-    <div class="tools-more"><button type="button" class="btn btn-ghost" data-tools-more>Show all 24 tools</button></div>
-    <p class="muted small">Web search is provided by the provider CLI, not by OWLA. It is on by default and can be turned off in settings; its queries can include context from your note. Names and behaviour come from the tool definitions in <code>src/main.ts</code>, <code>src/vault-graph.ts</code> and <code>src/plugin-api.ts</code>.</p>
+    <div class="tools-more"><button type="button" class="btn btn-ghost" data-tools-more>Show all 26 tools</button></div>
+    <p class="muted small">Web search is provided by the provider CLI, not by OWLA. It is on by default and can be turned off in settings; its queries can include context from your note. Names and behaviour come from the tool definitions in <code>src/main.ts</code>, <code>src/image-search.ts</code>, <code>src/vault-graph.ts</code> and <code>src/plugin-api.ts</code>.</p>
   </div>
 </section>
 
@@ -571,7 +836,7 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
 
         <!-- Footer line -->
         <line x1="6" y1="560" x2="1194" y2="560" stroke="#111" stroke-width=".8"/>
-        <text class="ft" x="40" y="582">OWLA BUTLER 4.0.0 | ARCHITECTURE REFERENCE</text>
+        <text class="ft" x="40" y="582">OWLA BUTLER 5.0 | ARCHITECTURE REFERENCE</text>
         <text class="ft" x="1160" y="582" text-anchor="end">SHEET 1 OF 1 · DO NOT SCALE</text>
       </svg>
     </div>
@@ -618,6 +883,142 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
   </div>
 </section>
 
+<!-- Version history. Dates are the GitHub release dates of stable releases; facts come from CHANGELOG.md.
+     data-releases lists "version:date" pairs; site.js draws the day ruler from them.
+     On the 5.0 release: add its version and date to the 5.0 chapter and update the counts in the lede. -->
+<section id="history" class="section">
+  <div class="wrap">
+    <h2>How OWLA got here</h2>
+    <p class="section-lede">1.0.0 shipped on 4 November 2026: one provider, Codex, on macOS. 4.0.0 shipped 38 days later with six providers on macOS and Windows. Counting both, there were 41 stable releases, not counting the withdrawn 3.3.0 and 3.3.1, and since 21 November every release has gone out first as a -dev prerelease for testing. The <a href="https://github.com/pilafdob/owla-butler/blob/main/CHANGELOG.md">changelog</a> has every line.</p>
+
+    <div class="ruler" data-ruler hidden aria-hidden="true">
+      <div class="ruler-now"><b data-ruler-name></b> <span data-ruler-dates></span></div>
+      <div class="ruler-days" data-ruler-days></div>
+      <div class="ruler-scale"><span>4 Nov</span><span>14 Nov</span><span>24 Nov</span><span>4 Dec</span><span>14 Dec</span></div>
+    </div>
+
+    <ol class="eras">
+      <li class="era" id="v1" data-name="1.0 to 1.6" data-releases="1.0.0:2026-11-04 1.0.1:2026-11-05 1.2.0:2026-11-05 1.2.1:2026-11-05 1.2.2:2026-11-06 1.3.0:2026-11-08 1.4.0:2026-11-09 1.5.0:2026-11-10 1.5.1:2026-11-11 1.6.0:2026-11-11 1.6.1:2026-11-11">
+        <div class="era-head"><span class="era-v">1.0–1.6</span><span class="era-d"><time datetime="2026-11-04">4</time>–<time datetime="2026-11-11">11 Nov</time> · 11 releases</span></div>
+        <div class="era-body">
+          <h3>Codex on a Mac</h3>
+          <p>The internal 0.x builds started on local models; 1.0.0 replaced them with Codex and your ChatGPT login. From day one it sent the open note with unsaved text, staged every edit with a recovery snapshot, and saved chats.</p>
+          <ul>
+            <li>1.2.1: Accept and Decline in the chat, the exact Markdown diff on request, and a composer that waits until every edit has a decision.</li>
+            <li>1.3 and 1.4: whole PDFs, Office and iWork files, folders, and new notes drafted from chat.</li>
+            <li>1.5.0: moves and renames reviewed before they happen, with Obsidian's link updates.</li>
+            <li>1.6.0: Apple's on-device model picks the Codex model and reasoning effort for each request.</li>
+          </ul>
+        </div>
+      </li>
+      <li class="era" id="v2" data-name="2.0" data-releases="2.0.0:2026-11-11">
+        <div class="era-head"><span class="era-v">2.0</span><span class="era-d"><time datetime="2026-11-11">11 Nov</time></span></div>
+        <div class="era-body">
+          <h3>Plugins talk to each other</h3>
+          <p>Plugin Interconnectivity, off unless you turn it on: OWLA searches Nicons icons and stages Pinup and Folder2Graph changes for review. Automatic model selection loses its experimental label.</p>
+        </div>
+      </li>
+      <li class="era" id="v3" data-name="3.0" data-releases="3.0.0:2026-11-12 3.0.1:2026-11-12 3.0.2:2026-11-12">
+        <div class="era-head"><span class="era-v">3.0</span><span class="era-d"><time datetime="2026-11-12">12 Nov</time> · 3 releases</span></div>
+        <div class="era-body">
+          <h3>Three providers and an Automatic choice</h3>
+          <p>OpenCode and Claude Code join Codex, with the same tools, review flow and Obsidian skills on each. A new Automatic provider lets Apple's on-device model classify each request, picks provider, model and effort from strengths, cost and usage left, and says why under the reply.</p>
+          <ul>
+            <li>A fallback provider takes over when one runs out of usage and hands back when the limit resets.</li>
+            <li>The assistant reads Obsidian's link graph: backlinks, tags and properties without opening notes.</li>
+            <li>Property edits go through review without rewriting the note body.</li>
+          </ul>
+        </div>
+      </li>
+      <li class="era" id="v31" data-name="3.1" data-releases="3.1.0:2026-11-12 3.1.1:2026-11-13 3.1.2:2026-11-13 3.1.3:2026-11-13 3.1.4:2026-11-13 3.1.5:2026-11-13 3.1.6:2026-11-13 3.1.7:2026-11-14 3.1.8:2026-11-14 3.1.9:2026-11-14">
+        <div class="era-head"><span class="era-v">3.1</span><span class="era-d"><time datetime="2026-11-12">12</time>–<time datetime="2026-11-14">14 Nov</time> · 10 releases</span></div>
+        <div class="era-body">
+          <h3>Windows, and smarter routing</h3>
+          <p>3.1.0 brings Windows: <code>.exe</code> and <code>.cmd</code> launchers, per-user storage, process-tree cleanup. Nine patches in two days follow.</p>
+          <ul>
+            <li>Settings are kept per operating system, so a vault synced between a Mac and a PC keeps each one's provider.</li>
+            <li>3.1.7: clear-cut requests are sorted by fast local rules, Apple's model only gets the nuanced ones and is loaded while you type, so selection on Send takes about 1.5 s instead of 4.5 s. Cost, Balanced and Intelligence priorities arrive, with a privacy mode for the classifier.</li>
+            <li>3.1.8: every provider needs an explicit Connect before OWLA starts it.</li>
+          </ul>
+        </div>
+      </li>
+      <li class="era" id="v34" data-name="3.2 to 3.4" data-releases="3.2.0:2026-11-15 3.3.0:2026-11-15:withdrawn 3.3.1:2026-11-15:withdrawn 3.3.2:2026-11-16 3.4.0:2026-11-16">
+        <div class="era-head"><span class="era-v">3.2–3.4</span><span class="era-d"><time datetime="2026-11-15">15</time>–<time datetime="2026-11-16">16 Nov</time> · 3 releases</span></div>
+        <div class="era-body">
+          <h3>A step back, then a harder shell</h3>
+          <p>3.3.0 and 3.3.1 broke things and were withdrawn. 3.3.2 shipped the exact 3.2.0 code under a higher number, so stuck installs updated back to a working version. 3.4.0 then brought the security work over in small steps.</p>
+          <ul>
+            <li>Excluded folders match the way macOS folds names, so <code>ſecret</code> cannot reach <code>Secret</code>. Hardlinks are refused.</li>
+            <li>Rendered replies are sanitised: scripts, frames, remote images and fetching CSS are removed; Mermaid and maths stay.</li>
+            <li>Long notes are read in 12,000-character parts. Before, a model editing a 61,000-character note re-read its opening more than 50 times in 14 minutes. Each reply also gets a tool budget: wrap up at 40 calls, stop at 50.</li>
+            <li>Line-by-line accept in the split diff, new in 3.2.0, was removed after live testing showed it could drop an accepted line.</li>
+          </ul>
+        </div>
+      </li>
+      <li class="era" id="v35" data-name="3.5" data-releases="3.5.0:2026-11-16 3.5.1:2026-11-16">
+        <div class="era-head"><span class="era-v">3.5</span><span class="era-d"><time datetime="2026-11-16">16 Nov</time> · 2 releases</span></div>
+        <div class="era-body">
+          <h3>Canvas, Bases and Excalidraw</h3>
+          <p>OWLA reads and changes canvases, bases and drawings through review. It can look at a canvas or drawing the way Obsidian draws it, and every base runs through Obsidian's Bases engine first. A selection you add now stays visible on the message that carried it.</p>
+        </div>
+      </li>
+      <li class="era" id="v36" data-name="3.6" data-releases="3.6.1:2026-11-17 3.6.2:2026-11-17 3.6.3:2026-11-18">
+        <div class="era-head"><span class="era-v">3.6</span><span class="era-d"><time datetime="2026-11-17">17</time>–<time datetime="2026-11-18">18 Nov</time> · 3 releases</span></div>
+        <div class="era-body">
+          <h3>Hermes Agent, sealed in</h3>
+          <p>Hermes Agent becomes the fourth provider, with its own private configuration and only OWLA's tools. 3.6.3 closes two gaps: Hermes could attach to your own running Hermes daemon, and Codex read your global instructions and skills. Both now run in homes of their own.</p>
+        </div>
+      </li>
+      <li class="era" id="v37" data-name="3.7" data-releases="3.7.0:2026-11-20 3.7.1:2026-11-21 3.7.2:2026-11-22">
+        <div class="era-head"><span class="era-v">3.7</span><span class="era-d"><time datetime="2026-11-20">20</time>–<time datetime="2026-11-22">22 Nov</time> · 3 releases</span></div>
+        <div class="era-body">
+          <h3>Tables, citations and handwriting</h3>
+          <ul>
+            <li>Right-click a table to add it to the chat as raw Markdown.</li>
+            <li>Copy link to page in a PDF gives a citation such as <code>Kernbereiche Biologie 6,p.18</code> that opens that page.</li>
+            <li>On macOS, handwriting in a canvas or drawing is read with macOS Vision and sent alongside the picture.</li>
+            <li>Vault search matches whole words, so <code>graph</code> no longer finds “paragraph”.</li>
+          </ul>
+        </div>
+      </li>
+      <li class="era" id="v38" data-name="3.8" data-releases="3.8.0:2026-11-25 3.8.1:2026-11-25">
+        <div class="era-head"><span class="era-v">3.8</span><span class="era-d"><time datetime="2026-11-25">25 Nov</time> · 2 releases, after 6 dev builds</span></div>
+        <div class="era-body">
+          <h3>PDF export, Siri AI and tabbed settings</h3>
+          <ul>
+            <li>Ask for a PDF and OWLA predicts the layout, fixes stranded headings and split tables in a temporary copy, prints with Obsidian's exporter and reads the result back.</li>
+            <li>Highlight text in a PDF and add it with its page; the page image goes along for models that can see.</li>
+            <li>Headings can be renamed, promoted, demoted and moved with their sections, through review.</li>
+            <li>Siri AI joins on macOS 27, and the single fallback becomes an ordered list of five.</li>
+            <li>Tests run on macOS and Windows for every pull request.</li>
+          </ul>
+        </div>
+      </li>
+      <li class="era" id="v39" data-name="3.9" data-releases="3.9.0:2026-12-03 3.9.1:2026-12-12">
+        <div class="era-head"><span class="era-v">3.9</span><span class="era-d"><time datetime="2026-12-03">3</time>–<time datetime="2026-12-12">12 Dec</time> · 2 releases</span></div>
+        <div class="era-body">
+          <h3>The + menu and slash commands</h3>
+          <p>One <b>+</b> button replaces Attach and Add note. Typing <code>/</code> opens 20 commands: 15 ready-made requests such as <code>/summarize</code> and <code>/mermaid</code>, and 5 that run at once, such as <code>/new</code> and <code>/undo</code>. 3.9.1 updates <code>cross-spawn</code> for three Windows advisories and gets npm-installed Claude Code chatting again on Windows.</p>
+        </div>
+      </li>
+      <li class="era" id="v4" data-name="4.0" data-releases="4.0.0:2026-12-12">
+        <div class="era-head"><span class="era-v">4.0</span><span class="era-d"><time datetime="2026-12-12">12 Dec</time></span></div>
+        <div class="era-body">
+          <h3>Gemini, and every provider's terms checked</h3>
+          <p>Gemini arrives through Google's Antigravity CLI, in its ask-first Default mode, with OWLA's tools on a local server guarded by a fresh token for each connection. After each session OWLA deletes its own Antigravity conversation. A review of each provider's terms leads OWLA to refuse Hermes's Anthropic provider and to link every provider's terms in settings.</p>
+        </div>
+      </li>
+      <li class="era era-next" id="v5" data-name="5.0" data-releases="">
+        <div class="era-head"><span class="era-v">5.0</span><span class="era-d">December</span></div>
+        <div class="era-body">
+          <h3>A new composer and new edit cards</h3>
+          <p>The parts of the sidebar you use on every message, rebuilt. <a href="#new">See what changed</a>.</p>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
 <!-- Privacy -->
 <section id="privacy" class="section">
   <div class="wrap">
@@ -629,6 +1030,8 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
         <ul class="checks">
           <li>No telemetry or advertising requests. For Codex, OWLA turns off analytics, feedback uploads and OpenTelemetry exporters for its own process.</li>
           <li>No background index, no background polling, no whole-vault upload.</li>
+          <li>Smart Assist sends its own short requests, apart from your chat: reply and edit excerpts, the start of a new chat, the open note for suggestions, or the text you picked for a Quick Action. On a Mac with Apple Intelligence most stay on device; otherwise they go to the Smart Assist model you chose, and with none chosen they are not sent. All of it can be switched off.</li>
+          <li>Image search is off by default. Once on, Openverse (WordPress.org) and Wikimedia Commons receive the search terms the assistant writes, which can come from your notes, and your IP address.</li>
           <li>Does not read or copy your provider credentials, and does not install or update any CLI.</li>
           <li>Gemini: Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. OWLA's web search switch does not cover Antigravity's own web search; with the switch off, OWLA tells Gemini not to search and stops the reply if it does, after the query has reached Google.</li>
         </ul>
@@ -643,47 +1046,6 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
       </div>
     </div>
     <p class="muted small">Details: <a href="https://github.com/pilafdob/owla-butler#privacy-network-access-and-files-outside-the-vault">README, “Privacy, network access and files outside the vault”</a>, <a href="https://github.com/pilafdob/owla-butler/blob/main/PRIVACY.md">PRIVACY.md</a> and <a href="https://github.com/pilafdob/owla-butler/blob/main/SECURITY.md">SECURITY.md</a>.</p>
-  </div>
-</section>
-
-<!-- Compare -->
-<section id="compare" class="section alt">
-  <div class="wrap">
-    <h2>How other Obsidian AI plugins describe themselves</h2>
-    <p class="section-lede">Different plugins make different trade-offs, and some also work on mobile. Short quotes from each project's README, checked on 25 November 2026. Anything not listed is not covered by their README, not a claim that it is missing.</p>
-    <div class="compare">
-      <article class="cmp">
-        <h3><a href="https://github.com/logancyang/obsidian-copilot">Copilot for Obsidian</a></h3>
-        <ul>
-          <li>“Bring your own key: Add a cloud, local, or OpenAI-compatible provider”, or a paid hosted plan.</li>
-          <li>“Claude Code: Connect an existing installation … uses your Claude Code login”.</li>
-          <li>“Quick Chat, custom Commands, and Quick Ask remain available on mobile.” AGPL-3.0.</li>
-        </ul>
-      </article>
-      <article class="cmp">
-        <h3><a href="https://github.com/brianpetro/obsidian-smart-connections">Smart Connections</a></h3>
-        <ul>
-          <li>“A local embedding model powers semantic search. Zero setup. No API key.”</li>
-          <li>“Embeddings are created locally by default.” “Works on mobile devices”.</li>
-          <li>“Source available core, local-first data.”</li>
-        </ul>
-      </article>
-      <article class="cmp">
-        <h3><a href="https://github.com/nhaouari/obsidian-textgenerator-plugin">Text Generator</a></h3>
-        <ul>
-          <li>“generate text content using various AI providers, including OpenAI, Anthropic, Google and local models.”</li>
-          <li>“The Text Generator Plugin is free and open source.” MIT.</li>
-        </ul>
-      </article>
-      <article class="cmp self">
-        <h3>OWLA Butler</h3>
-        <ul>
-          <li>Only through a signed-in Codex, Claude Code, Antigravity, OpenCode or Hermes Agent CLI (Siri AI on macOS 27). No local models.</li>
-          <li>No index; search scans allowed notes when asked. Every edit staged with a diff.</li>
-          <li>Desktop only, macOS and Windows. MIT.</li>
-        </ul>
-      </article>
-    </div>
   </div>
 </section>
 
@@ -732,10 +1094,10 @@ try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector
     <details><summary>Do I need an API key?</summary><p>No. OWLA uses the sign-in of the CLI you already have. For Claude Code it removes <code>ANTHROPIC_API_KEY</code> and <code>CLAUDE_CODE_OAUTH_TOKEN</code> by default so replies use your Claude login; a setting lets Claude Code use them, as it would in your terminal. An API key is billed by Anthropic at API rates, separately from your Claude plan.</p></details>
     <details><summary>How does Gemini work in OWLA?</summary><p>Through Google's own Antigravity CLI. OWLA starts <code>agy acp</code> with the sign-in from <code>agy login</code> and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity.</p></details>
     <details><summary>Is it allowed to use my subscription in OWLA?</summary><p>OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and never reads or shares your sign-in tokens. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason.</p></details>
-    <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
+    <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), Smart Assist uses that model for most of its features, and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
     <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
     <details><summary>Is my whole vault sent to the AI?</summary><p>No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available.</p></details>
-    <details><summary>Does it run in the background?</summary><p>Only while you type and while a reply is running, and nothing polls in the background. Codex, OpenCode, Hermes Agent and Gemini stop 20 seconds after you stop typing and after every reply; Claude Code starts only for a reply or check; and Siri AI's local <code>fm serve</code> rests for 90 seconds after the last reply.</p></details>
+    <details><summary>Does it run in the background?</summary><p>Only while you type, while a reply is running, and for Smart Assist's short requests after a reply, an edit or opening a note in an empty chat. Nothing polls in the background. Codex, OpenCode, Hermes Agent and Gemini stop 20 seconds after you stop typing and after every reply; Claude Code starts only for a reply or check; and Siri AI's local <code>fm serve</code> rests for 90 seconds after the last reply.</p></details>
     <details><summary>Why not Linux or mobile?</summary><p>Neither is supported yet. The plugin is desktop-only and built for macOS and Windows.</p></details>
     <details><summary>Where do I report a bug?</summary><p>Open an issue on <a href="https://github.com/pilafdob/owla-butler/issues">GitHub</a>. Remove note content and personal paths before posting logs.</p></details>
   </div>

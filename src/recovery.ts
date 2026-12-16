@@ -94,7 +94,10 @@ export function loadPendingEdits(root:string, excluded = ''):EditBatch[] {
   }
   if (!allowedEditablePath(path, excluded)) throw Error('A pending edit path is no longer allowed: ' + path);
   paths.add(path);
-  edits.push({edit:{path,before,after,reason,...(create===true?{create:true as const}:{})},reasons,...(entry.deferred===true?{deferred:true as const}:{})});
+  // Staged images are kept by path only; their downloaded bytes are not saved, so
+  // accepting such an edit after a reload reports that the image must be fetched again.
+  const images=entry.deferred===true&&Array.isArray(entry.images)?entry.images.map(record).filter(image=>typeof image.path==='string'&&typeof image.source==='string').map(image=>({path:image.path as string,source:image.source as string})):[];
+  edits.push({edit:{path,before,after,reason,...(create===true?{create:true as const}:{})},reasons,...(entry.deferred===true?{deferred:true as const}:{}),...(images.length?{images}:{})});
  }
  return edits;
 }

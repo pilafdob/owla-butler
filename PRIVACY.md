@@ -1,6 +1,6 @@
 # Privacy notice
 
-Effective date: December 2, 2026
+Effective date: December 14, 2026
 
 OWLA Butler is a free, open-source Obsidian plugin. It runs entirely on your computer. **The developer of OWLA Butler does not collect, receive, store or sell any personal data from you.** There is no OWLA account, no OWLA server, no telemetry, no analytics and no advertising.
 
@@ -16,7 +16,15 @@ OWLA is a cloud-backed assistant. When you press **Send**, OWLA passes the follo
 - the last exchanges of the current chat;
 - note text, document excerpts and PDF pages the assistant asks for through OWLA's tools while answering, never from excluded folders.
 
-OWLA does not upload your whole vault, and nothing is sent until you press **Send**. If web search is on (it is by default), the assistant's search queries can include that context. You can turn web search off in settings.
+OWLA does not upload your whole vault. Smart Assist can make separate requests without pressing **Send**. If web search is on (it is by default), the assistant's search queries can include that context. You can turn web search off in settings.
+
+**Image search** is off by default. When you turn it on and the assistant searches for images, OWLA sends the search terms from your computer to [Openverse](https://openverse.org) (run by WordPress.org, [privacy policy](https://wordpress.org/about/privacy/)) and [Wikimedia Commons](https://commons.wikimedia.org) (run by the Wikimedia Foundation, [privacy policy](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy)), and downloads the chosen image from them. Both services receive your IP address and the search terms, which the assistant writes and which can be based on your notes and chat. No other service is contacted, no cookies are sent, and the downloaded image stays in memory until you accept it.
+
+## Smart Assist
+
+Smart Assist is on by default. Disable it or individual features under **Settings → OWLA Butler → Smart Assist Features**. On supported Macs, light features use Apple Intelligence’s on-device system model when available. Elsewhere they require a separately selected Smart Assist provider. No provider is selected by default. Tag suggestions always require a provider.
+
+If you choose a provider, it can receive bounded reply text for follow-ups and summaries and edit reasons and diff excerpts when review cards appear, including restored pending changes. Note suggestions send the open note's title and first 4000 characters. Editor Quick Actions can send a section, selection or note text, including unsaved edits. **Automatic** chooses among compatible connected providers. Their terms and usage limits apply. Smart Assist has no vault tools or web search, never uses Private Cloud Compute and does not add requests to chat history.
 
 ## Who receives it
 

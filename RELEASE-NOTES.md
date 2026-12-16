@@ -1,5 +1,21 @@
 <!-- Release log: one "# OWLA Butler <version>" section per release, newest first. Each GitHub release shows only its own section (scripts/release-notes.mjs), followed by a link to CHANGELOG.md. Add the new version's section at the top. -->
 
+# OWLA Butler 5.0.0
+
+- **A new sidebar:** an empty chat shows the OWLA bird, your three most recent chats and **All chats**. **+** starts a new chat, opens chat history and attaches files, notes, folders and selections. The sidebar keeps OWLA at least 320 px wide so the chat never gets cramped.
+- **Chat history:** chats save themselves. The history panel lets you search, rename and delete chats, and Smart Assist can give new chats a short title. Recent chats are ordered by their latest activity.
+- **Mentions:** type `@` to attach a note or folder without leaving your draft. Names with spaces work.
+- **Message actions:** hover over a message to copy it, edit and resend a prompt, or retry a reply. The composer grows as you type and shows a live timer and Stop.
+- **Live edit previews:** while a reply is running, proposed note edits appear in the editor as a preview. Nothing is written until you review it. Each edit gets one review card with word-level differences, **Accept all** and **Decline all**, and an Undo button after you accept.
+- **Smart Assist:** TL;DR above long replies, one-line edit summaries, chat titles and **OWLA Quick Actions** in the editor's right-click menu. On supported Macs, Smart Assist uses Apple Intelligence's free on-device model. Elsewhere, choose one Smart Assist model in **Settings → Smart Assist Features**. Smart Assist never falls back to a paid provider on its own.
+- **Image search:** turn it on in General settings to let the assistant find openly licensed images on Openverse and Wikimedia Commons. OWLA downloads the image itself and stages it in your note with attribution, after your review. Image search is off by default, and its settings explain what those services receive.
+- **Motion:** replies come into focus as they stream, and cards and suggestions rise into place. **General → Reduce motion** turns this off for OWLA only.
+- **German notes:** short German edit requests are handled as edits, and vault search finds parts of compound words (Diagramm finds Flussdiagramme).
+- **Welcome dialog:** a short guide explains how OWLA works, usage limits, privacy and Smart Assist. It opens on first install and after major or minor updates.
+- **Fixes:** OpenCode connects reliably right after it starts, and Hermes keeps its note tools after a reconnect.
+
+Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.
+
 # OWLA Butler 4.0.0
 
 - **Gemini through Antigravity:** OWLA can now use Google's Antigravity CLI (`agy`). Install it, run `agy login` once, then choose **Connect Gemini** in the new **Gemini** tab. OWLA runs Antigravity in its Default mode and offers your vault through OWLA's own tools. It declines every file edit, terminal command and outside read that Antigravity asks for, so every change still goes through your review. The Gemini tab shows your Antigravity quota, and each Gemini model offers its thinking levels (Low, Medium, High, Extra) as the reasoning effort.

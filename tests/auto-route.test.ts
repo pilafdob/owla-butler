@@ -735,3 +735,53 @@ test('an unsupported effort never rounds up to max',()=>{
  // A model that offers only max still runs at max.
  assert.equal(nearestEffort(model('a','A','max',{defaultReasoningEffort:'max'}),'high'),'max');
 });
+
+test('rule 11 leaves short English and German imperative edit commands to the on-device model when a target note is open',async()=>{
+ const {heuristicTaskClass}=await import('../src/auto-route');
+ const openNote={attachments:[],activeNote:true,selections:0,recentMessages:0,previousImages:0,previousPdfs:0,webSearch:true};
+ const noNote={...openNote,activeNote:false};
+ const editCommands=[
+  'lösch den letzten Absatz',
+  'Löschen bitte den letzten Absatz',
+  'mach aus der Liste eine Tabelle',
+  'delete the duplicate paragraph at the bottom',
+  'remove the second bullet',
+  'rewrite the intro concisely',
+  'turn the list into a table',
+  'make these bullets into a checklist',
+  'format the references cleanly',
+  'fix the broken date',
+  'correct the dates above',
+  'bold the key definitions',
+  'put a summary at the top',
+  'add a short takeaway',
+  'insert a callout box',
+  'replace foo with bar',
+  'shorten the first section',
+  'translate the opening paragraph',
+  'entfern die doppelte Zeile',
+  'entfernen der leeren Zeilen',
+  'schreib den Abschnitt um',
+  'füg eine Überschrift ein',
+  'füge ein Beispiel hinzu',
+  'formatier das als Tabelle',
+  'korrigier die Rechtschreibung',
+  'setz die Begriffe fett',
+  'ersetz A durch B',
+  'kürz die Einleitung',
+  'übersetz das ins Englische',
+  'Übersetzen ins Deutsche',
+ ];
+ for(const prompt of editCommands){
+  assert.equal(heuristicTaskClass(prompt,openNote,false),null,`expected fast-path null for "${prompt}" with an active note`);
+ }
+ // Also triggers when context has target-note signals other than activeNote (e.g. activeNoteOutline).
+ assert.equal(heuristicTaskClass('lösch den letzten Absatz',{...noNote,activeNoteOutline:'# Heading'},false),null);
+ // Ordinary short questions still fast-path to lookup even with an open note.
+ assert.equal(heuristicTaskClass('What is 2+2?',openNote,false)?.kind,'lookup');
+ assert.equal(heuristicTaskClass('Wer hat Faust geschrieben?',openNote,false)?.kind,'lookup');
+ // Without an open/target note, rule 11 still runs as before.
+ assert.equal(heuristicTaskClass('lösch den letzten Absatz',noNote,false)?.kind,'lookup');
+ // allowFallback=true still returns a TaskClass rather than null.
+ assert.ok(heuristicTaskClass('lösch den letzten Absatz',openNote,true));
+});

@@ -24,7 +24,7 @@ module.exports={
  Platform:{isDesktopApp:true,isDesktop:true,isMobile:false,isMobileApp:false},
  setIcon:noop,setTooltip:noop,addIcon:noop,loadPdfJs:async()=>({}),getLanguage:()=>'en',
  parseLinktext:linktext=>{const i=linktext.indexOf('#');return i<0?{path:linktext,subpath:''}:{path:linktext.slice(0,i),subpath:linktext.slice(i)};},
- parseYaml:()=>({}),stringifyYaml:()=>'',resolveSubpath:()=>null,getAllTags:()=>[],editorInfoField:{},
+ parseYaml:()=>({}),stringifyYaml:()=>'',resolveSubpath:()=>null,normalizePath:path=>path.replace(/[\\/]+/g,'/').replace(/^\/|\/$/g,''),getAllTags:()=>[],editorInfoField:{},
  apiVersion:'1.10.0',
  // electron
  shell:{openExternal:async()=>{}},webUtils:{getPathForFile:()=>''},

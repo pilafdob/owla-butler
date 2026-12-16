@@ -13,7 +13,7 @@ import {tmpdir,homedir} from 'node:os';
 import {loadMain} from './helpers/load-main';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-let Butler:any,ButlerView:any,obsidian:any;
+let Butler:any,ButlerView:any,ChatHistoryPanel:any,obsidian:any;
 let scratch:string,vault:string;
 const notices:string[]=[];
 const raw:Record<string,string>={
@@ -25,7 +25,7 @@ const raw:Record<string,string>={
 };
 
 before(async()=>{
- ({Butler,ButlerView,obsidian}=await loadMain());
+ ({Butler,ButlerView,ChatHistoryPanel,obsidian}=await loadMain());
  // Notice stand-in records its text so redaction can be asserted.
  const OriginalNotice=obsidian.Notice;
  class SpyNotice extends OriginalNotice{constructor(...args:unknown[]){super(...args);notices.push(String(args[0]));}}
@@ -199,12 +199,15 @@ test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
 
 // ---------------------------------------------------------------- error redaction
 
-test('openSavedChat redacts bearer tokens and home paths in storage errors',()=>{
+test('Chat history redacts bearer tokens and home paths in storage errors',()=>{
  const butler=makeButler();
  const view=new ButlerView({app:butler.app},butler);
+ const host={createDiv:()=>({addClass(){},removeClass(){}})};
+ const trigger={focus(){}};
+ (view as any).historyPanel=new ChatHistoryPanel(view.app,view.butler,view,host,trigger);
  const secret='Bearer '+'abc123def';
  (view as any).chatStore=()=>({list:()=>{throw Error(secret+' failed at '+join(homedir(),'secret'));}});
- view.openSavedChat();
+ view.openChatHistory();
  const message=notices.at(-1)!;
  assert.ok(message.includes('[redacted]'),'the token is redacted');
  assert.ok(!message.includes('abc123def'));
