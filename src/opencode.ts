@@ -467,7 +467,14 @@ export class OpencodeBridge implements ProviderBridge{
    child.on('exit',()=>{if(this.child===child)this.fail(Error('OpenCode disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));});
    await this.waitUntilReady(port,this.password);
    if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
+   // OpenCode 2.5 answers its model catalogue with an empty list for the first
+   // second or so after the server is ready, so retry briefly before giving up.
    this.models=await this.readModels();
+   for(let attempt=0;!this.models.length&&attempt<16&&generation===this.generation;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,250));
+    this.models=await this.readModels();
+   }
+   if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
    if(!this.models.length)throw Error('OpenCode returned no usable models.');
    this.toolsDigest=this.digest(tools);
    this.setStatus('Connected to OpenCode');
