@@ -1772,19 +1772,22 @@ export class ButlerView extends ItemView {
    new Notice('Accept or decline pending changes before starting a new chat.');
    return;
   }
-  // Chats save themselves to history, so only a running reply or an unsent draft needs a confirmation.
-  if(!this.controller&&this.canRestoreDraft()&&!this.converting){this.newChat();return;}
+  const unsavedHistory=!this.butler.prefs.keepChatHistory&&this.history.length>0;
+  // Chats save themselves to history when Keep chat history is on; otherwise clearing loses the messages too.
+  if(!this.controller&&this.canRestoreDraft()&&!this.converting&&!unsavedHistory){if(this.newChat())this.composer.focus();return;}
   this.resetPrompt?.remove();
   const panel=createDiv({cls:'owla-new-chat-prompt',attr:{role:'dialog','aria-label':'Start a new chat'}});
   this.resetPrompt=panel;
   // Sits right above the composer, next to the + menu it was opened from.
   this.composerWrap.before(panel);
-  panel.createEl('p',{text:this.controller?'Stop the current reply and start a new chat?':'Start a new chat? Your draft and attachments will be cleared.'});
+  const hasDraft=!this.canRestoreDraft()||this.converting;
+  const prompt=this.controller?'Stop the current reply and start a new chat?':unsavedHistory&&hasDraft?'Start a new chat? This chat is not saved automatically, and your draft and attachments will be cleared.':unsavedHistory?'Start a new chat? Keep chat history is off, so this chat will not be saved.':'Start a new chat? Your draft and attachments will be cleared.';
+  panel.createEl('p',{text:prompt});
   const close=()=>{panel.remove();this.resetPrompt=undefined;trigger.focus();};
   const row=panel.createDiv('owla-prompt-actions');
   const cancel=row.createEl('button',{text:'Cancel'});
   cancel.onclick=close;
-  row.createEl('button',{text:this.controller?'Stop and start new':'New chat',cls:'mod-cta'}).onclick=()=>{if(this.newChat())trigger.focus();};
+  row.createEl('button',{text:this.controller?'Stop and start new':'New chat',cls:'mod-cta'}).onclick=()=>{if(this.newChat())this.composer.focus();};
   panel.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();close();}};
   cancel.focus();
  }

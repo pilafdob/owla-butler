@@ -70,3 +70,73 @@ test('word diff container is focusable and keeps focus when a gap button expands
  assert.deepEqual(replacedWith,{tag:'span',textContent:'a\nb\nc\n'});
  assert.equal(focused,1);
 });
+
+test('new chat focuses the composer and confirms before clearing unsaved history',async()=>{
+ const {Butler,ButlerView}=await loadMain();
+ const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[],getActiveViewOfType:()=>null},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
+ const butler=new Butler(app,{id:'owla-butler',version:'t'});
+ butler.app=app;
+ butler.organization={blocked:false,review:undefined,progress:undefined,busy:false,loadError:''};
+ const focusLog:string[]=[];
+ type FakeNode={text?:string;cls?:string;children:FakeNode[];removed:boolean;onclick?:()=>void;onkeydown?:(e:{key:string;stopPropagation:()=>void})=>void;focus:()=>void;remove:()=>void;before:(n:FakeNode)=>void;empty:()=>void;createDiv:(cls?:string)=>FakeNode;createEl:(tag:string,opts?:{text?:string;cls?:string})=>FakeNode;querySelector:()=>null};
+ const makeNode=(label='',opts?:{text?:string;cls?:string}):FakeNode=>{
+  const node:FakeNode={text:opts?.text,cls:opts?.cls,children:[],removed:false,focus(){focusLog.push(label);},remove(){node.removed=true;},before(n){node.children.push(n);},empty(){node.children.length=0;},createDiv(cls?:string){const c=makeNode(cls??'div',{cls});node.children.push(c);return c;},createEl(tag:string,o?:{text?:string;cls?:string}){const c=makeNode(o?.text??tag,o);node.children.push(c);return c;},querySelector:()=>null};
+  return node;
+ };
+ const prevCreateDiv=(globalThis as Record<string,unknown>).createDiv;
+ (globalThis as Record<string,unknown>).createDiv=(opts?:{cls?:string})=>makeNode(opts?.cls??'panel',opts);
+ try{
+  const view=new ButlerView({app},butler) as Record<string,unknown>&{confirmNewChat:()=>void;history:unknown[]};
+  const getPrompt=()=>view.resetPrompt as FakeNode|undefined;
+  view.addButton={focus(){focusLog.push('add');}};
+  view.composer={value:'',focus(){focusLog.push('composer');}};
+  view.composerWrap=makeNode('wrap');
+  view.feed=makeNode('feed');
+  view.chips=makeNode('chips');
+  view.status={setText(){}};
+  view.automaticLabel={setText(){}};
+  view.resizeComposer=()=>{};
+  view.updateScrollLatest=()=>{};
+  view.scheduleNoteSuggestions=()=>{};
+  view.renderHome=()=>{};
+
+  // With Keep chat history on, New chat clears immediately and focuses the composer.
+  butler.prefs.keepChatHistory=true;
+  view.history=[{role:'user',content:'hello'}];
+  view.confirmNewChat();
+  assert.equal(getPrompt(),undefined);
+  assert.equal(view.history.length,0);
+  assert.deepEqual(focusLog,['composer']);
+
+  // With Keep chat history off and messages present, New chat asks first.
+  focusLog.length=0;
+  butler.prefs.keepChatHistory=false;
+  view.history=[{role:'user',content:'unsaved'}];
+  view.confirmNewChat();
+  const prompt=getPrompt();
+  assert.ok(prompt,'confirmation prompt is shown when history is not kept');
+  assert.equal(view.history.length,1,'history is kept until confirmed');
+  const buttons=prompt.children[1].children;
+  buttons[0].onclick?.(); // Cancel returns focus to trigger and keeps history.
+  assert.equal(getPrompt(),undefined);
+  assert.equal(view.history.length,1);
+  assert.equal(focusLog.at(-1),'add');
+
+  // Confirming clears the chat and focuses the composer, not the + button.
+  focusLog.length=0;
+  view.confirmNewChat();
+  const second=getPrompt();
+  assert.ok(second);
+  second.children[1].children[1].onclick?.();
+  assert.equal(view.history.length,0);
+  assert.equal(focusLog.at(-1),'composer');
+
+  // With Keep chat history off and no messages, no confirmation is needed.
+  focusLog.length=0;
+  view.confirmNewChat();
+  assert.equal(getPrompt(),undefined);
+  assert.deepEqual(focusLog,['composer']);
+ }finally{
+  (globalThis as Record<string,unknown>).createDiv=prevCreateDiv;
+ }
+});
