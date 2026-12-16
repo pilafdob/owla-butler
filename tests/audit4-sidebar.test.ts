@@ -98,7 +98,7 @@ test('Home recent chats are native buttons that open the corresponding conversat
 });
 
 function renameDialog(t:TestContext){
- const input={maxLength:-1},buttons=new Map<string,()=>void>();
+ const input={maxLength:-1,value:'New'},buttons=new Map<string,()=>void>();
  const proto=obsidian.Setting.prototype;
  Object.assign(proto,{
   setName(){return this;},
@@ -115,7 +115,7 @@ function renameDialog(t:TestContext){
  const panel=new ChatHistoryPanel({},view.butler,view,{createDiv:()=>({})},{});
  view.historyPanel=panel;
  panel.rename({id:'id',title:'Old'});
- modal.contentEl={createEl(){},empty(){}};modal.setTitle=()=>{};
+ modal.contentEl={createEl(){},createDiv(){return {hidden:false,setText(){}};},empty(){}};modal.setTitle=()=>{};
  modal.onOpen();
  return {input,buttons,panel,view,modal};
 }

@@ -602,6 +602,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-risk-warning li { overflow-wrap: anywhere; }
 .owla-note-suggestions { margin: var(--size-4-2) var(--size-4-2); }
 .owla-word-diff { max-height: 240px; overflow: auto; margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); font-family: var(--font-text); font-size: var(--font-ui-small); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.owla-word-diff:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
 .owla-word-diff .owla-diff-del { background: rgba(var(--color-red-rgb), .18); text-decoration: line-through; color: var(--text-muted); }
 .owla-diff-gap { display: block; width: 100%; height: auto; margin: 2px 0; padding: 1px 4px; border: 0; box-shadow: none; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
@@ -724,7 +725,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Round 2 live and visual audit fixes. */
 .owla-reply-heading:empty { display: none; }
-.owla-working:not(:has(.owla-activities > *)) { display: none; }
+.owla-working:not(:has(> .owla-activities:not(:empty))) { display: none; }
 .owla-stopped { margin-top: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-composer-locked .owla-follow-ups button { opacity: .5; pointer-events: none; }
 .owla-composer:disabled { opacity: 1; }
@@ -838,6 +839,7 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::after,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::before,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::after { animation: none; transition: none; }
+body.owla-reduce-motion .owla-stream-label { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text-muted); }
 /* Copy and Edit hang from the bubble's lower edge, so they never cover the message's words. */
 @media (hover: hover) {
  .owla-user { margin-bottom: 16px; }
@@ -851,14 +853,14 @@ body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *
 /* A floor for the sidebar while OWLA is the visible tab in it, so the chat never gets cramped.
    Obsidian keeps its own drag width; below the floor the sidebar simply stops shrinking.
    Collapsing the sidebar and other tabs are unaffected. */
-body:not(.is-mobile) .workspace-split.mod-right-split:not(.is-sidedock-collapsed):has(.workspace-leaf:not([style*="display: none"]) > .workspace-leaf-content[data-type="owla-butler-chat"]),
-body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed):has(.workspace-leaf:not([style*="display: none"]) > .workspace-leaf-content[data-type="owla-butler-chat"]) { min-width: 320px; }
+body:not(.is-mobile) .workspace-split.mod-right-split:not(.is-sidedock-collapsed).owla-chat-visible,
+body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed).owla-chat-visible { min-width: 320px; }
 /* The empty chat: OWLA's name and recent chats at the top, note suggestions at the bottom
    above the composer. Hidden as soon as the chat has a message. */
-.owla-feed:not(:has(.owla-user)) { display: flex; flex-direction: column; }
-.owla-feed:not(:has(.owla-user)) > * { flex-shrink: 0; }
-.owla-feed:not(:has(.owla-user)) > .owla-note-suggestions { margin-top: auto; }
-.owla-feed:has(.owla-user) .owla-home { display: none; }
+.owla-feed:not(:has(> .owla-user)) { display: flex; flex-direction: column; }
+.owla-feed:not(:has(> .owla-user)) > * { flex-shrink: 0; }
+.owla-feed:not(:has(> .owla-user)) > .owla-note-suggestions { margin-top: auto; }
+.owla-feed:has(> .owla-user) .owla-home { display: none; }
 .owla-home { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 12px; }
 .owla-home-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
 .owla-home-bird { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--background-modifier-hover); color: var(--interactive-accent); flex-shrink: 0; }

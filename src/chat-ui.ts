@@ -6,6 +6,7 @@ export interface ChatSummary{
  title:string;
  created:string;
  updated:string;
+ truncated?:boolean;
  messages:readonly {role:'user'|'assistant';content:string;display?:string}[];
 }
 
@@ -56,10 +57,10 @@ export function groupChatsByDate(chats:readonly ChatSummary[],now=Date.now()):re
 }
 
 /** Case-insensitive search across the title and every message's text. Empty query returns the list unchanged. */
-export function filterSavedChats(chats:readonly ChatSummary[],query:string):ChatSummary[]{
+export function filterSavedChats<T extends ChatSummary>(chats:readonly T[],query:string):T[]{
  const needle=query.trim().toLowerCase();
  if(!needle)return [...chats];
- return chats.filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)));
+ return chats.filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)||message.display?.toLowerCase().includes(needle)));
 }
 
 /** The first user message as an automatic title: one line, at most 60 characters. */
@@ -159,12 +160,10 @@ export function groupToolCalls(entries:readonly {name:string}[]):ToolCallGroup[]
  return groups;
 }
 
-/** Keep the tool name visible when a reply repeats just one tool. */
-export function toolSummaryLabel(name:string,count:number,mixed=false):string{
- if(count===1)return 'Used '+name;
- if(mixed)return 'Used '+count+' tools';
+/** Label each tool group in first-use order. */
+export function toolSummaryLabel(name:string,count:number):string{
  const label=name.replace(/_/g,' ');
- return label.charAt(0).toUpperCase()+label.slice(1)+' ×'+count;
+ return label.charAt(0).toUpperCase()+label.slice(1)+(count>1?' ×'+count:'');
 }
 
 /** Whole seconds spent before the first text, or until the reply ended when it never streamed text. */

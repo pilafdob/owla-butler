@@ -94,6 +94,7 @@ test('chats group into Today, the previous 7 days and Older, newest first inside
  assert.deepEqual(groups[1].chats.map(item=>item.id),['yesterday','six','seven'],'day 7 is still the previous week');
  assert.deepEqual(groups[2].chats.map(item=>item.id),['eight']);
  assert.deepEqual(groupChatsByDate([],NOW),[]);
+ assert.equal(groupChatsByDate([{...chat('resumed','Old',stamp(30)),updated:stamp(0)}],NOW)[0].label,'Today');
 });
 
 test('an invalid creation date falls into Older rather than Today',()=>{
@@ -108,6 +109,7 @@ test('saved chat search covers titles and message text without changing the inpu
  assert.deepEqual(filterSavedChats(chats,'milk').map(item=>item.id),['2']);
  assert.deepEqual(filterSavedChats(chats,'  gamma ').map(item=>item.id),['3']);
  assert.equal(filterSavedChats(chats,'missing').length,0);
+ assert.equal(filterSavedChats([{...chats[0],messages:[{...chats[0].messages[0],display:'/rewrite'}]}],'/REWRITE').length,1);
  const all=filterSavedChats(chats,'   ');
  assert.equal(all.length,3);
  assert.notEqual(all,chats,'an empty query returns a copy');
@@ -178,10 +180,10 @@ test('tool activity groups repeated calls and labels one call versus several',()
   {name:'search_vault',count:1},
  ]);
  assert.deepEqual(groupToolCalls([]),[]);
- assert.equal(toolSummaryLabel('read_note',1),'Used read_note');
+ assert.equal(toolSummaryLabel('read_note',1),'Read note');
  assert.equal(toolSummaryLabel('read_note',3),'Read note ×3');
  assert.equal(toolSummaryLabel('search_vault',2),'Search vault ×2');
- assert.equal(toolSummaryLabel('read_note',2,true),'Used 2 tools');
+ assert.equal(toolSummaryLabel('propose_edit',1),'Propose edit');
 });
 
 test('thinking time ends at the first streamed text and is never negative',()=>{
