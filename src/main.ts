@@ -53,7 +53,7 @@ import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -2386,10 +2386,12 @@ export class ButlerView extends ItemView {
  private titleRequest=0;
  /** Smart Assist: replaces the first-message title with a short generated one. A rename by the user is never overwritten. */
  private suggestChatTitle(id:string){
-  const request=++this.titleRequest,signal=this.assistAbort.signal,first=this.history.slice(0,2).map(m=>m.role.toUpperCase()+': '+(m.display??m.content)).join('\n\n');
-  void this.butler.assist.run('chatTitles',{instructions:'Return only a short title of at most six words for this chat, without quotes.',text:first,maxChars:80,signal}).then(value=>{
+  const request=++this.titleRequest,signal=this.assistAbort.signal,first=firstChatRequest(this.history);
+  if(!first)return;
+  const reply=this.history.find(m=>m.role==='assistant')?.content??'';
+  void this.butler.assist.run('chatTitles',{instructions:'Summarize the user request in a 3 to 6 word sentence case title, at most 48 characters. Return only plain text without greetings, quotes or punctuation.',text:first,maxChars:80,signal}).then(value=>{
    if(!value||signal.aborted||request!==this.titleRequest)return;
-   const title=value.split('\n')[0].replace(/^["'#\s]+|["'\s]+$/g,'').slice(0,60);
+   const title=suggestedChatTitle(value,first,reply);
    if(!title)return;
    try{
     const stored=this.chatStore().list().find(chat=>chat.id===id);

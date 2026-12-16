@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,suggestedChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -116,11 +116,11 @@ test('saved chat search covers titles and message text without changing the inpu
  assert.deepEqual(chats.map(item=>item.id),['1','2','3'],'the input list is not filtered in place');
 });
 
-test('automatic titles come from the first user message, one line and at most 60 characters',()=>{
- assert.equal(autoChatTitle([{role:'assistant',content:'ignore'},{role:'user',content:'  Hello\n world  '}]),'Hello world');
- assert.equal(autoChatTitle([{role:'user',content:'x'.repeat(100)}]),'x'.repeat(60));
- assert.equal(autoChatTitle([{role:'assistant',content:'nothing'}]),'Untitled chat');
- assert.equal(autoChatTitle([{role:'user',content:'   '}]),'Untitled chat');
+test('automatic titles come from the first user message, one line and at most 48 characters',()=>{
+ assert.equal(autoChatTitle([{role:'assistant',content:'ignore'},{role:'user',content:'  Hello\n world  '}]),'Discussion about world');
+ assert.equal(autoChatTitle([{role:'user',content:'x'.repeat(100)}]),'New chat discussion');
+ assert.equal(autoChatTitle([{role:'assistant',content:'nothing'}]),'New chat discussion');
+ assert.equal(autoChatTitle([{role:'user',content:'   '}]),'New chat discussion');
 });
 
 test('mention tokens start at an @ and allow single spaces until newline, double space or 60 chars',()=>{
@@ -201,7 +201,7 @@ test('thinking time ends at the first streamed text and is never negative',()=>{
 });
 
 test('autoChatTitle prefers what the user typed over the expanded slash prompt',()=>{
- assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'/summarize');
+ assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'Summarize this note');
 });
 
 test('chatRowDate matches the history groups: time today, Yesterday or weekday this week, date otherwise',()=>{
@@ -249,5 +249,23 @@ test('stream paces small replies and drains bursts by the deadline',()=>{
    left-=count;
   }
   assert.equal(left,0);
+ }
+});
+
+test('automatic titles clean the first request and ignore assistant introductions',()=>{
+ const bad='**OWLA Butler**: I am **OWLA Butler**…';
+ const title=(content:string)=>autoChatTitle([{role:'user',content},{role:'assistant',content:bad}]);
+ assert.equal(title('Hi! Could you please explain **solar** _panel_ costs?'),'Explain solar panel costs');
+ assert.equal(title('# Compare [[Notes|drafts]] with [published posts](https://example.org).'),'Compare drafts with published posts');
+ assert.equal(title('Sure! I am OWLA Butler. Review `weekly` sales!'),'Review weekly sales');
+ assert.equal(title('Plan the garden for next summer and fall'),'Plan the garden for next summer');
+ assert.equal(suggestedChatTitle(bad,'Who are you?',bad),'');
+ assert.equal(suggestedChatTitle('“**Review Garden Plans**.”','Can you review my garden plans?',bad),'Review garden plans');
+ assert.equal(suggestedChatTitle('OWLA Butler setup','Install the plugin',bad),'');
+ assert.equal(suggestedChatTitle('OWLA Butler setup','Install OWLA Butler',bad),'OWLA Butler setup');
+ assert.equal(suggestedChatTitle('Here is your summary','Review my draft','Sure! Here is your summary.'),'');
+ for(const input of ['Hi','OK','Project plan','A long discussion about internationalization practices']){
+  const result=title(input);
+  assert.ok(result.length<=48&&result.split(' ').length>=3&&result.split(' ').length<=6);
  }
 });

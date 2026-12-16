@@ -65,11 +65,48 @@ export function filterSavedChats<T extends ChatSummary>(chats:readonly T[],query
  return chats.filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)||message.display?.toLowerCase().includes(needle)));
 }
 
-/** The first user message as an automatic title: one line, at most 60 characters. */
-export function autoChatTitle(messages:readonly {role:string;content:string;display?:string}[]):string{
- const first=messages.find(message=>message.role==='user');
- const text=(first?.display??first?.content??'').replace(/\s+/g,' ').trim();
- return text.slice(0,60)||'Untitled chat';
+type TitleMessage={role:string;content:string;display?:string};
+export function firstChatRequest(messages:readonly TitleMessage[]){
+ const user=messages.find(m=>m.role==='user');
+ return user?.display?.trim()||user?.content.trim()||'';
+}
+function plainTitle(value:string){
+ return value.slice(0,2000).replace(/!?\[\[([^\]]+)\]\]/g,(_,link:string)=>link.split('|').at(-1)??link)
+  .replace(/!?\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*`~[\]]/g,'').replace(/_+/g,' ')
+  .replace(/^\s*[#>/-]+\s*/gm,'').replace(/#+/g,'').replace(/\s+/g,' ').replace(/^[\s"'“‘]+|[\s"'”’]+$/g,'')
+  .replace(/^(?:title|user|assistant)\s*:\s*/i,'').replace(/^[“"'‘]+/,'');
+}
+function topic(value:string){
+ return plainTitle(value).replace(/^(?:(?:hi|hello|hey|sure|of course|i am owla butler|i['’]m owla butler|please|(?:can|could|would) you)\b[\s,.!?:–—-]*)+/i,'')
+  .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+}
+function sentenceTitle(text:string){
+ const words=text.split(' ').filter(word=>/[\p{L}\p{N}]/u.test(word)).slice(0,6);
+ while(words.length>1&&words.join(' ').length>48)words.pop();
+ if(words.length<3)return '';
+ const title=words.map((word,i)=>{
+  if(/^owla$/i.test(word))return 'OWLA';
+  if(i&&/^owla$/i.test(words[i-1])&&/^butler$/i.test(word))return 'Butler';
+  if(/^[A-Z]{2,4}$/.test(word)&&/[a-z]/.test(text))return word;
+  return /[a-z][A-Z]/.test(word)?word:word.toLowerCase();
+ }).join(' ').replace(/[^\p{L}\p{N}]+$/u,'');
+ const result=title.charAt(0).toUpperCase()+title.slice(1);
+ return result.length<=48?result:'';
+}
+export function autoChatTitle(messages:readonly TitleMessage[]):string{
+ const text=topic(firstChatRequest(messages));
+ if(!text)return 'New chat discussion';
+ if(/^summarize$/i.test(text))return 'Summarize this note';
+ const count=text.split(' ').length;
+ return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text)||'New chat discussion';
+}
+export function suggestedChatTitle(value:string,user:string,reply:string){
+ const line=value.trim().split('\n')[0],text=topic(line);
+ if(!text||/^owla(?: butler)?$/i.test(text)||(/\bowla butler\b/i.test(plainTitle(line))&&!/\bowla butler\b/i.test(plainTitle(user))))return '';
+ const title=sentenceTitle(text);
+ if(!title)return '';
+ const key=title.toLowerCase();
+ return plainTitle(reply).toLowerCase().includes(key)&&!plainTitle(user).toLowerCase().includes(key)?'':title;
 }
 
 const MAX_MENTION_QUERY=60;
@@ -171,7 +208,7 @@ const TOOL_LABELS:Record<string,string>={search_vault:'Searched the vault',read_
 
 /** A readable label for a tool call group: no mcp__owla__ prefix, a count when it repeats. */
 export function toolSummaryLabel(name:string,count:number):string{
- const clean=cleanToolName(name),label=TOOL_LABELS[clean]??(()=>{const plain=clean.replace(/_/g,' ');return plain.charAt(0).toUpperCase()+plain.slice(1);})();
+ const clean=cleanToolName(name),label=TOOL_LABELS[clean]??(()=>{const plain=clean.replace(/_+/g,' ');return plain.charAt(0).toUpperCase()+plain.slice(1);})();
  return label+(count>1?' ×'+count:'');
 }
 
