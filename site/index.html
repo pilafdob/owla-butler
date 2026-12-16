@@ -54,6 +54,7 @@
   <symbol id="i-still" viewBox="0 0 256 256"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"><circle cx="128" cy="128" r="44"/><path d="M40 216 216 40"/></g></symbol>
   <symbol id="i-stop" viewBox="0 0 256 256"><rect x="72" y="72" width="112" height="112" rx="16" fill="currentColor"/></symbol>
   <symbol id="i-up" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
   <symbol id="i-down" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 256 256"><path fill="currentColor" d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol>
 </svg>
@@ -122,7 +123,7 @@
           <div class="win-bar">
             <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="win-tab" data-path-tab>Garden Redesign</span>
-            <span class="win-side-title" aria-hidden="true"><svg width="14" height="14"><use href="#bird"/></svg> OWLA</span>
+            <span class="win-side-tab" aria-hidden="true"><svg width="14" height="14"><use href="#bird"/></svg></span>
           </div>
           <div class="win-body">
             <!-- Note pane: the vault note the assistant is working on -->
@@ -146,6 +147,7 @@
                   <p class="n-line">Plants: 95</p>
                   <p class="n-line">Rain barrel: 60</p>
                 </div>
+                <div class="b-live" aria-hidden="true"><p class="n-src">| Item | Cost |</p><p class="n-src">| --- | ---: |</p><p class="n-src">| Gravel and edging | 180 |</p><p class="n-src">| Plants | 95 |</p><p class="n-src">| Rain barrel | 60 |</p><p class="n-src">| **Total** | **335** |</p></div>
                 <div class="b-after">
                   <table class="n-table">
                     <thead><tr><th scope="col">Item</th><th scope="col">Cost</th></tr></thead>
@@ -164,6 +166,7 @@
                   <li>Does lavender survive the shady end?</li>
                   <li>Do we need a permit for the rain barrel?</li>
                 </ul>
+                <div class="b-live" aria-hidden="true"><p class="n-src">- [ ] Does lavender survive the shady end?</p><p class="n-src">- [ ] Do we need a permit for the rain barrel?</p></div>
                 <ul class="n-ul n-tasks b-after">
                   <li><span class="box" aria-hidden="true"></span>Does lavender survive the shady end?</li>
                   <li><span class="box" aria-hidden="true"></span>Do we need a permit for the rain barrel?</li>
@@ -175,16 +178,27 @@
             <!-- Sidebar: the OWLA 5.0 chat -->
             <div class="side" role="region" aria-label="OWLA chat">
               <div class="thread" data-thread>
+                <!-- The empty chat: OWLA's name and the latest chats; hidden once a message is sent -->
+                <div class="home" data-home>
+                  <div class="home-brand"><span class="home-bird"><svg width="18" height="18" aria-hidden="true"><use href="#bird"/></svg></span><span class="home-name">OWLA Butler</span></div>
+                  <div class="home-label">Recent chats</div>
+                  <div class="home-rows" aria-hidden="true">
+                    <span class="home-row"><span>Watering plan for July</span><span class="home-date">Yesterday</span></span>
+                    <span class="home-row"><span>Compare herb varieties</span><span class="home-date">Mon</span></span>
+                    <span class="home-row"><span>Permit questions</span><span class="home-date">12 Dec</span></span>
+                    <span class="home-row home-all">All chats</span>
+                  </div>
+                </div>
                 <div class="msg-user" data-user>Turn the budget into a table with a total row.</div>
-                <div class="msg-label" data-label>OWLA</div>
-                <p class="stream" data-stream hidden><span class="stream-dot" aria-hidden="true"></span><span data-elapsed>Thinking · 0 s</span></p>
-                <p class="activity" data-activity><span>Using read note…</span> <span>Using propose edit…</span></p>
-                <p class="msg-reply" data-reply>I’ve set up a pending edit that turns the Budget section into a table with a <strong>Total</strong> row of 335. Your note changes only once you accept it.</p>
+                <p class="stream" data-stream hidden><span class="stream-dot" aria-hidden="true"></span><span class="stream-label" data-elapsed>Thinking · 0 s</span></p>
+                <p class="activity" data-activity><svg width="10" height="10" aria-hidden="true"><use href="#i-caret"/></svg><span data-activity-label>Sources &amp; activity</span></p>
+                <div class="msg-reply" data-reply>I turned the Budget section into a table and added a <strong>Total</strong> row of 335.</div>
                 <div class="card" data-card data-state="pending">
-                  <div class="card-head"><span class="card-title" data-card-title>Pending changes</span><span class="pill" data-pill>Pending</span></div>
-                  <div class="card-path" data-card-path>Projects/Garden Redesign.md</div>
+                  <div class="card-head"><span class="card-title" data-card-title>Garden Redesign.md</span><span class="pill" data-pill>Pending</span></div>
+                  <div class="card-path" data-card-path>Projects</div>
                   <p class="card-reason" data-card-reason>Budget as a table with a total row</p>
                   <p class="card-problem" data-card-problem hidden></p>
+                  <p class="card-summary" data-card-summary></p>
                   <div class="wdiff" data-wdiff></div>
                   <div class="card-actions" data-actions>
                     <button type="button" class="act act-accept" data-act="accept">Accept</button>
@@ -196,9 +210,9 @@
                 <div class="crow" data-row data-state="applied" hidden>
                   <span class="crow-main">
                     <svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg>
-                    <span class="crow-text"><span class="crow-path" data-row-path>Projects/Garden Redesign.md</span><span class="crow-line"><span class="pill" data-row-pill>Applied</span><span data-row-status>Edited · +33 −9 words</span></span></span>
+                    <span class="crow-text"><span class="crow-path" data-row-path>Projects/Garden Redesign.md</span><span class="crow-line"><span class="pill" data-row-pill>Applied</span><span data-row-status>+24 −3 words</span></span></span>
                   </span>
-                  <button type="button" class="act act-small" data-act="undo">Undo</button>
+                  <button type="button" class="undo-icon" data-act="undo" aria-label="Undo the accepted edit" title="Undo"><svg width="16" height="16" aria-hidden="true"><use href="#i-undo"/></svg></button>
                 </div>
               </div>
               <div class="composer">
@@ -227,22 +241,22 @@
       <li class="walk-step" data-step="ask">
         <div class="cap">
         <h3>Ask in the sidebar</h3>
-        <p>OWLA already has the note you are looking at, including text you have not saved yet and whatever you selected. Enter sends; Shift+Enter starts a new line. The box grows with what you type.</p></div>
+        <p>An empty chat opens on your latest chats. OWLA already has the note you are looking at, including text you have not saved yet and whatever you selected. Enter sends; Shift+Enter starts a new line. The box grows with what you type.</p></div>
       </li>
       <li class="walk-step" data-step="work">
         <div class="cap">
         <h3>It reads before it writes</h3>
-        <p>Each tool call shows up as it happens, under a timer that reads Thinking, then Writing. Send turns into Stop while the reply runs. The model reaches your vault only through OWLA's tools, and an edit needs a note it has already read.</p></div>
+        <p>A timer reads Thinking, then Writing, and the tool calls collect in a folded line under it. Send turns into Stop. As the reply comes into focus, the new lines already show in your note, read-only, so you can follow the edit while it is written. The model reaches your vault only through OWLA's tools, and an edit needs a note it has already read.</p></div>
       </li>
       <li class="walk-step" data-step="staged">
         <div class="cap">
         <h3>The edit waits in your note</h3>
-        <p>Removed text is struck through in red and new text is green, right in the editor. The card in the sidebar shows the same change word by word and counts it: +33&nbsp;−9 words. Nothing is final yet.</p></div>
+        <p>Removed text is struck through in red and new text is green, right in the editor. The card in the sidebar is named after the note, shows the same change word by word, and gets a one-line summary from Smart Assist. Nothing is final yet.</p></div>
       </li>
       <li class="walk-step" data-step="decided">
         <div class="cap">
         <h3>Accept keeps it, Undo takes it back</h3>
-        <p>After Accept the card shrinks to one line that keeps an Undo button for the rest of the session. Decline puts back the snapshot taken before the change. If the note changed in the meantime, the card says the edit is out of date instead of writing over your text.</p></div>
+        <p>After Accept the card folds into one Applied line with the word count, +24&nbsp;−3, and an Undo button that stays for the rest of the session. Decline puts back the snapshot taken before the change. If the note changed in the meantime, the card says the edit is out of date instead of writing over your text.</p></div>
       </li>
       <li class="walk-step" data-step="play">
         <div class="cap">
@@ -264,11 +278,11 @@
         <h3>The composer</h3>
         <div class="spec-win composer-spec" aria-hidden="true">
           <div class="ex-user"><span>Summarise the attached files and cite their filenames.</span><span class="hover-acts"><span title="Copy">Copy</span><span title="Edit and resend">Edit</span></span></div>
-          <p class="stream is-still"><span class="stream-dot"></span><span data-spec-elapsed>Writing · 7 s</span></p>
+          <p class="stream is-still"><span class="stream-dot"></span><span class="stream-label" data-spec-elapsed>Writing · 7 s</span></p>
           <div class="ex-lines"><i></i><i></i><i class="short"></i></div>
           <span class="jump"><svg width="14" height="14"><use href="#i-down"/></svg></span>
           <div class="cbox">
-            <div class="composer-input"><span class="ph">Message OWLA Butler</span></div>
+            <div class="composer-input"><span class="ph">Ask about your note, or paste a screenshot…</span></div>
             <div class="cfoot"><span class="cmodels"><span class="cpill">gpt-6.3-astra</span><span class="cpill">high</span></span><span class="cacts"><span class="cplus"><svg width="14" height="14"><use href="#i-plus"/></svg></span><span class="csend is-stop"><svg width="12" height="12"><use href="#i-stop"/></svg></span></span></div>
           </div>
         </div>
@@ -294,8 +308,8 @@
           <div class="bulk" aria-hidden="true"><span>2 edits pending</span><span class="act act-small act-accept">Accept all</span><span class="act act-small">Decline all</span></div>
           <div role="tabpanel" aria-labelledby="cs-pending" class="state-panel">
             <div class="card" data-state="pending">
-              <div class="card-head"><span class="card-title">Pending changes</span><span class="pill">Pending</span></div>
-              <div class="card-path">Garden/Herb Bed.md</div>
+              <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Pending</span></div>
+              <div class="card-path">Garden</div>
               <p class="card-reason">Open questions as tasks</p>
               <div class="wdiff">- <ins>[ ] </ins>Does lavender survive the shady end?
 - <ins>[ ] </ins>Do we need a permit for the rain barrel?</div>
@@ -303,29 +317,29 @@
             </div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-applied" class="state-panel" hidden>
-            <div class="crow" data-state="applied"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Applied</span><span>Edited · +21 −17 words</span></span></span></span><span class="act act-small">Undo</span></div>
+            <div class="crow" data-state="applied"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Applied</span><span>+4 −0 words</span></span></span></span><button type="button" class="undo-icon" tabindex="-1" aria-hidden="true"><svg width="16" height="16"><use href="#i-undo"/></svg></button></div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-declined" class="state-panel" hidden>
-            <div class="crow" data-state="declined"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Declined</span><span>Edit declined</span></span></span></span></div>
+            <div class="crow" data-state="declined"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Declined</span></span></span></span></div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-stale" class="state-panel" hidden>
             <div class="card" data-state="stale">
-              <div class="card-head"><span class="card-title">Pending changes</span><span class="pill">Out of date</span></div>
-              <div class="card-path">Garden/Herb Bed.md</div>
-              <p class="card-problem">The note changed since this edit was proposed. Accepting may be refused; ask for a fresh edit if it is.</p>
+              <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Out of date</span></div>
+              <div class="card-path">Garden</div>
+              <p class="card-problem">The note changed after this edit was proposed.</p>
               <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
             </div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-failed" class="state-panel" hidden>
             <div class="card" data-state="failed">
-              <div class="card-head"><span class="card-title">Pending changes</span><span class="pill">Failed</span></div>
-              <div class="card-path">Garden/Herb Bed.md</div>
+              <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Failed</span></div>
+              <div class="card-path">Garden</div>
               <p class="card-problem">The note changed since this proposal. Ask for a fresh edit; your newer text was preserved.</p>
               <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
             </div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-undone" class="state-panel" hidden>
-            <div class="crow" data-state="undone"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Undone</span><span>Edit undone</span></span></span></span></div>
+            <div class="crow" data-state="undone"><span class="crow-main"><svg width="14" height="14" aria-hidden="true"><use href="#i-file"/></svg><span class="crow-text"><span class="crow-path">Garden/Herb Bed.md</span><span class="crow-line"><span class="pill">Undone</span></span></span></span></div>
           </div>
         </div>
         <ul class="facts">
@@ -345,11 +359,11 @@
       </div>
       <div class="assist-grid">
         <div class="spec-win assist-spec" aria-hidden="true">
-          <div class="as-head"><span>OWLA</span><span class="as-tldr"><svg width="10" height="10"><use href="#i-caret"/></svg> TL;DR</span></div>
+          <div class="as-head"><span class="as-tldr"><svg width="10" height="10"><use href="#i-caret"/></svg> TL;DR</span></div>
           <div class="ex-lines"><i></i><i></i><i></i><i class="short"></i></div>
           <div class="card" data-state="pending">
-            <div class="card-head"><span class="card-title">Pending changes</span><span class="pill">Pending</span></div>
-            <div class="card-path">Garden/Herb Bed.md</div>
+            <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Pending</span></div>
+            <div class="card-path">Garden</div>
             <p class="card-reason">Turn the note into a shopping list</p>
             <div class="as-risk"><b>This edit may be destructive</b><ul><li>Removes 2 headings</li><li>Removes 3 links</li></ul></div>
             <p class="as-summary">Replaces the plan and budget with a single shopping list.</p>
@@ -386,9 +400,11 @@
     <div class="also">
       <h3>Also in 5.0</h3>
       <dl class="native">
-        <div><dt>Chat history</dt><dd>A history panel to search, rename and delete chats, saved automatically while Keep chat history is on.</dd></div>
+        <div><dt>A sidebar without a header</dt><dd>An empty chat opens on OWLA's name and your three latest chats. New chat and Chat history sit at the top of the + menu, and New chat is also a command you can give a hotkey. The sidebar stops shrinking at 320 px while OWLA is its open tab.</dd></div>
+        <div><dt>Chat history</dt><dd>A history panel that fills the chat area, to search, rename and delete chats, or delete all of them after a confirmation. Chats save themselves while Keep chat history is on.</dd></div>
         <div><dt>Mentions</dt><dd>Type @ in the composer to attach notes and folders without leaving your draft.</dd></div>
         <div><dt>Tools and thinking</dt><dd>Tool calls and thinking blocks fold away, so the conversation stays in view.</dd></div>
+        <div><dt>Ink settle</dt><dd>Streamed text comes into focus, the Thinking and Writing label carries a light sweep, and new cards rise into place once. General → Reduce motion turns all of it off for OWLA alone; your system setting is always respected too.</dd></div>
         <div><dt>Image search</dt><dd>Off by default, desktop only, and turned on only after a notice that says what leaves your computer. The assistant then searches Openverse and Wikimedia Commons for openly licensed images and stages one in a note, with an attribution line under it. The image file and the note change are saved only when you accept.</dd></div>
         <div><dt>Welcome dialog</dt><dd>On install, and after each major or minor update, five short pages: how OWLA works, usage limits, data and privacy, the Smart Assist switches, and what is new. Patch updates skip it, and one checkbox turns it off for updates.</dd></div>
       </dl>
@@ -412,16 +428,16 @@
       <div class="obs theme-dark" data-obs aria-hidden="true">
         <div class="obs-side">
           <div class="obs-user">Make the open questions tasks I can tick off.</div>
-          <p class="obs-reply">I’ve staged an edit that turns both open questions into tasks.</p>
+          <p class="obs-reply">I turned both open questions into tasks.</p>
           <div class="owla-edit-card" data-state="pending">
-            <div class="owla-edit-header"><span class="owla-edit-title">Pending changes</span><span class="owla-state-pill">Pending</span></div>
-            <div class="owla-edit-path">Garden/Herb Bed.md</div>
+            <div class="owla-edit-header"><span class="owla-edit-title">Herb Bed.md</span><span class="owla-state-pill">Pending</span></div>
+            <div class="owla-edit-path">Garden</div>
             <p>Open questions as tasks</p>
             <div class="owla-word-diff">- <ins class="owla-diff-add">[ ] </ins>Does lavender survive the shady end?
 - <ins class="owla-diff-add">[ ] </ins>Do we need a permit for the rain barrel?</div>
-            <div class="owla-edit-actions"><span class="obs-btn mod-cta">Accept</span><span class="obs-btn">Decline</span></div>
+            <div class="owla-edit-actions"><span class="obs-btn mod-cta">Accept</span><span class="obs-btn">Decline</span><span class="obs-btn">View diff</span></div>
           </div>
-          <div class="owla-composer-wrap"><span class="owla-composer">Ask about your note…</span><span class="owla-send"><svg width="14" height="14"><use href="#i-up"/></svg></span></div>
+          <div class="owla-composer-wrap"><span class="owla-composer">Ask about your note, or paste a screenshot…</span><span class="owla-send"><svg width="14" height="14"><use href="#i-up"/></svg></span></div>
         </div>
       </div>
       <figcaption class="small muted">The sample sidebar is drawn with OWLA's own card and composer rules, using Obsidian's theme variables filled with Obsidian's default values. Change the two settings Obsidian puts under Appearance and the sidebar follows, as it does in the app.</figcaption>
