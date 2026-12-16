@@ -56,6 +56,8 @@ p { margin: 0 0 1em; }
 .small { font-size: .9rem; }
 
 .wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+/* Wide windows: the column grows with the window up to 1600 px; text blocks keep their own line-length caps. */
+@media (min-width: 1480px) { .wrap { max-width: min(82vw, 1600px); } }
 @media (min-width: 720px) { .wrap { padding: 0 32px; } }
 .narrow { max-width: 820px; }
 
@@ -612,6 +614,28 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .assist-where p { margin: 0; color: var(--muted); }
 .also { margin-top: 72px; padding-top: 40px; border-top: 1px solid var(--line); }
 .also .native { margin-top: 12px; }
+.measured { margin-top: 72px; padding-top: 40px; border-top: 1px solid var(--line); }
+.measured h3 { font-size: 1.35rem; letter-spacing: -.02em; margin-bottom: 8px; }
+.measured > p { color: var(--muted); max-width: 46rem; margin: 0 0 24px; }
+.perf-scroll { overflow-x: auto; }
+.perf { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: .95rem; }
+.perf th, .perf td { text-align: left; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.perf thead th { font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; border-bottom-color: var(--text); }
+.perf tbody th { font-weight: 600; width: 36%; }
+.perf td { font-variant-numeric: tabular-nums; width: 32%; }
+.perf td:last-child { font-weight: 600; }
+.perf td.na { color: var(--faint); font-weight: 400; }
+@media (max-width: 559px) {
+  .perf { min-width: 0; }
+  .perf thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .perf tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .perf th, .perf td { display: block; padding: 0; border: 0; }
+  .perf td { width: auto; }
+  .perf tbody th { grid-column: 1 / -1; width: auto; margin-bottom: 2px; }
+  .perf td::before { display: block; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .perf td:nth-of-type(1)::before { content: "4.0"; }
+  .perf td:nth-of-type(2)::before { content: "5.0"; }
+}
 @media (min-width: 820px) { .also .native { grid-template-columns: 1fr 1fr; column-gap: 56px; } }
 
 /* ---------- Native to Obsidian ---------- */
