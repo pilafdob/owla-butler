@@ -3957,6 +3957,7 @@ export class ButlerView extends ItemView {
  // whether OpenCode refused that model for its hosting region.
  let route:CodexRoute|undefined;
  if(!autoProvider&&!this.butler.isProviderConnected(this.butler.activeProvider)){new Notice(CONNECT_FIRST);return;}
+ if(this.historyPanel?.isOpen())this.historyPanel.close();
  if(this.butler.fallbackActive){
   await this.butler.probePrimaryQuota();
   this.butler.applyFallback();
