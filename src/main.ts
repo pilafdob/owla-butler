@@ -6,7 +6,7 @@ import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
-import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
+import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
 import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
@@ -210,6 +210,8 @@ export default class Butler extends Plugin {
   } catch (e) {
    this.pendingLoadError = friendlyError(e);
   }
+  this.cleanupChats();
+  if(typeof window!=='undefined'&&window.setInterval)this.registerInterval(window.setInterval(()=>this.cleanupChats(),86_400_000));
   this.routingHistory=loadRoutingHistory(this.vaultStorage());
   reloadRoutingCalibration(this.routingCalibrationPath());
   this.organization=new Organization(this.app,()=>this.vaultStorage(),()=>this.vaultBasePath(),
@@ -985,6 +987,10 @@ export default class Butler extends Plugin {
  }
  /** Optional per-vault calibration override, kept in OWLA's private storage beside the routing history. */
  routingCalibrationPath(){return join(this.vaultStorage(),'routing-calibration.json');}
+ cleanupChats(){
+  const days=this.prefs.deleteChatsAfterDays;
+  if(days)new ChatStore(this.vaultStorage()).cleanup(days,this.view?.currentChatId??null);
+ }
  vaultStorage(){return join(this.prefs.storageRoot||DEFAULT_STORAGE,'vaults',vaultStorageKey(this.vaultBasePath()||this.app.vault.getName()));}
  automaticLinksEnabled(){
   if(!this.settingsTab)return false;
@@ -2053,7 +2059,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
-  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.enteredCards.clear();this.clearWarmup();
+  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
@@ -2223,9 +2229,10 @@ export class ButlerView extends ItemView {
  }
  private readonly archivedChanges=new WeakMap<EditBatch|RemovalReview,EditRecord>();
  private savedThrough?:ChatMessage;
+ private lastMessageAt?:string;
  private saveCardChanges(){
   if(!this.currentChatId||!this.savedThrough||this.history.at(-1)!==this.savedThrough)return;
-  try{this.chatStore().saveAuto('',this.history,this.currentChatId);}
+  try{this.chatStore().saveAuto('',this.history,this.currentChatId,false,this.lastMessageAt);this.butler.cleanupChats?.();}
   catch(error){new Notice(friendlyError(error));}
  }
  private archiveDecision(change:EditBatch|RemovalReview,status:EditRecord['status']){
@@ -2332,11 +2339,11 @@ export class ButlerView extends ItemView {
    try{
     if(currentId){
      // Store the newest turns too (Keep chat history may be off), then mark the chat as the user's own.
-     this.chatStore().saveAuto(newTitle,this.history,currentId);
+     this.chatStore().saveAuto(newTitle,this.history,currentId,false,this.lastMessageAt);
      this.setChatTitle(currentId,newTitle);
      new Notice(existing?.title===newTitle?'Chat saved locally. Attachments are saved as references only.':'Chat renamed locally.');
     }else{
-     this.currentChatId=this.chatStore().save(newTitle,this.history).id;
+     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();
      new Notice('Chat saved locally. Attachments are saved as references only.');
     }
     this.savedThrough=this.history.at(-1);
@@ -2351,7 +2358,7 @@ export class ButlerView extends ItemView {
   if(!this.newChat())return;
   if(this.historyPanel?.isOpen())this.historyPanel.close(false);
   if(draft)this.restoreDraft(draft);
-  this.currentChatId=chat.id;
+  this.currentChatId=chat.id;this.lastMessageAt=chat.lastMessageAt;
   this.history=chat.messages.map(m=>({...m}));
   this.savedThrough=this.history.at(-1);
   this.clearNoteSuggestions();
@@ -2378,7 +2385,7 @@ export class ButlerView extends ItemView {
  toggleHistory(){if(this.historyPanel?.isOpen())this.historyPanel.close();else this.historyPanel?.open();}
  /** Replaces a saved chat's title; a later Smart Assist feature can call this hook. */
  setChatTitle(id:string,title:string,automatic=false):SavedChat{
-  const chat=this.chatStore().rename(id,title,automatic);
+  const chat=this.chatStore().rename(id,title,automatic);this.butler.cleanupChats?.();
   this.historyPanel?.refresh();
   return chat;
  }
@@ -2401,8 +2408,8 @@ export class ButlerView extends ItemView {
  private autoSaveCurrentChat(editedFirst:boolean){
   if(!this.butler.prefs.keepChatHistory)return;
   try{
-   const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst);
-   this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);
+   const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst,this.lastMessageAt);
+   this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);this.butler.cleanupChats?.();
    if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
   }catch(error){new Notice(friendlyError(error));}
  }
@@ -4876,7 +4883,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}
@@ -5477,6 +5484,10 @@ class ButlerSettingsTab extends PluginSettingTab {
    }));
   }},
   {name:'Keep chat history',desc:'Save each finished chat automatically under its first message (up to 60 characters). At 20 chats the oldest auto-saved chat is dropped; chats you rename or save manually are kept. Off: nothing is saved automatically and Save chat renames the current chat.',visible:general(),render:setting=>{setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.keepChatHistory).onChange(async value=>{this.butler.prefs.keepChatHistory=value;await this.butler.save();}));}},
+  {name:'Delete chats after',desc:'Saved chats whose last message is older than this are deleted automatically.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>{
+   for(const days of CHAT_RETENTION_DAYS)dropdown.addOption(String(days),days?days+' days':'Never');
+   dropdown.setValue(String(this.butler.prefs.deleteChatsAfterDays)).onChange(async value=>{this.butler.prefs.deleteChatsAfterDays=Number(value);await this.butler.save();});
+  });}},
   {name:'Plugin Interconnectivity',desc:'Let OWLA work with other plugins enabled in this vault. With Canvas, Bases and Excalidraw it can read, see and propose changes to canvases, bases and drawings, and create new ones. With the Pilafdob plugins it can look up and propose changes to Nicons icons, Pinup pins, and Folder and Graphs Plus graph options. You review each change before it is applied.',visible:general(),render:setting=>{
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.pluginInterconnectivity).onChange(async enabled=>{
     try{await this.butler.setPluginInterconnectivity(enabled);}

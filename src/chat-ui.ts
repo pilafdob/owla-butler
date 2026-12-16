@@ -7,6 +7,7 @@ export interface ChatSummary{
  title:string;
  created:string;
  updated:string;
+ lastMessageAt?:string;
  truncated?:boolean;
  messages:readonly SavedMessage[];
 }

@@ -5,6 +5,7 @@ import {record} from './validation';
 import type {FallbackChoice,ProviderId} from './provider';
 import {sanitizeModelUnavailability,type ModelUnavailabilityEntry} from './opencode-availability';
 import {pdfSelectionChipLabel,type SelectionItem} from './pdf-selection';
+export const CHAT_RETENTION_DAYS:readonly number[]=[0,7,14,30,60,90,180,365];
 export type DiffView='highlights'|'none'|'split';
 export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
@@ -60,6 +61,7 @@ export interface ButlerSettings {
  pluginInterconnectivity:boolean;
  /** Keep chat history: auto-save each finished chat instead of requiring a manual save. */
  keepChatHistory:boolean;
+ deleteChatsAfterDays:number;
  /** Image search through Openverse and Wikimedia Commons. Off until the user accepts the privacy notice. */
  imageSearch:boolean;
  /** Vault folder for downloaded images; '' uses Obsidian's attachment location. */
@@ -113,6 +115,7 @@ export const DEFAULTS:ButlerSettings={
  webSearch:true,
  pluginInterconnectivity:false,
  keepChatHistory:true,
+ deleteChatsAfterDays:0,
  imageSearch:false,
  imageFolder:'',
  imageRestrictedLicenses:false,
@@ -200,6 +203,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
    webSearch:data.webSearch!==false,
    pluginInterconnectivity:data.pluginInterconnectivity===true,
    keepChatHistory:data.keepChatHistory!==false,
+   deleteChatsAfterDays:typeof data.deleteChatsAfterDays==='number'&&CHAT_RETENTION_DAYS.includes(data.deleteChatsAfterDays)?data.deleteChatsAfterDays:0,
    imageSearch:data.imageSearch===true,
    imageFolder:string('imageFolder').trim().replace(/^\/+|\/+$/g,''),
    imageRestrictedLicenses:data.imageRestrictedLicenses===true
