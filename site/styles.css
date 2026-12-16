@@ -612,7 +612,8 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 @media (min-width: 960px) {
   .qa-menus { border-top: 0; background: transparent; padding: 16px 16px 16px 0; display: flex; align-items: flex-start; gap: 6px; justify-self: end; }
   .qa-ctx, .qa-sub { box-shadow: 0 12px 28px -12px var(--shadow-col); }
-  .qa-ctx { width: 174px; flex: none; }
+  .qa-ctx { width: 196px; flex: none; }
+  .qa-parent span { white-space: nowrap; }
   .qa-ctx-item { display: block; }
   .qa-ctx .qa-sep { display: block; }
   .qa-parent { min-height: 30px; }

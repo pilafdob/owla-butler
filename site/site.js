@@ -610,8 +610,18 @@
 
     var openWins = [];
     var zTop = 10;
-    var cascade = [{ left: 24, top: 204 }, { left: 66, top: 136 }, { left: 108, top: 258 }];
-    var cascadeIdx = 1;
+    // Windows open just below the selected paragraph, stepped down and to the right like
+    // windows opened one after another, so every header stays visible and the selection stays readable.
+    var cascadeIdx = 0;
+    var slotPos = function (i) {
+      var sel = qaRegions.sel;
+      var base = sel ? sel.offsetTop + sel.offsetHeight + 14 : 200;
+      var step = i % 3;
+      var maxLeft = Math.max(12, qaWorkspace.clientWidth - 344 - 12);
+      return { left: Math.min(24 + step * 172, maxLeft), top: base + step * 46 };
+    };
+    var firstWin = qaLayer && qaLayer.querySelector('.qa-mini');
+    if (firstWin) { var p0 = slotPos(0); firstWin.style.left = p0.left + 'px'; firstWin.style.top = p0.top + 'px'; cascadeIdx = 1; }
 
     var announce = function (msg) { if (qaStatus) qaStatus.textContent = msg; };
     var updateResetVisibility = function () {
@@ -950,7 +960,7 @@
         evicted = openWins[0];
         removeWin(evicted, false);
       }
-      var pos = cascade[cascadeIdx % cascade.length];
+      var pos = slotPos(cascadeIdx);
       cascadeIdx += 1;
       var winEl = document.createElement('div');
       winEl.className = 'qa-mini is-entering';
@@ -958,8 +968,7 @@
       winEl.dataset.qaState = 'working';
       winEl.setAttribute('role', 'region');
       winEl.setAttribute('aria-label', spec.title + ' mini window');
-      var maxLeft = Math.max(12, qaWorkspace.clientWidth - 360);
-      winEl.style.left = Math.min(pos.left, maxLeft) + 'px';
+      winEl.style.left = pos.left + 'px';
       winEl.style.top = pos.top + 'px';
       winEl.innerHTML =
         '<div class="qa-mini-head" data-qa-drag>' +
@@ -979,7 +988,13 @@
         '</div>';
       winEl.querySelector('.qa-mini-title').textContent = spec.title;
       winEl.querySelector('[data-qa-close]').setAttribute('aria-label', 'Close ' + spec.title);
-      qaLayer.appendChild(winEl);
+      // On phones the windows stack under the menu: put the newest first and bring it into view.
+      if (narrowQa.matches) {
+        qaLayer.insertBefore(winEl, qaLayer.firstChild);
+        winEl.scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
+      } else {
+        qaLayer.appendChild(winEl);
+      }
 
       var win = { id: id, spec: spec, el: winEl, state: 'working', timer: 0, doneTimer: 0 };
       if (spec.kind === 'edit') {
