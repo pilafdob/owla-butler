@@ -1521,6 +1521,10 @@ export class ButlerView extends ItemView {
  async onOpen(){
   this.syncSidebar();
   this.registerEvent(this.app.workspace.on('layout-change',()=>this.syncSidebar()));
+  // Switching sidebar tabs shows or hides this leaf through its inline display style, without a layout change.
+  // A MutationObserver sees that even while the window is in the background and paints no frames.
+  const win=this.contentEl.ownerDocument.defaultView,leafEl=this.contentEl.closest<HTMLElement>('.workspace-leaf');
+  if(win?.MutationObserver&&leafEl){const observer=new win.MutationObserver(()=>this.syncSidebar());observer.observe(leafEl,{attributes:true,attributeFilter:['style']});this.register(()=>observer.disconnect());}
   this.butler.view=this;this.contentEl.empty();this.contentEl.addClass('owla-root');
   // Windows mtime has millisecond granularity: a same-ms same-size edit could
   // alias the cache key. Every change Obsidian sees invalidates that file.
