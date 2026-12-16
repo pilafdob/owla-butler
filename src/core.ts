@@ -120,7 +120,7 @@ export const DEFAULTS:ButlerSettings={
  imageFolder:'',
  imageRestrictedLicenses:false,
  visualScreenshots:true,
- diffView:'none',
+ diffView:'highlights',
  storageRoot:'',
  excludedFolders:''
 };
@@ -163,7 +163,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
   smartAssistProvider:data.smartAssistProvider==='automatic'?'automatic':providers.find(id=>id===data.smartAssistProvider)??'',
   smartAssistModel:string('smartAssistModel'),
   smartAssistEffort:string('smartAssistEffort'),
-  diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
+  diffView:value==null?DEFAULTS.diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
   storageRoot:string('storageRoot'),
   excludedFolders:string('excludedFolders'),
   visualScreenshots:data.visualScreenshots!==false,
@@ -238,6 +238,7 @@ export const PLATFORM_SETTINGS=['smartAssistProvider','smartAssistModel','smartA
 export const platformKey=():string=>process.platform==='darwin'?'mac':process.platform==='win32'?'windows':process.platform;
 /** Settings for this platform: its own AI settings, seeded from the shared top level until it has saved once. */
 export function readSettings(value:unknown,platform=platformKey()):ButlerSettings{
+ if(value==null)return migrateSettings(value);
  const data=record(value),own=record(record(data.platforms)[platform]);
  // A platforms block is only ever written by schema 3+, so its presence keeps
  // the modern fields readable even when the top-level version was lost in sync.
