@@ -565,7 +565,8 @@ test('note-changing work avoids models with unproven OWLA tools unless the paid 
 });
 
 test('privacy mode still gives Apple’s model the request, and distinct requests are not served one cached route',async()=>{
- const {routeAcrossProviders,clearRoutingCache}=await import('../src/auto-route');
+ const {routeAcrossProviders,clearRoutingCache,setDistilledRouterDisabledForTests}=await import('../src/auto-route');
+ setDistilledRouterDisabledForTests(true);
  const {setAskFoundationModelsForTests,setFoundationModelsCLIOverrideForTests,buildRoutingContext}=await import('../src/routing');
  const seen:string[]=[];
  setFoundationModelsCLIOverrideForTests(true);
@@ -584,6 +585,35 @@ test('privacy mode still gives Apple’s model the request, and distinct request
   await routeAcrossProviders(first,list,entries,'codex',new AbortController().signal,ctx(first));
   await routeAcrossProviders(second,list,entries,'codex',new AbortController().signal,ctx(second));
   assert.deepEqual(seen,[first,second]);
+ }finally{
+  setDistilledRouterDisabledForTests(false);
+  setAskFoundationModelsForTests(null);
+  setFoundationModelsCLIOverrideForTests(null);
+  clearRoutingCache();
+ }
+});
+
+test('the distilled router settles confident requests without Apple’s model and does not trust its tool guess',async()=>{
+ const {routeAcrossProviders,clearRoutingCache,distilledTaskClass,DISTILLED_MIN_CONFIDENCE}=await import('../src/auto-route');
+ const {setAskFoundationModelsForTests,setFoundationModelsCLIOverrideForTests}=await import('../src/routing');
+ let asked=0;
+ setFoundationModelsCLIOverrideForTests(true);
+ setAskFoundationModelsForTests(async()=>{asked++;return '{"difficulty":3,"kind":"synthesis","tools":true,"effort":"medium"}';});
+ clearRoutingCache();
+ try{
+  const ctx={attachments:[],activeNote:true,selections:0,recentMessages:0,previousImages:0,previousPdfs:0,webSearch:false};
+  // A German edit command the regex fast path used to call a lookup.
+  const edit=distilledTaskClass('mach aus der Liste eine Tabelle',ctx as any);
+  assert.ok(edit.confidence>=DISTILLED_MIN_CONFIDENCE);
+  assert.equal(edit.task.kind,'edit');
+  assert.equal(edit.task.tools,true);
+  // A standalone question keeps tools off even though the router guesses yes.
+  const question=distilledTaskClass('What is the capital of Austria?',{...ctx,activeNote:false} as any);
+  assert.equal(question.task.tools,false);
+  const list=offers(80,80);
+  const route=await routeAcrossProviders('mach aus der Liste eine Tabelle',list,autoEntries(list,false),'codex',new AbortController().signal,ctx as any);
+  assert.equal(route.task.kind,'edit');
+  assert.equal(asked,0);
  }finally{
   setAskFoundationModelsForTests(null);
   setFoundationModelsCLIOverrideForTests(null);

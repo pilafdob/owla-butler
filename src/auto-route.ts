@@ -28,6 +28,7 @@ import type {ProviderId,ProviderModel} from './provider';
 import {PROVIDER_IDS,PROVIDER_NAMES} from './provider';
 import type {UsageSnapshot} from './usage';
 import {opencodeGoUsage,usageWindows} from './usage';
+import {predictDistilledTask} from './distilled-router';
 import {codexReplacement,currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
 import {
  askFoundationModels,
@@ -481,6 +482,18 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
   tools:hasEditWords||nonImageAttachments>0||fallbackKind==='edit'||fallbackKind==='organisation',
   effort:fallbackEffort,
  },prompt,context,{trustTools:true});
+}
+
+/** Confidence above which the distilled router's task kind is used without Apple's model. */
+export const DISTILLED_MIN_CONFIDENCE=0.65;
+let distilledDisabledForTests=false;
+/** Tests that exercise Apple's model path switch the distilled router off. */
+export function setDistilledRouterDisabledForTests(disabled:boolean):void{distilledDisabledForTests=disabled;}
+
+/** Task class from the distilled local router, with tools and writes decided by calibrateTask. */
+export function distilledTaskClass(prompt:string,context?:RoutingContext):{task:TaskClass;confidence:number}{
+ const p=predictDistilledTask(prompt,context??{});
+ return {task:calibrateTask({difficulty:p.difficulty,kind:p.kind,tools:p.tools,effort:p.effort},prompt,context),confidence:p.confidence};
 }
 
 /**
@@ -990,6 +1003,20 @@ export async function routeAcrossProviders(
  const thorough=context?.thorough===true;
  const mode=context?.routingMode;
 
+ // The distilled local router decides first when it is confident: on an
+ // independent EN/DE evaluation it chose the task kind correctly far more often
+ // than the regex fast path below. Its tool guess is not trusted (it says yes
+ // almost always), so calibrateTask keeps it only for vault-directed requests.
+ if(!thorough){
+  const distilled=distilledDisabledForTests?null:distilledTaskClass(prompt,context);
+  if(distilled&&distilled.confidence>=DISTILLED_MIN_CONFIDENCE){
+   const route=pickRoute(entries,offers,distilled.task,home,nowSec,context,mode,history);
+   const result={...route,task:distilled.task,classifier:'heuristic' as const};
+   rememberRoute(cacheKey,{result,createdAt:nowMs,usageSnapshot:currentUsage},nowMs);
+   return result;
+  }
+ }
+
  // Try fast local heuristic first when not in thorough mode (B3). Local
  // classification has no length limit, so a long but clear-cut request is
  // settled here instead of failing the on-device path below.
@@ -1005,7 +1032,9 @@ export async function routeAcrossProviders(
 
  // Meaningful fallback when FM CLI is unavailable (Windows/Linux or missing binary, B4).
  if(!hasFoundationModelsCLI()){
-  const fallbackTask=heuristicTaskClass(prompt,context,true)!;
+  // Without the on-device model, the distilled router beats the regex fallback
+  // even at low confidence, except in thorough mode, which keeps its old path.
+  const fallbackTask=thorough||distilledDisabledForTests?heuristicTaskClass(prompt,context,true)!:distilledTaskClass(prompt,context).task;
   const route=pickRoute(entries,offers,fallbackTask,home,nowSec,context,mode,history);
   const result={...route,task:fallbackTask,classifier:'heuristic' as const};
   rememberRoute(cacheKey,{result,createdAt:nowMs,usageSnapshot:currentUsage},nowMs);
