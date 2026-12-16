@@ -163,10 +163,10 @@ test('tool activity groups repeated calls and labels one call versus several',()
   {name:'search_vault',count:1},
  ]);
  assert.deepEqual(groupToolCalls([]),[]);
- assert.equal(toolSummaryLabel('read_note',1),'Used read_note');
+ assert.equal(toolSummaryLabel('read_note',1),'Read note');
  assert.equal(toolSummaryLabel('read_note',3),'Read note ×3');
  assert.equal(toolSummaryLabel('search_vault',2),'Search vault ×2');
- assert.equal(toolSummaryLabel('read_note',2,true),'Used 2 tools');
+ assert.equal(toolSummaryLabel('propose_edit',1),'Propose edit');
 });
 
 test('thinking time ends at the first streamed text and is never negative',()=>{

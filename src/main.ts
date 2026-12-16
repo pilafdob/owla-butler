@@ -4054,7 +4054,7 @@ export class ButlerView extends ItemView {
   const groups=groupToolCalls(toolBlocks);
   for(const group of groups){
    const details=activity.createEl('details',{cls:'owla-tool-block'});
-   details.createEl('summary',{text:toolSummaryLabel(group.name,group.count,groups.length>1)});
+   details.createEl('summary',{text:toolSummaryLabel(group.name,group.count)});
    const content=details.createDiv({cls:'owla-tool-content'});
    for(const block of toolBlocks)if(block.name===group.name)content.appendChild(block.content);
   }

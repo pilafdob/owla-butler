@@ -159,12 +159,10 @@ export function groupToolCalls(entries:readonly {name:string}[]):ToolCallGroup[]
  return groups;
 }
 
-/** Keep the tool name visible when a reply repeats just one tool. */
-export function toolSummaryLabel(name:string,count:number,mixed=false):string{
- if(count===1)return 'Used '+name;
- if(mixed)return 'Used '+count+' tools';
+/** Label each tool group in first-use order. */
+export function toolSummaryLabel(name:string,count:number):string{
  const label=name.replace(/_/g,' ');
- return label.charAt(0).toUpperCase()+label.slice(1)+' ×'+count;
+ return label.charAt(0).toUpperCase()+label.slice(1)+(count>1?' ×'+count:'');
 }
 
 /** Whole seconds spent before the first text, or until the reply ended when it never streamed text. */
