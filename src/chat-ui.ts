@@ -5,7 +5,7 @@ export interface ChatSummary{
  id:string;
  title:string;
  created:string;
- updated?:string;
+ updated:string;
  truncated?:boolean;
  messages:readonly {role:'user'|'assistant';content:string;display?:string}[];
 }
@@ -48,7 +48,7 @@ export function groupChatsByDate(chats:readonly ChatSummary[],now=Date.now()):re
  ];
  const today=startOfDay(now);
  for(const chat of chats){
-  const stamp=new Date(chat.updated??chat.created).getTime();
+  const stamp=new Date(chat.updated).getTime();
   const days=Number.isFinite(stamp)?Math.round((today-startOfDay(stamp))/DAY_MS):Infinity;
   const group=days<=0?groups[0]:days<=7?groups[1]:groups[2];
   group.chats.push(chat);
@@ -182,6 +182,61 @@ export function formatElapsedLabel(elapsedMs:number,hasText:boolean):string{
 /** Whether the feed is close enough to its latest message to follow a stream. */
 export function isNearBottom(scrollTop:number,scrollHeight:number,clientHeight:number,threshold=120):boolean{
  return scrollHeight-clientHeight-scrollTop<=Math.max(0,threshold);
+}
+
+/**
+ * Scroll position after a layout change in a reply. A reader who follows the latest message stays pinned to the
+ * bottom; anyone else keeps the anchor (the reply text) where it was on screen, so text above or below it that
+ * appears or collapses does not move what they are reading. Tops are viewport offsets measured before and after.
+ */
+export function anchoredScrollTop(follow:boolean,scrollTop:number,scrollHeight:number,clientHeight:number,anchorTopBefore:number,anchorTopAfter:number):number{
+ const max=Math.max(0,scrollHeight-clientHeight);
+ if(follow)return max;
+ const shift=Number.isFinite(anchorTopBefore)&&Number.isFinite(anchorTopAfter)?anchorTopAfter-anchorTopBefore:0;
+ return Math.min(max,Math.max(0,scrollTop+shift));
+}
+
+/**
+ * Shortens a vault path to fit within maxLength while always keeping the file (or final folder) name intact.
+ * Leading folder segments collapse to "…/" first; if even the parent folder plus name does not fit, returns "…/" + name.
+ */
+export function shortenPath(path:string,maxLength=32):string{
+ const normalized=path.replace(/\\/g,'/').replace(/^\/+|\/+$/g,'');
+ if(!normalized)return '';
+ const parts=normalized.split('/').filter(Boolean);
+ if(parts.length<=1)return parts[0]??'';
+ const joined=parts.join('/');
+ if(joined.length<=maxLength)return joined;
+ const name=parts[parts.length-1];
+ let shown=name;
+ for(let index=parts.length-2;index>=1;index--){
+  const candidate=parts[index]+'/'+shown;
+  if(('…/'+candidate).length>maxLength)break;
+  shown=candidate;
+ }
+ return '…/'+shown;
+}
+
+/**
+ * Splits a vault path into its visible file/folder name and a shortened parent folder (empty at the vault root).
+ * Keeps the deepest folder segments that fit in maxFolderLength, always keeping at least the immediate parent
+ * so the UI can ellipsize it cleanly while leaving the file name untouched.
+ */
+export function splitDisplayPath(path:string,maxFolderLength=24):{name:string;folder:string}{
+ const normalized=path.replace(/\\/g,'/').replace(/^\/+|\/+$/g,'');
+ if(!normalized)return {name:'',folder:''};
+ const parts=normalized.split('/').filter(Boolean);
+ const name=parts.pop()??'';
+ if(!parts.length)return {name,folder:''};
+ const full=parts.join('/');
+ if(full.length<=maxFolderLength)return {name,folder:full};
+ let shown=parts[parts.length-1];
+ for(let index=parts.length-2;index>=1;index--){
+  const candidate=parts[index]+'/'+shown;
+  if(('…/'+candidate).length>maxFolderLength)break;
+  shown=candidate;
+ }
+ return {name,folder:parts.length===1?shown:'…/'+shown};
 }
 
 /** Drop the edited user message and every later turn, leaving earlier history intact. */
