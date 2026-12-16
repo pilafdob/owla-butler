@@ -5478,7 +5478,23 @@ export class ChatHistoryPanel{
   }).open();
  }
 }
-class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});new Setting(this.contentEl).setName('Chat name').addText(t=>t.setValue(this.name).onChange(v=>this.name=v));new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(()=>{this.accept(this.name);this.close();}));}onClose(){this.contentEl.empty();}}
+class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});
+  const field=new Setting(this.contentEl).setName('Chat name');
+  const error=this.contentEl.createDiv({cls:'owla-error',attr:{role:'alert'}});
+  error.hidden=true;
+  let input!:HTMLInputElement;
+  const submit=()=>{
+   if(!input.value.trim()){error.setText('Enter a chat name.');error.hidden=false;input.setAttribute('aria-invalid','true');input.focus();return;}
+   this.accept(input.value);this.close();
+  };
+  field.addText(t=>{
+   input=t.inputEl;
+   t.setValue(this.name).onChange(()=>{error.hidden=true;input.removeAttribute('aria-invalid');});
+   input.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();submit();}};
+  });
+  new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(submit));
+  queueMicrotask(()=>{if(input.isConnected){input.focus();input.select();}});
+ }onClose(){this.contentEl.empty();}}
 /** Shown before image search is turned on: it is the only OWLA feature that contacts these services. */
 class ImageSearchPrivacyModal extends Modal{
  constructor(app:App,butler:Butler,private accept:()=>Promise<void>){super(app);butler.ownModal(this);}
