@@ -34,6 +34,7 @@ test('a saved user message keeps what the chat showed, such as a slash command',
 function setCreated(root:string,id:string,minutesAgo:number){
  const file=join(root,'saved-chats',id+'.json');
  const chat=JSON.parse(readFileSync(file,'utf8'));
+ delete chat.updated; // Legacy files sort by creation time.
  chat.created=new Date(Date.now()-minutesAgo*60_000).toISOString();
  writeFileSync(file,JSON.stringify(chat));
  utimesSync(file,new Date(),new Date(chat.created));
@@ -74,6 +75,7 @@ test('search covers titles and message text, case-insensitively, newest first',(
   assert.deepEqual(store.search('   ').map(chat=>chat.id),[third.chat.id,second.chat.id,first.chat.id]);
   // A message added by auto-save becomes searchable without changing the chat.
   const updated=store.saveAuto('Alpha plan',[{role:'user',content:'launch the rocket'},{role:'assistant',content:'see the mars plan'}],first.chat.id);
+  assert.equal(store.list()[0].id,first.chat.id);
   assert.deepEqual(store.search('mars').map(chat=>chat.id),[updated.chat.id]);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -120,13 +122,17 @@ test('auto-save at the cap drops the oldest auto chat, never a renamed one',()=>
    setCreated(root,saved.chat.id,20-index);
   }
   const renamed=store.rename(ids[0],'Never drop this');
+  assert.ok(renamed.updated);
+  const resumed=store.saveAuto('Resume',[{role:'user',content:'again'}],ids[1]).chat;
+  assert.ok(resumed.updated);
+  assert.ok(store.list().slice(0,2).some(chat=>chat.id===resumed.id));
   const result=store.saveAuto('brand new',[{role:'user',content:'new'}],null);
   assert.equal(result.isNew,true);
   const listed=store.list();
   assert.equal(listed.length,20);
   assert.ok(listed.some(chat=>chat.id===renamed.id),'the renamed chat survives the cap');
   assert.equal(listed.find(chat=>chat.id===renamed.id)?.title,'Never drop this');
-  assert.ok(!listed.some(chat=>chat.id===ids[1]),'the oldest remaining auto chat is dropped instead');
+  assert.ok(!listed.some(chat=>chat.id===ids[2]),'the least recently used auto chat is dropped instead');
   assert.ok(listed.some(chat=>chat.id===result.chat.id));
   assert.equal(listed.find(chat=>chat.id===result.chat.id)?.title,'brand new');
  }finally{rmSync(root,{recursive:true,force:true});}
@@ -142,6 +148,7 @@ test('auto-save at the cap with every chat renamed refuses and deletes nothing',
    ids.push(saved.chat.id);
    setCreated(root,saved.chat.id,20-index);
    store.rename(saved.chat.id,'mine '+index);
+   setCreated(root,saved.chat.id,20-index);
   }
   assert.throws(()=>store.saveAuto('brand new',[{role:'user',content:'new'}],null),/20 saved chats/);
   assert.equal(store.list().length,20);

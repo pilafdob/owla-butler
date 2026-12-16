@@ -5,7 +5,7 @@ export const MAX_CHAT_MESSAGES=200;
 const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000;
 const chatCache=new Map<string,{mtimeMs:number;size:number;chat:SavedChat}>();
 type SavedMessage={role:'user'|'assistant';content:string;display?:string;sourcePath?:string};
-export type SavedChat={id:string;title:string;created:string;messages:SavedMessage[];autoSaved?:boolean;truncated?:boolean};
+export type SavedChat={id:string;title:string;created:string;updated?:string;messages:SavedMessage[];autoSaved?:boolean;truncated?:boolean};
 type StoredMessage={role:string;content:string;display?:string;sourcePath?:string};
 /** One message of a saved chat, rejecting anything the format cannot represent. */
 function parseMessage(value:unknown):SavedMessage|null{
@@ -29,7 +29,7 @@ function parseChat(file:string,data:unknown):SavedChat|null{
   if(!message)return null;
   parsed.push(message);
  }
- return {id,title,created,messages:parsed,...(source.truncated===true?{truncated:true}:{}),...(source.autoSaved===true?{autoSaved:true}:{})};
+ return {id,title,created,...(typeof source.updated==='string'&&Number.isFinite(Date.parse(source.updated))?{updated:source.updated}:{}),messages:parsed,...(source.truncated===true?{truncated:true}:{}),...(source.autoSaved===true?{autoSaved:true}:{})};
 }
 function normalizeMessages(messages:readonly StoredMessage[]):Pick<SavedChat,'messages'|'truncated'>{
  const plain=messages.filter(m=>m.role==='user'||m.role==='assistant');
@@ -104,11 +104,11 @@ export class ChatStore{
    const chat=this.load(path,file,stat);
    if(chat)chats.push(chat);
   }catch{/* Ignore malformed or unavailable saved chats without blocking the rest. */}}
-  return chats.sort((a,b)=>b.created.localeCompare(a.created)).slice(0,20).map(chat=>({...chat,messages:chat.messages.map(m=>({...m}))}));
+  return chats.sort((a,b)=>(b.updated??b.created).localeCompare(a.updated??a.created)).slice(0,20).map(chat=>({...chat,messages:chat.messages.map(m=>({...m}))}));
  }
  private buildChat(title:string,messages:readonly StoredMessage[],autoSaved:boolean):SavedChat{
   const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,80)||'Untitled chat',created:new Date().toISOString(),...normalizeMessages(messages)};
-  if(autoSaved)chat.autoSaved=true;
+  if(autoSaved){chat.autoSaved=true;chat.updated=chat.created;}
   return chat;
  }
  save(title:string,messages:StoredMessage[]):SavedChat{
@@ -128,7 +128,7 @@ export class ChatStore{
  saveAuto(title:string,messages:StoredMessage[],currentId:string|null=null):{chat:SavedChat;isNew:boolean}{
   const existing=currentId?this.read(currentId):null;
   if(existing){
-   const chat:SavedChat={...existing,...normalizeMessages(messages)};
+   const chat:SavedChat={...existing,updated:new Date().toISOString(),...normalizeMessages(messages)};
    this.write(chat);
    return {chat,isNew:false};
   }
@@ -151,7 +151,7 @@ export class ChatStore{
   const clean=title.trim().replace(/\p{Cc}/gu,' ').slice(0,80);
   if(!clean)throw Error('Enter a chat name.');
   // An automatic title (Smart Assist) keeps the chat evictable; a user rename protects it.
-  const chat:SavedChat={...existing,messages:existing.messages.map(m=>({...m})),title:clean,autoSaved:automatic&&existing.autoSaved===true};
+  const chat:SavedChat={...existing,updated:new Date().toISOString(),messages:existing.messages.map(m=>({...m})),title:clean,autoSaved:automatic&&existing.autoSaved===true};
   this.write(chat);
   return chat;
  }

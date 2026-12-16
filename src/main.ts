@@ -3802,7 +3802,7 @@ export class ButlerView extends ItemView {
   for(const chat of chats){
    const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button',role:'listitem','aria-label':'Open chat: '+chat.title}});
    row.createSpan({text:chat.title,cls:'owla-home-title'});
-   row.createSpan({text:chatRowDate(chat.created),cls:'owla-home-date'});
+   row.createSpan({text:chatRowDate(chat.updated??chat.created),cls:'owla-home-date'});
    row.onclick=()=>void this.openChat(chat);
   }
   const all=list.createEl('button',{text:'All chats',cls:'owla-home-row owla-home-all owla-enter',attr:{type:'button','aria-haspopup':'dialog'}});
@@ -5436,7 +5436,7 @@ export class ChatHistoryPanel{
   row.setAttribute('role','listitem');
   const open=row.createEl('button',{cls:'owla-history-open',attr:{type:'button'}});
   open.createSpan({text:chat.title,cls:'owla-history-chat-title'});
-  open.createSpan({text:chatRowDate(chat.created),cls:'owla-history-date'});
+  open.createSpan({text:chatRowDate(chat.updated??chat.created),cls:'owla-history-date'});
   open.onclick=()=>{this.close();void this.view.openChat(chat);};
   const menu=row.createEl('button',{cls:'owla-history-menu',attr:{type:'button','aria-label':'Chat options for '+chat.title,'aria-haspopup':'menu'}});
   setIcon(menu,'ellipsis');

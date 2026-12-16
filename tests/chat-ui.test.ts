@@ -79,6 +79,7 @@ test('chats group into Today, the previous 7 days and Older, newest first inside
  assert.deepEqual(groups[1].chats.map(item=>item.id),['yesterday','six','seven'],'day 7 is still the previous week');
  assert.deepEqual(groups[2].chats.map(item=>item.id),['eight']);
  assert.deepEqual(groupChatsByDate([],NOW),[]);
+ assert.equal(groupChatsByDate([{...chat('resumed','Old',stamp(30)),updated:stamp(0)}],NOW)[0].label,'Today');
 });
 
 test('an invalid creation date falls into Older rather than Today',()=>{
