@@ -1787,6 +1787,7 @@ export class ButlerView extends ItemView {
    new Notice('Accept or decline pending changes before starting a new chat.');
    return false;
   }
+  if(this.historyPanel?.isOpen())this.historyPanel.close();
   this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();

@@ -47,3 +47,16 @@ test('finishing a reply dismisses New chat and preserves focus outside the promp
   assert.equal(view.awaitingReview,pending);
  }
 });
+
+test('New chat closes History before rendering Home and respects pending review',()=>{
+ const butler={reviewBlocked:true},view=new ButlerView({app:{}},butler),events:string[]=[];
+ view.historyPanel={isOpen:()=>true,close:()=>events.push('close')};
+ view.feed={empty(){},querySelector:()=>null};view.composer={value:''};view.status={setText(){}};
+ view.renderAttachments=view.scheduleNoteSuggestions=()=>{};
+ view.renderHome=()=>events.push('home');
+ assert.equal(view.newChat(),false);
+ assert.deepEqual(events,[]);
+ butler.reviewBlocked=false;
+ assert.equal(view.newChat(),true);
+ assert.deepEqual(events,['close','home']);
+});
