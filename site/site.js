@@ -495,7 +495,7 @@
       },
       'sum-quiz': {
         title: 'Quiz me',
-        kind: 'read',
+        kind: 'result',
         html: '<ol class="qa-mini-list"><li><strong>What does the first-flush diverter keep out?</strong> Leaves, pollen and roof grit from the initial runoff.</li><li><strong>How large is the diverter?</strong> 20 L, feeding a 1,000 L cistern tank.</li><li><strong>When is the next maintenance check?</strong> 14 May, before summer rain.</li></ol>',
         plain: '1. What does the first-flush diverter keep out? Leaves, pollen and roof grit from the initial runoff.\n2. How large is the diverter? 20 L, feeding a 1,000 L cistern tank.\n3. When is the next maintenance check? 14 May, before summer rain.'
       },
@@ -602,7 +602,7 @@
       },
       'org-dates': {
         title: 'Dates & deadlines',
-        kind: 'read',
+        kind: 'result',
         html: '<ul class="qa-mini-list"><li><strong>14 May</strong>: flush the diverter valve and inspect the leaf screen before summer rain.</li></ul>',
         plain: '14 May: flush the diverter valve and inspect the leaf screen before summer rain.'
       }
@@ -695,14 +695,15 @@
       markMenu(win.id, false);
       if (returnFocus) {
         var trigger = qa.querySelector('[data-qa-action="' + win.id + '"]');
-        if (trigger) trigger.focus();
+        if (trigger && qaSubmenu && !qaSubmenu.hidden) trigger.focus();
+        else if (qaToggle) qaToggle.focus();
       }
     };
 
     var requestClose = function (win, returnFocus) {
       if (win.state === 'pending') {
         var confirmBox = win.el.querySelector('[data-qa-confirm]');
-        if (confirmBox && confirmBox.hidden) {
+        if (confirmBox) {
           confirmBox.hidden = false;
           var discardBtn = confirmBox.querySelector('[data-qa-discard]');
           if (discardBtn) discardBtn.focus();
@@ -765,7 +766,7 @@
         var btn = e.target.closest('button');
         if (!btn || !el.contains(btn)) return;
         if (btn.hasAttribute('data-qa-close')) {
-          requestClose(win, false);
+          requestClose(win, true);
         } else if (btn.hasAttribute('data-qa-discard')) {
           removeWin(win, true);
           announce('Discarded change and closed ' + win.spec.title + '.');
@@ -778,6 +779,17 @@
         } else if (btn.hasAttribute('data-qa-accept')) {
           var regionEl = qaRegions[win.spec.region];
           if (!regionEl) return;
+          if (regionEl.innerHTML !== win.stagedHtml || regionEl.hidden !== win.stagedHidden) {
+            var stale = el.querySelector('.qa-err');
+            if (!stale) {
+              stale = document.createElement('p');
+              stale.className = 'qa-mini-note qa-err';
+              el.querySelector('[data-qa-body]').appendChild(stale);
+            }
+            stale.textContent = 'The note changed; close this window and run the action again.';
+            announce(stale.textContent);
+            return;
+          }
           win.beforeHtml = regionEl.innerHTML;
           win.beforeHidden = regionEl.hidden;
           if (win.spec.region === 'desc' && qaRegions['desc-row']) {
@@ -795,6 +807,7 @@
           var body = el.querySelector('[data-qa-body]');
           var oldCard = body.querySelector('[data-qa-card], .crow');
           if (oldCard) oldCard.replaceWith(makeCrow('applied', 'Applied', win.spec.words, true));
+          el.querySelector('[data-qa-undo]').focus();
           updateResetVisibility();
           announce('Accepted ' + win.spec.title + '. The note updated; press Undo in the window to restore it.');
         } else if (btn.hasAttribute('data-qa-decline')) {
@@ -805,6 +818,7 @@
           var body2 = el.querySelector('[data-qa-body]');
           var oldCard2 = body2.querySelector('[data-qa-card], .crow');
           if (oldCard2) oldCard2.replaceWith(makeCrow('declined', 'Declined', '', false));
+          el.querySelector('[data-qa-close]').focus();
           announce('Declined ' + win.spec.title + '. The note was not changed.');
         } else if (btn.hasAttribute('data-qa-undo')) {
           var target = qaRegions[win.spec.region];
@@ -832,19 +846,20 @@
           var body4 = el.querySelector('[data-qa-body]');
           var oldRow = body4.querySelector('.crow');
           if (oldRow) oldRow.replaceWith(makeCrow('undone', 'Undone', '', false));
+          el.querySelector('[data-qa-close]').focus();
           updateResetVisibility();
           announce('Undone ' + win.spec.title + '. The note is back to its previous text.');
         } else if (btn.hasAttribute('data-qa-copy')) {
           var finishCopy = function (ok) {
             btn.textContent = ok ? 'Copied' : 'Copy failed';
+            announce(ok ? 'Copied result from ' + win.spec.title + '.' : 'Copy failed. Select the result text to copy it.');
             setTimeout(function () { btn.textContent = 'Copy'; }, 1800);
           };
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(win.spec.plain).then(function () { finishCopy(true); }, function () { finishCopy(false); });
           } else {
-            finishCopy(true);
+            finishCopy(false);
           }
-          announce('Copied result from ' + win.spec.title + '.');
         } else if (btn.hasAttribute('data-qa-insert')) {
           var slot = qaRegions.inserted;
           if (!slot) return;
@@ -867,13 +882,14 @@
       body.textContent = '';
       if (confirmEl) body.appendChild(confirmEl);
       var spec = win.spec;
-      if (spec.kind === 'read') {
+      if (spec.kind === 'read' || spec.kind === 'result') {
         win.state = 'ready';
         win.el.dataset.qaState = 'ready';
         var txt = document.createElement('div');
         txt.className = 'qa-mini-text';
         txt.innerHTML = spec.html;
         body.appendChild(txt);
+        if (spec.kind === 'result') return;
         var acts = document.createElement('div');
         acts.className = 'qa-mini-acts';
         var copyBtn = document.createElement('button');
@@ -966,6 +982,10 @@
       qaLayer.appendChild(winEl);
 
       var win = { id: id, spec: spec, el: winEl, state: 'working', timer: 0, doneTimer: 0 };
+      if (spec.kind === 'edit') {
+        win.stagedHtml = qaRegions[spec.region].innerHTML;
+        win.stagedHidden = qaRegions[spec.region].hidden;
+      }
       openWins.push(win);
       markMenu(id, true);
       wireWindow(win);
@@ -975,19 +995,19 @@
         timeEl.textContent = spec.instant ? '· 0 s' : '· 1 s';
         renderResult(win);
       } else {
-        var secs = 0;
+        var started = Date.now();
         win.timer = setInterval(function () {
-          secs += 1;
-          timeEl.textContent = '· ' + secs + ' s';
-        }, 550);
+          timeEl.textContent = '· ' + Math.floor((Date.now() - started) / 1000) + ' s';
+        }, 1000);
         win.doneTimer = setTimeout(function () {
           clearInterval(win.timer);
           win.timer = 0;
           timeEl.textContent = '· 1 s';
           renderResult(win);
-        }, 950);
+        }, 1500);
       }
 
+      winEl.querySelector('[data-qa-close]').focus({ preventScroll: true });
       if (narrowQa.matches) {
         winEl.scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
       }
@@ -1002,6 +1022,8 @@
         spec: QA[initialEl.dataset.qaWin],
         el: initialEl,
         state: initialEl.dataset.qaState || 'pending',
+        stagedHtml: qaRegions[QA[initialEl.dataset.qaWin].region].innerHTML,
+        stagedHidden: qaRegions[QA[initialEl.dataset.qaWin].region].hidden,
         timer: 0,
         doneTimer: 0
       };
@@ -1028,7 +1050,7 @@
     if (qaReset) {
       qaReset.addEventListener('click', function () {
         Object.keys(qaRegions).forEach(function (k) {
-          qaRegions[k].innerHTML = qaInitial[k].html;
+          if (k !== 'desc-row') qaRegions[k].innerHTML = qaInitial[k].html;
           qaRegions[k].hidden = qaInitial[k].hidden;
         });
         qaLayer.querySelectorAll('[data-qa-insert]').forEach(function (btn) {

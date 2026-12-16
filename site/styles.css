@@ -209,7 +209,6 @@ p { margin: 0 0 1em; }
 /* Ink settle, as OWLA 5.0 streams: chunks come into focus, the working label carries a light sweep,
    the sent message and a new card rise into place once. All of it is off with reduced motion. */
 :root[data-motion="full"] {
-  .thread .stream-label { background: linear-gradient(90deg, var(--muted) 0 35%, var(--accent) 50%, var(--muted) 65% 100%) 0 0 / 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 1.9s linear infinite; }
   .msg-reply .chunk { animation: ink .5s cubic-bezier(.2,.7,.2,1) both; }
   .n-src.on { animation: ink .5s cubic-bezier(.2,.7,.2,1) both; }
   .msg-user.rise { animation: rise .3s cubic-bezier(.2,.7,.2,1) both; }
@@ -218,8 +217,7 @@ p { margin: 0 0 1em; }
   .home > :nth-child(2) { animation-delay: 40ms; }
   .home > :nth-child(3) { animation-delay: 100ms; }
 }
-@keyframes ink { from { opacity: 0; filter: blur(4px); } }
-@keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ink { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; translate: 0 6px; } }
 @keyframes lift { from { opacity: 0; translate: 0 8px; scale: .985; } }
 
@@ -372,13 +370,6 @@ button.act-accept:hover { background: var(--accent-strong); border-color: var(--
 @media (min-width: 980px) { .tour { grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: start; } }
 .tour-tabs { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: inline proximity; scrollbar-width: none; padding: 2px; }
 .tour-tabs::-webkit-scrollbar { display: none; }
-/* While the tab strip scrolls sideways, fade its right edge until the end is reached. */
-@supports (animation-timeline: scroll(self inline)) {
-  @media (max-width: 979px) {
-    .tour-tabs { animation: tabs-fade linear both; animation-timeline: scroll(self inline); }
-    @keyframes tabs-fade { from { mask-image: linear-gradient(to right, #000 80%, transparent); } 99% { mask-image: linear-gradient(to right, #000 80%, transparent); } to { mask-image: none; } }
-  }
-}
 .tour-tabs [role="tab"] { flex: none; scroll-snap-align: start; display: grid; gap: 2px; text-align: left; position: relative; padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .tour-tabs [role="tab"] b { font-size: .95rem; }
 .tour-tabs [role="tab"] span { display: none; font-size: .85rem; color: var(--muted); }
@@ -410,7 +401,7 @@ button.act-accept:hover { background: var(--accent-strong); border-color: var(--
 .tool-group { margin-top: 36px; }
 .tool-group[hidden] { display: none; }
 .tool-group h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.avail { font-size: .82rem; font-weight: 500; color: var(--muted); }
+.avail { font-size: .82rem; font-weight: 500; color: inherit; }
 .tools { display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 .tool { padding: 16px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-content: start; }
 .tool[hidden] { display: none; }
@@ -575,7 +566,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 /* ---------- OWLA Quick Actions in mini windows ---------- */
 .qa-demo { position: relative; }
 .qa-bar { grid-template-columns: auto 1fr; }
-.qa-workspace { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.qa-workspace { position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .qa-note { padding: 18px 18px 22px; overflow: visible; }
 @media (min-width: 720px) { .qa-note { padding: 24px 30px 28px; } }
 @media (min-width: 960px) {
@@ -611,7 +602,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .qa-parent[aria-expanded="false"] { background: transparent; }
 .qa-parent svg { flex: none; color: var(--muted); }
 .qa-parent[aria-expanded="true"] svg { rotate: 90deg; }
-.qa-sub { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 4px; }
+.qa-sub { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: 4px; min-width: 0; }
 .qa-sub[hidden] { display: none; }
 .qa-group-label { grid-column: 1 / -1; padding: 4px 8px 2px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .qa-item { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-alt); color: var(--text); font: 400 12.5px/1.25 var(--font); cursor: pointer; text-align: left; }
@@ -817,7 +808,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .day i { display: block; width: min(8px, 80%); aspect-ratio: 1; border-radius: 50%; background: var(--line-strong); }
 .day.is-era i { background: var(--accent); }
 .day i.next { background: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
-.day i.pulled, .day.is-era i.pulled { background: linear-gradient(var(--del-text), var(--del-text)) center / 140% 1.5px no-repeat; box-shadow: inset 0 0 0 1.5px var(--del-text); overflow: visible; }
+.day i.pulled, .day.is-era i.pulled { background: var(--del-text); box-shadow: inset 0 0 0 1.5px var(--del-text); overflow: visible; }
 :root[data-motion="full"] .day i { transition: background-color .2s; }
 .ruler-scale { display: flex; justify-content: space-between; margin-top: 4px; font-size: .78rem; color: var(--faint); font-variant-numeric: tabular-nums; }
 .eras { list-style: none; margin: 0; padding: 0; }
