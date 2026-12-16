@@ -231,3 +231,14 @@ test('a provider deselected during connection gets no input',async()=>{
  assert.equal(await assist.run('tagSuggestions',request),null);
  assert.equal(sent,false);
 });
+test('complete quick edits keep longer replies and refuse over-limit output instead of clipping it',async()=>{
+ const text='line '.repeat(250).trim();
+ const bridge={id:'codex',run:()=>({text})} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>false,
+  resolve:async()=>({bridge,model:'small',effort:'low',executable:'',cwd:''})},'linux');
+ const limits:number[]=[];
+ const input={...request,text:'input',overflow:(size:number)=>limits.push(size)};
+ assert.equal(await assist.run('quickActions',{...input,maxChars:2000}),text);
+ assert.equal(await assist.run('quickActions',input),null);
+ assert.deepEqual(limits,[0]);
+});

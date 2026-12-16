@@ -24,7 +24,7 @@ export function miniTransition(state:MiniState,event:'result'|'stage'|'accept'|'
   return state==='working'?{state:'closed',effect:'abort'}:{state:'closed'};
  }
  if(state==='working'&&event==='result')return {state:'result'};
- if(state==='result'&&event==='stage')return {state:'pending'};
+ if((state==='result'||state==='declined')&&event==='stage')return {state:'pending'};
  if(state==='pending'&&(event==='accept'||event==='decline'))return {state:event==='accept'?'accepted':'declined'};
  return {state};
 }
