@@ -1616,7 +1616,7 @@ export function renderWordDiff(parent:HTMLElement, diff:WordDiff) {
    if (block.kind === 'same') body.createSpan({text:block.text});
    else if (block.kind === 'gap') {
     const label = block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's');
-    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button', 'aria-label':'Show ' + label}});
+    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button'}});
     gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); body.focus({preventScroll:true}); };
    } else for (const part of block.parts) {
     if (part.type === 'same') body.createSpan({text:part.text});
@@ -1843,9 +1843,8 @@ export class ButlerView extends ItemView {
   // The model controls stay left; attachment and reply controls stay right.
   const toolbar=composerWrap.createDiv('owla-toolbar');
   const modelControls=toolbar.createDiv('owla-composer-models');
-  this.modelLabel=modelControls.createEl('button',{text:'Choose model',cls:'owla-model',attr:{type:'button','aria-label':'Choose model'}});this.modelLabel.onclick=()=>void this.chooseModel();this.effortSelect=modelControls.createEl('select',{cls:'owla-mode owla-effort',attr:{'aria-label':'Reasoning effort'}});this.effortSelect.onchange=()=>{this.butler.modelPrefs.reasoning=this.effortSelect.value;void this.butler.save();};
-  this.automaticLabel=modelControls.createEl('button',{text:'Automatic selection',cls:'owla-automatic-model',attr:{type:'button','aria-label':'Automatic model and reasoning effort','aria-haspopup':'dialog'}});
-  setTooltip(this.automaticLabel,'Override model and reasoning effort for one message');
+  this.modelLabel=modelControls.createEl('button',{text:'Choose model',cls:'owla-model',attr:{type:'button'}});this.modelLabel.onclick=()=>void this.chooseModel();this.effortSelect=modelControls.createEl('select',{cls:'owla-mode owla-effort',attr:{'aria-label':'Reasoning effort'}});this.effortSelect.onchange=()=>{this.butler.modelPrefs.reasoning=this.effortSelect.value;void this.butler.save();};
+  this.automaticLabel=modelControls.createEl('button',{text:'Automatic selection',cls:'owla-automatic-model',attr:{type:'button','aria-haspopup':'dialog'}});
   this.automaticLabel.onclick=()=>void this.chooseNextRoute();
   const composerActions=toolbar.createDiv('owla-composer-actions');
   const add=composerActions.createEl('button',{cls:'owla-add-button',attr:{type:'button','aria-label':'New chat, history, context or command','aria-haspopup':'menu'}});setIcon(add,'plus');setTooltip(add,'New chat, history, files, notes, folders or a command');this.addButton=add;add.onclick=event=>this.showAddMenu(event,add);this.sendBtn=composerActions.createEl('button',{cls:'mod-cta owla-send',attr:{type:'button','aria-label':'Send message'}});this.sendBtn.onclick=()=>this.controller?this.stop():void this.send();this.setSendBusy(false);
@@ -1959,7 +1958,6 @@ export class ButlerView extends ItemView {
    new TurnRouteModal(this.app,this.butler,items,initial,route=>{
     this.nextRoute=route;
     const picked=route?items.find(item=>item.provider===route.provider&&modelKey(item.provider,item.model)===route.model)?.model:undefined;
-    // The model leads, so a narrow pane cuts the effort, not the model's name; the tooltip has it all.
     this.applyOverrideLabel(route,picked);
    },skipped).open();
   }catch(error){new Notice(friendlyError(error));}
@@ -1969,8 +1967,6 @@ export class ButlerView extends ItemView {
   if(!this.automaticLabel)return;
   const labels=overridePillLabels(route,model);
   this.automaticLabel.setText(labels.text);
-  this.automaticLabel.setAttribute?.('aria-label',labels.ariaLabel);
-  setTooltip(this.automaticLabel,labels.tooltip);
  }
  renderConnection(){
   if(!this.connectButton)return;
@@ -2038,13 +2034,14 @@ export class ButlerView extends ItemView {
   // Chats save themselves to history when Keep chat history is on; otherwise clearing loses the messages too.
   if(!this.controller&&this.canRestoreDraft()&&!this.converting&&!unsavedHistory){if(this.newChat())this.composer.focus();return;}
   this.resetPrompt?.remove();
-  const panel=createDiv({cls:'owla-new-chat-prompt',attr:{role:'dialog','aria-label':'Start a new chat'}});
+  const promptId='owla-prompt-'+randomUUID();
+  const panel=createDiv({cls:'owla-new-chat-prompt',attr:{role:'dialog','aria-labelledby':promptId}});
   this.resetPrompt=panel;
   // Sits right above the composer, next to the + menu it was opened from.
   this.composerWrap.before(panel);
   const hasDraft=!this.canRestoreDraft()||this.converting;
   const prompt=this.controller?'Stop the current reply and start a new chat?':unsavedHistory&&hasDraft?'Start a new chat? This chat is not saved automatically, and your draft and attachments will be cleared.':unsavedHistory?'Start a new chat? Keep chat history is off, so this chat will not be saved.':'Start a new chat? Your draft and attachments will be cleared.';
-  panel.createEl('p',{text:prompt});
+  panel.createEl('p',{text:prompt,attr:{id:promptId}});
   const close=()=>this.dismissNewChatPrompt(true);
   const row=panel.createDiv('owla-prompt-actions');
   const cancel=row.createEl('button',{text:'Cancel'});
@@ -2420,9 +2417,7 @@ export class ButlerView extends ItemView {
   this.automaticLabel?.toggleClass('owla-hidden',!automaticModels);
   if(this.automaticLabel)this.automaticLabel.disabled=this.isBusy();
   if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';if(this.modelLabel){
-   const label=modelPrefs.model?modelLabel+' · '+modelPrefs.model:modelLabel;
    this.modelLabel.empty();this.modelLabel.createSpan({text:modelPrefs.model||modelLabel});
-   this.modelLabel.setAttr('aria-label',label);setTooltip(this.modelLabel,label);
   }
   if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:this.butler.activeProvider==='gemini'&&e.description&&e.description.length<=24?e.description:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
  isBusy(){return !!this.controller;}
@@ -2582,8 +2577,6 @@ export class ButlerView extends ItemView {
    row.id=list.id+'-'+index;
    row.setAttribute('aria-selected',String(index===this.mentionActive));
    if(index===this.mentionActive)row.addClass('is-active');
-   setTooltip(row,match.path);
-   row.setAttribute('aria-label',match.path);
    const line=row.createDiv('owla-mention-line');
    setIcon(line.createSpan({cls:'owla-mention-icon',attr:{'aria-hidden':'true'}}),match.isFolder?'folder':'file-text');
    const {name,folder}=splitDisplayPath(match.path);
@@ -2758,8 +2751,6 @@ export class ButlerView extends ItemView {
   const chip=(label:string,remove:()=>void,icon:string,options:{image?:string;pending?:boolean;path?:string;prefix?:string;suffix?:string;full?:string}={})=>{
    const full=options.full??label;
    const e=this.chips.createDiv('owla-chip');
-   setTooltip(e,full);
-   e.setAttribute('aria-label',full);
    if(options.image)e.createEl('img',{attr:{src:options.image,alt:full}});
    else setIcon(e.createSpan({cls:'owla-attachment-icon',attr:{'aria-hidden':'true'}}),icon);
    if(options.path){
@@ -3965,7 +3956,7 @@ export class ButlerView extends ItemView {
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    this.bulkButtons = [acceptAll, declineAll];
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy() || this.butler.resolvingEdits.size>0;
-   if(pendingEdits.some(missingImage)){acceptAll.disabled=true;setTooltip(acceptAll,missingReason);}
+   if(pendingEdits.some(missingImage)){acceptAll.disabled=true;}
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -4002,7 +3993,7 @@ export class ButlerView extends ItemView {
    const problem = this.cardProblems.get(batch);
    if (problem) this.markPendingCard(batch, problem.state, problem.message);
    accept.disabled = decline.disabled = this.decidingAll;
-   if(missingImage(batch)){accept.disabled=true;setTooltip(accept,missingReason);}
+   if(missingImage(batch)){accept.disabled=true;}
    void this.checkPendingFreshness(batch);
   }
   const organization=this.butler.organization;
@@ -4101,7 +4092,7 @@ export class ButlerView extends ItemView {
    home.createDiv({text:'Recent chats',cls:'owla-home-label owla-enter',attr:{id:'owla-home-recent'}});
    const list=home.createDiv({cls:'owla-home-recent',attr:{role:'group','aria-labelledby':'owla-home-recent'}});
    for(const chat of chats){
-    const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button','aria-label':'Open chat: '+chat.title}});
+    const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button'}});
     row.createSpan({text:chat.title,cls:'owla-home-title'});
     row.createSpan({text:chatRowDate(chat.updated),cls:'owla-home-date'});
     row.onclick=()=>void this.openChat(chat);
@@ -4161,7 +4152,7 @@ export class ButlerView extends ItemView {
   const row=this.noteSuggestionRow=this.feed.createDiv({cls:'owla-assist owla-follow-ups owla-note-suggestions',attr:{role:'group','aria-label':'Suggested actions for this note'}});
   this.noteSuggestionKey=suggestions.join('\n');
   for(const prompt of suggestions){
-   const button=row.createEl('button',{text:prompt,attr:{type:'button','aria-label':'Add suggestion to composer: '+prompt}});
+   const button=row.createEl('button',{text:prompt,attr:{type:'button'}});
    button.onclick=()=>{
     // Add to an unfinished draft instead of replacing it.
     this.composer.value=this.composer.value.trim()?this.composer.value.replace(/\s+$/,'')+'\n'+prompt:prompt;
@@ -4175,7 +4166,7 @@ export class ButlerView extends ItemView {
   if(text.length>1200&&prefs.tldr){
    // Share the existing heading line so the collapsed disclosure never moves the reply.
    const details=heading.createEl('details',{cls:'owla-assist owla-tldr'});
-   details.createEl('summary',{text:features.tldr[0],attr:{'aria-label':features.tldr[0]}});
+   details.createEl('summary',{text:features.tldr[0]});
    const body=details.createDiv({attr:{'aria-live':'polite'}});
    const signal=this.assistAbort.signal;
    void this.butler.assist.run('tldr',{instructions:'Summarize the reply in one or two sentences.',text,maxChars:450,signal}).then(value=>{
@@ -4313,7 +4304,7 @@ export class ButlerView extends ItemView {
  const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});
  // The dot and label are one button: while the reply runs it opens a compact panel of tool activity under the status line.
  const statusPanelId='owla-status-'+Math.random().toString(36).slice(2,9);
- const statusToggle=streamStatus.createEl('button',{cls:'owla-stream-toggle',attr:{type:'button','aria-expanded':'false','aria-controls':statusPanelId,'aria-label':'Show what OWLA is doing',title:'Show what OWLA is doing'}});
+ const statusToggle=streamStatus.createEl('button',{cls:'owla-stream-toggle',attr:{type:'button','aria-expanded':'false','aria-controls':statusPanelId}});
  statusToggle.createSpan({cls:'owla-stream-dot',attr:{'aria-hidden':'true'}});const streamStatusText=statusToggle.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});
  const statusPanel=answer.createDiv({cls:'owla-status-panel',attr:{id:statusPanelId,hidden:''}});
  const disclosure=answer.createEl('details',{cls:'owla-sources'});disclosure.remove();
@@ -5398,9 +5389,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     const chosen=provider as ProviderId;
     const models=()=>this.bridgeOf(chosen).selectableModels;
     setting.addButton(button=>{
-     button.buttonEl.setAttr('aria-label','Choose Smart Assist model');
      button.buttonEl.addClass('owla-model-choice');
-     if(prefs.smartAssistModel)setTooltip(button.buttonEl,prefs.smartAssistModel);
      button.setButtonText(prefs.smartAssistModel||'Choose model').onClick(async()=>{
       try{
        if(!models().length)await this.butler.connect({provider:chosen,automatic:true});

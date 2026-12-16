@@ -65,7 +65,7 @@ test('word diff container is focusable and keeps focus when a gap button expands
  const parent={createDiv(opts?:{attr?:Record<string,string>}){bodyAttr=opts?.attr??{};return body;}};
  renderWordDiff(parent as unknown as HTMLElement,{added:0,removed:0,truncated:false,blocks:[{kind:'gap',lines:3,text:'a\nb\nc\n'}]});
  assert.equal(bodyAttr.tabindex,'0');
- assert.equal(gapOpts.attr?.['aria-label'],'Show 3 unchanged lines');
+ assert.equal(gapOpts.attr?.['aria-label'],undefined);
  assert.equal(gapOpts.text,'… 3 unchanged lines …');
  gapClick?.();
  assert.deepEqual(replacedWith,{tag:'span',textContent:'a\nb\nc\n'});
@@ -159,7 +159,7 @@ test('reply status provides a linked, initially closed activity button and clean
  const main=readFileSync('src/main.ts','utf8'),css=readFileSync('styles.css','utf8');
  assert.doesNotMatch(main,/owla-working/);
  assert.match(main,/cls:'owla-stream-status',attr:\{'aria-live':'off'\}/);
- assert.match(main,/createEl\('button',\{cls:'owla-stream-toggle'.*'aria-expanded':'false','aria-controls':statusPanelId.*title:'Show what OWLA is doing'/);
+ assert.match(main,/createEl\('button',\{cls:'owla-stream-toggle'.*'aria-expanded':'false','aria-controls':statusPanelId/);
  assert.match(main,/cls:'owla-status-panel',attr:\{id:statusPanelId,hidden:''\}/);
  assert.match(main,/if\(statusPanelOpen\)this\.keepScroll\(content,this\.followLatest,renderStatusPanel\)/);
  assert.match(main,/streamStatus\.remove\(\);statusPanel\.remove\(\)/);

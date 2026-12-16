@@ -88,8 +88,9 @@ test('Home shows the saved chat activity date',()=>{
 test('Home recent chats are native buttons that open the corresponding conversation',()=>{
  const chat={id:'a',title:'Harbor',created:'2024-01-01',updated:'2024-06-03'};
  const {view,elements}=renderHome([chat]);
- const button=elements.find(el=>el.attr?.['aria-label']==='Open chat: Harbor');
+ const button=elements.find(el=>el.cls==='owla-home-row owla-enter');
  assert.equal(button.tag,'button');
+ assert.equal(button.attr['aria-label'],undefined);
  assert.equal(button.attr.role,undefined);
  let opened:unknown;
  view.openChat=(selected:unknown)=>{opened=selected;};

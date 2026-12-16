@@ -110,6 +110,9 @@ test('Quick Action creates a mini in the source document, no chat row, with defe
  assert.match(panel.find('owla-mini-footer')!.text,/mini-model · \d+\.\d s/);
  assert.ok(panel.find('owla-word-diff'));
  assert.ok(panel.find('View diff'));
+ assert.ok(panel.find('Close'));
+ assert.equal(panel.label,'');
+ for(const button of panel.querySelectorAll().filter(el=>el.tagName==='button'&&el.text))assert.equal(button.label,'');
  assert.ok(panel.find('Decline'));
  assert.equal(note(),'Body');
  panel.find('Accept')!.onclick();

@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {Component,setIcon,type WorkspaceLeaf} from 'obsidian';
 import {formatElapsedLabel} from './chat-ui';
 import {miniPosition,miniTransition,type MiniState} from './mini';
@@ -31,12 +32,13 @@ export class MiniWindow extends Component{
   readonly current:()=>boolean,private release:()=>void,readonly leaf?:WorkspaceLeaf){
   super();
   const win=doc.defaultView!;
-  const root=this.root=doc.body.createDiv({cls:'owla-mini',attr:{role:'dialog','aria-label':title,tabindex:'-1'}});
+  const titleId='owla-mini-title-'+randomUUID();
+  const root=this.root=doc.body.createDiv({cls:'owla-mini',attr:{role:'dialog','aria-labelledby':titleId,tabindex:'-1'}});
   const header=root.createDiv('owla-mini-header');
   setIcon(header.createSpan('owla-mini-icon'),'owla-bird');
   const names=header.createDiv('owla-mini-names');
-  names.createDiv({text:title});
-  names.createDiv({text:path.split('/').pop()?.replace(/\.md$/i,''),cls:'owla-mini-note',attr:{title:path}});
+  names.createDiv({text:title,attr:{id:titleId}});
+  names.createDiv({text:path.split('/').pop()?.replace(/\.md$/i,''),cls:'owla-mini-note'});
   const status=this.status=header.createDiv('owla-stream-status');
   status.createSpan('owla-stream-dot');
   const label=status.createSpan({cls:'owla-stream-label',text:formatElapsedLabel(0,false)});

@@ -27,8 +27,8 @@ export class WelcomeModal extends Modal {
    back.toggleClass('owla-hidden',this.page===0);
    next.setText(last?'Get started':'Next');
    body.empty();
-   body.setAttr('aria-label',title);
-   body.createEl('h3',{text:title});
+   body.setAttr('aria-labelledby','owla-welcome-heading');
+   body.createEl('h3',{text:title,attr:{id:'owla-welcome-heading'}});
    this.renderPage(body,title);
    body.scrollTop=0;
    updateFade();
