@@ -106,14 +106,33 @@ test('automatic titles come from the first user message, one line and at most 60
  assert.equal(autoChatTitle([{role:'user',content:'   '}]),'Untitled chat');
 });
 
-test('mention tokens start at an @ after a word boundary and stop at whitespace',()=>{
+test('mention tokens start at an @ and allow single spaces until newline, double space or 60 chars',()=>{
+ assert.deepEqual(mentionQueryAt('@',1),{start:0,end:1,query:''});
  assert.deepEqual(mentionQueryAt('@wor',4),{start:0,end:4,query:'wor'});
  assert.deepEqual(mentionQueryAt('hello @wor',10),{start:6,end:10,query:'wor'});
  assert.deepEqual(mentionQueryAt('@world',3),{start:0,end:6,query:'world'},'the whole word is replaced, not just the prefix');
+ assert.deepEqual(mentionQueryAt('@Ferry no',9),{start:0,end:9,query:'Ferry no'},'single spaces stay inside the mention query');
+ assert.deepEqual(mentionQueryAt('compare @Ferry notes and more',20),{start:8,end:20,query:'Ferry notes'},'multi-word query stops at caret before later words');
+ assert.deepEqual(mentionQueryAt('see @Ferry ',11),{start:4,end:11,query:'Ferry '},'a single trailing space stays open while typing the next word');
  assert.equal(mentionQueryAt('foo@bar',7),null,'an email is not a mention');
- assert.equal(mentionQueryAt('see @wor ld',9),null,'the caret must be in the @ word');
+ assert.equal(mentionQueryAt('a@b.com',7),null,'an email address does not trigger');
+ assert.equal(mentionQueryAt('mail a@b.com today',18),null,'an email earlier on the line does not trigger');
+ assert.deepEqual(mentionQueryAt('mail a@b.com about @Ferry no',28),{start:19,end:28,query:'Ferry no'},'a mention after an email still triggers');
+ assert.equal(mentionQueryAt('@Ferry  no',10),null,'two consecutive spaces end the mention query');
+ assert.equal(mentionQueryAt('@Ferry  ',8),null,'two trailing spaces end the mention query');
+ assert.equal(mentionQueryAt('@Ferry\nno',9),null,'a newline ends the mention query');
+ assert.deepEqual(mentionQueryAt('line1\n@Ferry no',15),{start:6,end:15,query:'Ferry no'},'an @ after a newline starts a fresh mention');
+ assert.equal(mentionQueryAt('@ ',2),null,'a space right after @ does not trigger');
+ assert.deepEqual(mentionQueryAt('@'+'a'.repeat(60),61),{start:0,end:61,query:'a'.repeat(60)},'queries up to 60 characters are allowed');
+ assert.equal(mentionQueryAt('@'+'a'.repeat(61),62),null,'queries longer than 60 characters end');
  assert.equal(mentionQueryAt('plain',5),null);
  assert.equal(mentionQueryAt('',0),null);
+ const notes=['Ferry notes.md','Other.md'];
+ const token=mentionQueryAt('check @Ferry no please',15)!;
+ assert.deepEqual(token,{start:6,end:15,query:'Ferry no'});
+ assert.equal(mentionMatches(notes,[],token.query)[0].path,'Ferry notes.md');
+ assert.equal('check @Ferry no please'.slice(0,token.start)+'check @Ferry no please'.slice(token.end),'check  please','picking replaces the whole multi-word query');
+ assert.deepEqual(mentionMatches(notes,[],'Ferry unrelated words'),[],'zero matches leave the popup closed');
 });
 
 test('mention suggestions put notes first, then folders, and respect the row limit',()=>{
