@@ -875,3 +875,7 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-message-content table th { color: var(--text-normal); font-weight: var(--font-semibold); border-bottom-color: var(--background-modifier-border-hover); }
 /* Toolbar controls drew Obsidian's grey focus shadow inside OWLA's accent outline. One ring only. */
 .owla-root .owla-toolbar :is(button, select):focus-visible { box-shadow: none; }
+/* The model picker marks the model in use. */
+.owla-current-model { display: flex; align-items: center; gap: var(--size-4-2); }
+.owla-current-mark { display: inline-flex; margin-inline-start: auto; color: var(--interactive-accent); }
+.owla-current-mark svg { width: 14px; height: 14px; }

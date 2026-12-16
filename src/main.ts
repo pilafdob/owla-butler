@@ -1,5 +1,5 @@
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
-import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
+import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
@@ -279,7 +279,7 @@ export default class Butler extends Plugin {
       if(tags&&!this.prefs.tagSuggestions)continue;
       sub.addItem(entry=>{
        const missing=tags&&!this.prefs.smartAssistProvider;
-       entry.setTitle(quickActions[action][0]+(missing?' — Choose a Smart Assist model to use this':''))
+       entry.setTitle(quickActions[action][0]+(missing?' (needs a model)':''))
         .setDisabled(missing||(action==='explain'&&!editor.getSelection())).onClick(async()=>{
          if(view.file!==file||file.path!==path||!this.allowedNote(path))return;
          const before=main.getValue(),selection=editor.getSelection(),cursor=main.posToOffset(main.getCursor());
@@ -1288,7 +1288,7 @@ private items:TFile[]|null=null;getItems(){return this.items??=this.butler.withP
 /** Folders the assistant may read, for the [+] menu. Attaching checks the chosen folder again. */
 class FolderPicker extends FuzzySuggestModal<TFolder>{constructor(app:App,private butler:Butler,private accept:(f:TFolder)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a folder as context…');}
 private items:TFolder[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getAllFolders(false).filter(f=>this.butler.allowedVaultFile(f.path)));}getItemText(f:TFolder){return f.path;}onChooseItem(f:TFolder){this.accept(f);}}
-class ModelPicker extends FuzzySuggestModal<string>{constructor(app:App,butler:Butler,private models:string[],private accept:(m:string)=>void|Promise<void>){super(app);butler.ownModal(this);this.setPlaceholder('Choose a model…');}getItems(){return this.models;}getItemText(m:string){return m;}onChooseItem(m:string){void Promise.resolve(this.accept(m)).catch(e=>new Notice(friendlyError(e)));}}
+class ModelPicker extends FuzzySuggestModal<string>{constructor(app:App,butler:Butler,private models:string[],private accept:(m:string)=>void|Promise<void>,private current=''){super(app);butler.ownModal(this);this.setPlaceholder('Choose a model…');}getItems(){return this.current&&this.models.includes(this.current)?[this.current,...this.models.filter(m=>m!==this.current)]:this.models;}getItemText(m:string){return m;}renderSuggestion(match:FuzzyMatch<string>,el:HTMLElement){super.renderSuggestion(match,el);if(match.item!==this.current)return;el.addClass('owla-current-model');const mark=el.createSpan({cls:'owla-current-mark',attr:{'aria-label':'Current model'}});setIcon(mark,'check');}onChooseItem(m:string){void Promise.resolve(this.accept(m)).catch(e=>new Notice(friendlyError(e)));}}
 /**
  * The one-message override (Automatic mode): a fuzzy search over every
  * compatible model and reasoning effort, filtered as the user types. Choosing
@@ -1616,7 +1616,7 @@ export class ButlerView extends ItemView {
    prefs.reasoning=model.defaultReasoningEffort;
    await this.butler.save();
    this.refreshModel();
-  }).open();
+  },prefs.model).open();
  }
  private async chooseNextRoute(){
   if(this.isBusy()||this.selectingRoute||this.awaitingReview)return;
