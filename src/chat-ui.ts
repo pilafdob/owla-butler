@@ -5,6 +5,7 @@ export interface ChatSummary{
  id:string;
  title:string;
  created:string;
+ truncated?:boolean;
  messages:readonly {role:'user'|'assistant';content:string;display?:string}[];
 }
 

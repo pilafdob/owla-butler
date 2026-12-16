@@ -1,5 +1,5 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,statSync,readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import {ChatStore} from '../src/chats';
-test('saved chats retain bounded plain messages, never attachments or tool instructions',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);const saved=store.save('My chat',[{role:'system',content:'secret context'},...Array.from({length:10},(_,i)=>({role:i%2?'assistant':'user',content:'message '+i}))]);assert.equal(saved.messages.length,6);assert.ok(saved.messages.every(m=>m.role!=='system' as any));assert.equal(store.list()[0].title,'My chat');if(process.platform!=='win32')assert.equal(statSync(join(root,'saved-chats',saved.id+'.json')).mode&0o777,0o600);assert.throws(()=>store.remove('../outside'));store.remove(saved.id);assert.equal(store.list().length,0);}finally{rmSync(root,{recursive:true,force:true});}});
+import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,utimesSync,statSync,readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import {ChatStore} from '../src/chats';
+test('saved chats retain bounded plain messages, never attachments or tool instructions',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);const saved=store.save('My chat',[{role:'system',content:'secret context'},...Array.from({length:10},(_,i)=>({role:i%2?'assistant':'user',content:'message '+i}))]);assert.equal(saved.messages.length,10);assert.ok(saved.messages.every(m=>m.role!=='system' as any));assert.equal(store.list()[0].title,'My chat');if(process.platform!=='win32')assert.equal(statSync(join(root,'saved-chats',saved.id+'.json')).mode&0o777,0o600);assert.throws(()=>store.remove('../outside'));store.remove(saved.id);assert.equal(store.list().length,0);}finally{rmSync(root,{recursive:true,force:true});}});
 test('chat limit refuses further saves without deleting previous conversations',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);for(let i=0;i<20;i++)store.save('chat '+i,[{role:'user',content:'hi'}]);assert.throws(()=>store.save('overflow',[{role:'user',content:'hi'}]),/20 saved chats/);assert.equal(store.list().length,20);}finally{rmSync(root,{recursive:true,force:true});}});
 
 test('invalid saved messages are skipped and unrecognized stored fields are ignored',async()=>{
@@ -36,6 +36,7 @@ function setCreated(root:string,id:string,minutesAgo:number){
  const chat=JSON.parse(readFileSync(file,'utf8'));
  chat.created=new Date(Date.now()-minutesAgo*60_000).toISOString();
  writeFileSync(file,JSON.stringify(chat));
+ utimesSync(file,new Date(),new Date(chat.created));
 }
 
 test('renaming a saved chat keeps its id, creation time and messages and makes it evictable no more',()=>{
@@ -91,7 +92,7 @@ test('auto-save creates once and updates the current chat in place, keeping its 
   assert.equal(updated.chat.messages.length,3);
   const later=store.saveAuto('A completely different later title',Array.from({length:12},(_,index)=>index%2?{role:'assistant',content:'reply'}:{role:'user',content:'later '+index}),first.chat.id);
   assert.equal(later.chat.title,'Project notes','an auto chat keeps the title it was created with');
-  assert.equal(later.chat.messages.length,6,'the existing message limit still applies');
+  assert.equal(later.chat.messages.length,12);
   assert.equal(store.list().length,1);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -177,4 +178,80 @@ test('an automatic retitle keeps an auto-saved chat evictable; a user rename pro
  assert.equal(store.rename(chat.id,'My name').autoSaved,false);
  assert.equal(store.list()[0].autoSaved,undefined);
  rmSync(root,{recursive:true,force:true});
+});
+
+function transcript(length:number){
+ return Array.from({length},(_,i)=>({role:i%2?'assistant':'user',content:'message '+i}));
+}
+
+test('50 messages including a long reply round-trip from disk and unchanged lists share parsed chats',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-'));
+ try{
+  const messages=transcript(50);
+  messages[1].content='x'.repeat(20_000);
+  const saved=new ChatStore(root).save('Long chat',messages);
+  const file=join(root,'saved-chats',saved.id+'.json');
+  let reads=0;
+  const store=()=>new ChatStore(root,100,path=>{reads++;return readFileSync(path,'utf8');});
+  assert.deepEqual(store().list()[0].messages,messages);
+  assert.equal(reads,0,'write populated the cache');
+  utimesSync(file,1,1);
+  const [loaded]=store().list();
+  assert.equal(reads,1);
+  assert.deepEqual(loaded.messages,messages);
+  assert.equal(loaded.truncated,undefined);
+  loaded.messages[0].content='mutated';
+  assert.deepEqual(store().list()[0].messages,messages);
+  assert.equal(store().search('message 0').length,1);
+  assert.equal(reads,1);
+  writeFileSync(file,JSON.stringify({...saved,title:'Changed externally'}));
+  utimesSync(file,1,1);
+  assert.equal(store().list()[0].title,'Changed externally');
+  assert.equal(reads,2);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('auto-save retains the newest 200 messages and preserves truncation after reopening',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-'));
+ try{
+  const store=new ChatStore(root),messages=transcript(250);
+  const {chat}=store.saveAuto('Long chat',messages);
+  utimesSync(join(root,'saved-chats',chat.id+'.json'),1,1);
+  const [loaded]=store.list();
+  assert.deepEqual(loaded.messages,messages.slice(-200));
+  assert.equal(loaded.truncated,true);
+  assert.equal(store.saveAuto('Continue',loaded.messages,loaded.id).chat.truncated,true);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('content and display each allow 50,000 characters and flag either cut',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-'));
+ try{
+  const store=new ChatStore(root),text='x'.repeat(50_000);
+  const saved=store.save('At limit',[{role:'user',content:text,display:text}]);
+  assert.equal(saved.truncated,undefined);
+  for(const field of ['content','display']){
+   const {chat}=store.saveAuto('Cut',[{role:'user',content:text,display:text,[field]:text+'!'}]);
+   assert.equal(chat.truncated,true);
+   assert.deepEqual(chat.messages,saved.messages);
+  }
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('UTF-8 saves fit the byte limit and files over 2,000,000 bytes are skipped',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-'));
+ try{
+  const store=new ChatStore(root),messages=transcript(22).map(m=>({...m,content:m.content+'é'.repeat(49_900)}));
+  const saved=store.save('Large',messages),file=join(root,'saved-chats',saved.id+'.json');
+  assert.equal(saved.truncated,true);
+  assert.deepEqual(saved.messages,messages.slice(-20));
+  const json=readFileSync(file,'utf8');
+  assert.ok(Buffer.byteLength(json)<=2_000_000);
+  const exact=json+' '.repeat(2_000_000-Buffer.byteLength(json));
+  writeFileSync(file,exact);
+  assert.deepEqual(store.list(),[saved]);
+  writeFileSync(file,exact+' ');
+  assert.deepEqual(store.list(),[]);
+  assert.throws(()=>store.rename(saved.id,'Too large'),/not found/);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });

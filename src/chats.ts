@@ -1,15 +1,18 @@
 import {record,list} from './validation';
 import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 import {retryLocked} from './fs-retry';
+export const MAX_CHAT_MESSAGES=200;
+const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000;
+const chatCache=new Map<string,{mtimeMs:number;size:number;chat:SavedChat}>();
 type SavedMessage={role:'user'|'assistant';content:string;display?:string;sourcePath?:string};
-export type SavedChat={id:string;title:string;created:string;messages:SavedMessage[];autoSaved?:boolean};
+export type SavedChat={id:string;title:string;created:string;messages:SavedMessage[];autoSaved?:boolean;truncated?:boolean};
 type StoredMessage={role:string;content:string;display?:string;sourcePath?:string};
 /** One message of a saved chat, rejecting anything the format cannot represent. */
 function parseMessage(value:unknown):SavedMessage|null{
  const {role,content,display,sourcePath}=record(value);
- if((role!=='user'&&role!=='assistant')||typeof content!=='string'||content.length>6000)return null;
+ if((role!=='user'&&role!=='assistant')||typeof content!=='string'||content.length>MAX_MESSAGE_CHARS)return null;
  const message:SavedMessage={role,content};
- if(role==='user'&&typeof display==='string'&&display.length<=6000)message.display=display;
+ if(role==='user'&&typeof display==='string'&&display.length<=MAX_MESSAGE_CHARS)message.display=display;
  if(role==='assistant'&&typeof sourcePath==='string'&&sourcePath.length<=1024)message.sourcePath=sourcePath;
  return message;
 }
@@ -19,52 +22,91 @@ function parseChat(file:string,data:unknown):SavedChat|null{
  const {id,title,created,messages}=source;
  if(typeof id!=='string'||id+'.json'!==file||typeof title!=='string'||typeof created!=='string'||!Array.isArray(messages))return null;
  const raw=list(messages);
- if(raw.length>6)return null;
+ if(raw.length>MAX_CHAT_MESSAGES)return null;
  const parsed:SavedMessage[]=[];
  for(const value of raw){
   const message=parseMessage(value);
   if(!message)return null;
   parsed.push(message);
  }
- return {id,title,created,messages:parsed,...(source.autoSaved===true?{autoSaved:true}:{})};
+ return {id,title,created,messages:parsed,...(source.truncated===true?{truncated:true}:{}),...(source.autoSaved===true?{autoSaved:true}:{})};
 }
-function normalizeMessages(messages:readonly StoredMessage[]):SavedMessage[]{
- return messages.filter(m=>m.role==='user'||m.role==='assistant').slice(-6).map(m=>({role:m.role,content:m.content.slice(0,6000),...(m.role==='user'&&m.display?{display:m.display.slice(0,6000)}:{}),...(m.role==='assistant'&&m.sourcePath&&m.sourcePath.length<=1024?{sourcePath:m.sourcePath}:{})})) as SavedMessage[];
+function normalizeMessages(messages:readonly StoredMessage[]):Pick<SavedChat,'messages'|'truncated'>{
+ const plain=messages.filter(m=>m.role==='user'||m.role==='assistant');
+ let truncated=plain.length>MAX_CHAT_MESSAGES;
+ const kept=plain.slice(-MAX_CHAT_MESSAGES).map(m=>{
+  if(m.content.length>MAX_MESSAGE_CHARS||(m.role==='user'&&m.display&&m.display.length>MAX_MESSAGE_CHARS))truncated=true;
+  return {role:m.role,content:m.content.slice(0,MAX_MESSAGE_CHARS),...(m.role==='user'&&m.display!==undefined?{display:m.display.slice(0,MAX_MESSAGE_CHARS)}:{}),...(m.role==='assistant'&&m.sourcePath&&m.sourcePath.length<=1024?{sourcePath:m.sourcePath}:{})};
+ }) as SavedMessage[];
+ return {messages:kept,...(truncated?{truncated:true}:{})};
+}
+/** Count UTF-8 bytes including JSON escaping so a save can always be reopened. */
+function serializeChat(chat:SavedChat){
+ const json=JSON.stringify(chat);
+ if(Buffer.byteLength(json)<=MAX_CHAT_BYTES)return json;
+ chat.truncated=true;
+ let bytes=Buffer.byteLength(JSON.stringify({...chat,messages:[]}));
+ let start=chat.messages.length;
+ while(start>0){
+  bytes+=Buffer.byteLength(JSON.stringify(chat.messages[start-1]))+(start<chat.messages.length?1:0);
+  if(bytes>MAX_CHAT_BYTES)break;
+  start--;
+ }
+ chat.messages=chat.messages.slice(start);
+ return JSON.stringify(chat);
+}
+function cacheChat(path:string,{mtimeMs,size}:{mtimeMs:number;size:number},chat:SavedChat){
+ chatCache.set(path,{mtimeMs,size,chat});
+ // Bound retained data even across externally deleted files and different roots.
+ if(chatCache.size>100)chatCache.delete(chatCache.keys().next().value as string);
 }
 export class ChatStore{
- constructor(private root:string,private readonly maxReads=100){}
+ constructor(private root:string,private readonly maxReads=100,private readonly readText=(path:string)=>readFileSync(path,'utf8')){}
  private folder(){return join(this.root,'saved-chats');}
+ private load(path:string,file:string,stat:{mtimeMs:number;size:number}):SavedChat|null{
+  const cached=chatCache.get(path);
+  if(cached&&cached.mtimeMs===stat.mtimeMs&&cached.size===stat.size)return cached.chat;
+  chatCache.delete(path);
+  const chat=parseChat(file,JSON.parse(this.readText(path)));
+  if(chat)cacheChat(path,stat,chat);
+  return chat;
+ }
  /** Reads one chat by id, or null when it is missing, damaged or too large. */
  private read(id:string):SavedChat|null{
   if(!/^[a-f0-9-]{36}$/.test(id))return null;
   try{
-   const path=join(this.folder(),id+'.json');
-   if(statSync(path).size>100000)return null;
-   return parseChat(id+'.json',JSON.parse(readFileSync(path,'utf8')));
+   const file=id+'.json',path=join(this.folder(),file),stat=statSync(path);
+   return stat.size>MAX_CHAT_BYTES?null:this.load(path,file,stat);
   }catch{return null;}
  }
  private write(chat:SavedChat){
   mkdirSync(this.folder(),{recursive:true,mode:0o700});
   const target=join(this.folder(),chat.id+'.json'),temp=target+'.tmp';
-  try{writeFileSync(temp,JSON.stringify(chat),{mode:0o600,flag:'wx'});retryLocked(()=>renameSync(temp,target));}
+  try{
+   writeFileSync(temp,serializeChat(chat),{mode:0o600,flag:'wx'});
+   const stat=statSync(temp);
+   retryLocked(()=>renameSync(temp,target));
+   const parsed=parseChat(chat.id+'.json',chat);
+   if(parsed)cacheChat(target,stat,parsed);
+  }
   finally{try{retryLocked(()=>unlinkSync(temp));}catch{/* Already renamed or no temporary file was created. */}}
  }
  list():SavedChat[]{
   let files:string[];try{files=readdirSync(this.folder());}catch(e){if(record(e).code==='ENOENT')return [];throw e;}
   const chats:SavedChat[]=[];let reads=0;
   for(const file of files.filter(f=>/^[a-f0-9-]{36}\.json$/.test(f))){try{
-   const path=join(this.folder(),file);if(statSync(path).size>100000)continue;
+   const path=join(this.folder(),file),stat=statSync(path);if(stat.size>MAX_CHAT_BYTES)continue;
    // A damaged folder can hold far more candidates than the 20 chats OWLA
    // keeps; bound how many files one list call reads into memory. Oversized
    // files are skipped by stat first, so they never spend this budget.
    if(reads>=this.maxReads)break;reads++;
-   const chat=parseChat(file,JSON.parse(readFileSync(path,'utf8')));
+   const chat=this.load(path,file,stat);
    if(chat)chats.push(chat);
   }catch{/* Ignore malformed or unavailable saved chats without blocking the rest. */}}
-  return chats.sort((a,b)=>b.created.localeCompare(a.created)).slice(0,20);
+  return chats.sort((a,b)=>b.created.localeCompare(a.created)).slice(0,20).map(chat=>({...chat,messages:chat.messages.map(m=>({...m}))}));
  }
  private buildChat(title:string,messages:readonly StoredMessage[],autoSaved:boolean):SavedChat{
-  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,80)||'Untitled chat',created:new Date().toISOString(),messages:normalizeMessages(messages)};
+  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,80)||'Untitled chat',created:new Date().toISOString(),...normalizeMessages(messages)};
   if(autoSaved)chat.autoSaved=true;
   return chat;
  }
@@ -85,7 +127,7 @@ export class ChatStore{
  saveAuto(title:string,messages:StoredMessage[],currentId:string|null=null):{chat:SavedChat;isNew:boolean}{
   const existing=currentId?this.read(currentId):null;
   if(existing){
-   const chat:SavedChat={...existing,messages:normalizeMessages(messages),title:existing.title};
+   const chat:SavedChat={...existing,...normalizeMessages(messages)};
    this.write(chat);
    return {chat,isNew:false};
   }
@@ -108,7 +150,7 @@ export class ChatStore{
   const clean=title.trim().replace(/\p{Cc}/gu,' ').slice(0,80);
   if(!clean)throw Error('Enter a chat name.');
   // An automatic title (Smart Assist) keeps the chat evictable; a user rename protects it.
-  const chat:SavedChat={...existing,title:clean,autoSaved:automatic&&existing.autoSaved===true};
+  const chat:SavedChat={...existing,messages:existing.messages.map(m=>({...m})),title:clean,autoSaved:automatic&&existing.autoSaved===true};
   this.write(chat);
   return chat;
  }
@@ -118,5 +160,5 @@ export class ChatStore{
   if(!needle)return this.list();
   return this.list().filter(chat=>chat.title.toLowerCase().includes(needle)||chat.messages.some(message=>message.content.toLowerCase().includes(needle)));
  }
- remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');retryLocked(()=>unlinkSync(join(this.folder(),id+'.json')));}
+ remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
 }

@@ -2,7 +2,7 @@
 // ChatStore.list must bound how many files it reads into memory when the
 // saved-chats folder holds far more candidates than the 20 chats OWLA keeps.
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,truncateSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {ChatStore} from '../src/chats';
@@ -24,9 +24,9 @@ test('oversized junk files never spend the read budget or hide a saved chat',()=
   const store=new ChatStore(root);
   const saved=store.save('Real chat',[{role:'user',content:'hi'}]);
   const folder=join(root,'saved-chats');
-  // More junk files than the read budget, each over the 100 KB size cap:
+  // More junk files than the read budget, each over the 2 MB size cap:
   // they are skipped by stat, so the real chat is still found in any order.
-  for(let i=0;i<150;i++)writeFileSync(join(folder,randomUUID()+'.json'),'x'.repeat(101000));
+  for(let i=0;i<150;i++){const path=join(folder,randomUUID()+'.json');writeFileSync(path,'');truncateSync(path,2_000_001);}
   const listed=store.list();
   assert.deepEqual(listed.map(chat=>chat.id),[saved.id]);
  }finally{rmSync(root,{recursive:true,force:true});}
