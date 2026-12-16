@@ -596,6 +596,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-risk-warning li { overflow-wrap: anywhere; }
 .owla-note-suggestions { margin: var(--size-4-2) var(--size-4-2); }
 .owla-word-diff { max-height: 240px; overflow: auto; margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); font-family: var(--font-text); font-size: var(--font-ui-small); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.owla-word-diff:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
 .owla-word-diff .owla-diff-del { background: rgba(var(--color-red-rgb), .18); text-decoration: line-through; color: var(--text-muted); }
 .owla-diff-gap { display: block; width: 100%; height: auto; margin: 2px 0; padding: 1px 4px; border: 0; box-shadow: none; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }

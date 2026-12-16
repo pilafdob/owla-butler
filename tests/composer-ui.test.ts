@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {loadMain} from './helpers/load-main';
 
 test('send/stop button is styled as a 30x30 circle with a filled square stop icon',()=>{
  const css=readFileSync('styles.css','utf8');
@@ -37,4 +38,35 @@ test('chat selectors only inspect direct children and expanded sidebars use visi
 test('reduce motion resets the stream label gradient to plain muted text',()=>{
  const css=readFileSync('styles.css','utf8');
  assert.match(css,/body\.owla-reduce-motion\s+\.owla-stream-label\s*\{[^}]*background:\s*none[^}]*background-clip:\s*border-box[^}]*color:\s*var\(--text-muted\)/);
+});
+
+test('word diff container is focusable and keeps focus when a gap button expands',async()=>{
+ const css=readFileSync('styles.css','utf8');
+ assert.match(css,/\.owla-word-diff:focus-visible\s*\{[^}]*outline:/);
+ const {ButlerView}=await loadMain();
+ let focused=0,replacedWith:{tag:string;textContent:string}|null=null;
+ let bodyAttr:Record<string,string>={},gapOpts:{text?:string;attr?:Record<string,string>}={};
+ let gapClick:(()=>void)|undefined;
+ const body={
+  ownerDocument:{createElement:(tag:string)=>({tag,textContent:''})},
+  focus(){focused++;},
+  createSpan(){},
+  createDiv(){},
+  createEl(tag:string,opts?:{text?:string;attr?:Record<string,string>}){
+   if(tag==='button'){
+    gapOpts=opts??{};
+    const btn={onclick:undefined as (()=>void)|undefined,replaceWith(node:{tag:string;textContent:string}){replacedWith=node;}};
+    return new Proxy(btn,{set(target,prop,value){if(prop==='onclick')gapClick=value;return Reflect.set(target,prop,value);}});
+   }
+   return {};
+  },
+ };
+ const parent={createDiv(opts?:{attr?:Record<string,string>}){bodyAttr=opts?.attr??{};return body;}};
+ (ButlerView.prototype as unknown as {renderWordDiff:(p:unknown,d:unknown)=>void}).renderWordDiff(parent,{added:0,removed:0,truncated:false,blocks:[{kind:'gap',lines:3,text:'a\nb\nc\n'}]});
+ assert.equal(bodyAttr.tabindex,'0');
+ assert.equal(gapOpts.attr?.['aria-label'],'Show 3 unchanged lines');
+ assert.equal(gapOpts.text,'… 3 unchanged lines …');
+ gapClick?.();
+ assert.deepEqual(replacedWith,{tag:'span',textContent:'a\nb\nc\n'});
+ assert.equal(focused,1);
 });

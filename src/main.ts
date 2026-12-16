@@ -3508,12 +3508,13 @@ export class ButlerView extends ItemView {
   for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = false;
  }
  private renderWordDiff(parent:HTMLElement, diff:WordDiff) {
-  const body = parent.createDiv({cls:'owla-word-diff', attr:{'aria-label':'Changes: ' + wordCountLabel(diff)}});
+  const body = parent.createDiv({cls:'owla-word-diff', attr:{tabindex:'0', 'aria-label':'Changes: ' + wordCountLabel(diff)}});
   for (const block of diff.blocks) {
    if (block.kind === 'same') body.createSpan({text:block.text});
    else if (block.kind === 'gap') {
-    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's') + ' …', attr:{type:'button'}});
-    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); };
+    const label = block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's');
+    const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button', 'aria-label':'Show ' + label}});
+    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); body.focus({preventScroll:true}); };
    } else for (const part of block.parts) {
     if (part.type === 'same') body.createSpan({text:part.text});
     else if (part.type === 'add') body.createEl('ins', {text:part.text, cls:'owla-diff-add'});
