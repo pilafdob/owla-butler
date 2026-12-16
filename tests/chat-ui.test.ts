@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -235,4 +235,19 @@ test('splitDisplayPath separates file name from shortened parent folder',()=>{
  assert.deepEqual(splitDisplayPath('School/2026/Physik/'),{name:'Physik',folder:'School/2026'});
  assert.deepEqual(splitDisplayPath('School\\2026\\Physik\\Kräfte.md'),{name:'Kräfte.md',folder:'School/2026/Physik'});
  assert.deepEqual(splitDisplayPath(''),{name:'',folder:''});
+});
+
+test('stream paces small replies and drains bursts by the deadline',()=>{
+ assert.equal(streamWordCount(5,16,934),0);
+ assert.equal(streamWordCount(5,32,918),1);
+ assert.equal(streamWordCount(600,16,934),10);
+ for(const deadline of [950,100]){
+  let left=600,last=0;
+  for(let now=16;now<deadline+16;now+=16){
+   const count=streamWordCount(left,now-last,deadline-now);
+   if(count)last=now;
+   left-=count;
+  }
+  assert.equal(left,0);
+ }
 });

@@ -53,7 +53,7 @@ import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -4370,10 +4370,47 @@ export class ButlerView extends ItemView {
   summary.setText('Sources & activity');
   disclosure.open=false;
  };
- this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);let streamTimer:ReturnType<typeof nodeTimeout>|undefined;const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
+ this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
 const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
+const win=content.ownerDocument?.defaultView;
+let frame:number|undefined,lastPaint=0,deadline=0,finish: (()=>void)|undefined;
+const cancelReveal=()=>{
+ if(frame!==undefined)win?.cancelAnimationFrame(frame);
+ frame=undefined;pendingText='';
+ finish?.();finish=undefined;
+};
+const reduced=()=>!win?.requestAnimationFrame||content.ownerDocument.body.hasClass('owla-reduce-motion')||win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const paint=(now:number,flush=false)=>{
+ if(epoch!==this.attachmentEpoch||this.closing){cancelReveal();return;}
+ const immediate=reduced();
+ const words=pendingText.match(/\s*\S+\s*|\s+$/g)??[];
+ const count=flush||immediate?words.length:streamWordCount(words.length,now-lastPaint,deadline-now);
+ if(count){
+  const chunk=words.slice(0,count).join('');
+  pendingText=pendingText.slice(chunk.length);lastPaint=now;
+  this.keepScroll(content,this.followLatest,()=>{if(immediate)stream.appendText(chunk);else appendStream(chunk);});
+ }
+ if(!pendingText)cancelReveal();
+ else if(frame===undefined)frame=win?.requestAnimationFrame(time=>{frame=undefined;paint(time);});
+};
+const enqueue=(delta:string)=>{
+ const now=win?.performance.now()??0;
+ if(!pendingText){lastPaint=now;deadline=now+950;}
+ pendingText+=delta;
+ if(frame===undefined||reduced())paint(now);
+};
+const drain=async()=>{
+ if(!pendingText)return;
+ const now=win?.performance.now()??0;
+ deadline=Math.min(deadline,now+100);
+ await new Promise<void>(resolve=>{
+  const timer=nodeTimeout(()=>paint(deadline,true),125);
+  finish=()=>{clearNodeTimeout(timer);resolve();};
+ });
+};
 // The final Markdown renders hidden inside the same content container before the streamed text is removed, holding min-height until laid out so the hand-off never collapses or jumps.
 const settleReply=async(markdown:string)=>{
+ cancelReveal();
  const held=content.offsetHeight,stage=content.createDiv({cls:'owla-reply-stage is-rendering'});
  try{await this.renderReply(stage,markdown,captured?.path);}catch(error){stage.remove();throw error;}
  if(!content.isConnected){stage.remove();return;}
@@ -4641,7 +4678,7 @@ const settleReply=async(markdown:string)=>{
   try{
    const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();pendingText+=delta;updateStreamStatus();if(!streamTimer)streamTimer=nodeTimeout(()=>{streamTimer=undefined;if(epoch!==this.attachmentEpoch||this.closing)return;const follow=this.followLatest;appendStream(pendingText);pendingText='';const scroll=()=>{if(follow)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);},50);},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args)=>{
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args)=>{
     toolsUsed=true;
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
@@ -4707,8 +4744,8 @@ const settleReply=async(markdown:string)=>{
      }else{
       this.automaticLabel.setText('Auto · '+route.model+' · '+route.effort);
      }
-     if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
-     pendingText='';text='';firstTextAt=null;
+     cancelReveal();
+     text='';firstTextAt=null;
      this.previews.clear();
      stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
@@ -4760,8 +4797,8 @@ const settleReply=async(markdown:string)=>{
    }else{
     this.automaticLabel.setText('Auto · '+route.model+' · '+route.effort);
    }
-   if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
-   pendingText='';text='';firstTextAt=null;
+   cancelReveal();
+   text='';firstTextAt=null;
    this.previews.clear();
    stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
@@ -4788,7 +4825,8 @@ const settleReply=async(markdown:string)=>{
  }
  text=result.text;
  if(signal.aborted||epoch!==this.attachmentEpoch||this.closing)throw Error('Stopped.');
- if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
+ await drain();
+ if(signal.aborted||epoch!==this.attachmentEpoch||this.closing)throw Error('Stopped.');
  // The streamed text stays visible until the final Markdown replaces it below; emptying it here made the reply collapse during the review work and regrow.
  this.butler.recordExhaustion(provider);
  const switched=this.butler.applyFallback();
@@ -4919,7 +4957,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  if(this.canRestoreDraft()){this.restoreDraft(draft);if(replacing&&sentRow.isConnected)this.setMessageEdit({row:sentRow});// A failed Retry or edit is resent in place, not appended as a duplicate.
  this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;cancelReveal();clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));

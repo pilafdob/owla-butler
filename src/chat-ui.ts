@@ -265,3 +265,8 @@ export function truncateHistoryForRetry<T extends ChatRoleMessage>(history:reado
  for(let index=assistantIndex-1;index>=0;index--)if(history[index].role==='user')return history.slice(0,index);
  return [...history];
 }
+// Keep the oldest burst's deadline even as more deltas arrive.
+export function streamWordCount(words:number,elapsed:number,remaining:number){
+ if(remaining<=0)return words;
+ return Math.min(words,Math.floor(elapsed*Math.max(1/32,words/(remaining+elapsed))));
+}
