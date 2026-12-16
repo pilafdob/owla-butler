@@ -34,7 +34,7 @@ import {PDF_SELECTION_MAX_PAGES,PDF_SELECTION_IMAGE_CACHE_MAX,PDF_SELECTION_IMAG
 import {record} from './validation';
 import {OWLA_PAGE_BREAK,PDF_FIX_ROUNDS,insertPageBreaks,issuesFromPdf,layoutReport,markdownBlocks,obsidianPrintOptions,pageBreakLines,pdfExportOptions,pdfLayoutIssues,pdfOutputPath,removePageBreaks,type LayoutIssue,type PdfExportOptions} from './pdf-export';
 import {imageDimensions,imageEmbeds,prepareExportCopy,type ExportCopy,type ImageSize} from './pdf-export-copy';
-import {routeChoices,type RouteChoice,type RouteItem} from './route-picker';
+import {overridePillLabels,routeChoices,type RouteChoice,type RouteItem} from './route-picker';
 import {EXPORT_PDF_COMMAND,isDialogExport,runPdfExport,type PdfExportResult} from './pdf-export-run';
 import {PluginChange,PluginTurn} from './plugin-api';
 import {BIRD_ICON} from './icon';
@@ -1661,14 +1661,19 @@ export class ButlerView extends ItemView {
    }
    new TurnRouteModal(this.app,this.butler,items,initial,route=>{
     this.nextRoute=route;
+    const picked=route?items.find(item=>item.provider===route.provider&&modelKey(item.provider,item.model)===route.model)?.model:undefined;
     // The model leads, so a narrow pane cuts the effort, not the model's name; the tooltip has it all.
-    this.automaticLabel.setText(route?route.model+' · '+route.effort:'Automatic selection');
-    const full=route?'Next message uses '+route.model+' at '+route.effort+' effort':'Automatic selection';
-    this.automaticLabel.setAttribute('aria-label',route?full:'Automatic model and reasoning effort');
-    setTooltip(this.automaticLabel,full);
+    this.applyOverrideLabel(route,picked);
    },skipped).open();
   }catch(error){new Notice(friendlyError(error));}
   finally{this.selectingRoute=false;}
+ }
+ private applyOverrideLabel(route?:CodexRoute,model?:Pick<CodexModel,'displayName'|'defaultReasoningEffort'>){
+  if(!this.automaticLabel)return;
+  const labels=overridePillLabels(route,model);
+  this.automaticLabel.setText(labels.text);
+  this.automaticLabel.setAttribute?.('aria-label',labels.ariaLabel);
+  setTooltip(this.automaticLabel,labels.tooltip);
  }
  renderConnection(){
   if(!this.connectButton)return;
@@ -1751,7 +1756,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   this.resetPrompt?.remove();this.resetPrompt=undefined;this.pendingEdit=undefined;this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
-  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.automaticLabel.setText('Automatic selection');this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
+  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
   return true;
@@ -4120,8 +4125,10 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
   this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
   await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});signal.throwIfAborted();
   route={model:override.model,effort:override.effort};
-  this.automaticLabel.setText('Override · '+route.model+' · '+route.effort);
-  activity.createDiv({text:'One-message override · '+route.model+' · '+route.effort,cls:'owla-activity'});
+  const overrideModel=bridge.resolveModel(override.model);
+  const pill=overridePillLabels(route,overrideModel);
+  this.applyOverrideLabel(route,overrideModel);
+  activity.createDiv({text:'One-message override · '+pill.text,cls:'owla-activity'});
  }else if(choosesProvider){
   this.automaticLabel.setText('Selecting provider, model and reasoning effort…');
   this.status.setText('Selecting locally…');
@@ -4522,7 +4529,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
- finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.automaticLabel.setText('Automatic selection');this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
+ finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
   const trim=trimSelectionsToWindow(selected,routingContext.estimatedTokens??0,bestContextWindow(models));

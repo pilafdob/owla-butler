@@ -1,6 +1,6 @@
 // The one-message override picker: one searchable choice per model and effort.
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {routeChoices} from '../src/route-picker';
+import {overridePillLabels,routeChoices} from '../src/route-picker';
 import type {ProviderModel} from '../src/provider';
 
 const model=(id:string,displayName:string,efforts:string[],defaultReasoningEffort=efforts[0],extra:Partial<ProviderModel>={}):ProviderModel=>
@@ -35,4 +35,37 @@ test('the current override or last automatic route is listed first, then Automat
  // An effort the model does not offer is not invented; Automatic leads instead.
  assert.equal(routeChoices(items,{provider:'codex',model:'gpt-6-luna',effort:'xhigh'})[0].kind,'automatic');
  assert.equal(routeChoices(items,{provider:'claude',model:'gpt-6-luna',effort:'low'})[0].kind,'automatic','the provider must match too');
+});
+
+test('override pill shows display name and non-default effort, omits default effort, and hides internal system/default labels',()=>{
+ const luna=items[0].model;
+ const sonnet=items[1].model;
+ const onDevice=model('system','Apple on-device model',['default'],'default');
+ assert.deepEqual(overridePillLabels({provider:'codex',model:'gpt-6-luna',effort:'high'},luna),{
+  text:'GPT-6 Luna · high',
+  tooltip:'Next message uses GPT-6 Luna at high effort',
+  ariaLabel:'Next message uses GPT-6 Luna at high effort',
+ });
+ assert.deepEqual(overridePillLabels({provider:'codex',model:'gpt-6-luna',effort:'medium'},luna),{
+  text:'GPT-6 Luna',
+  tooltip:'Next message uses GPT-6 Luna',
+  ariaLabel:'Next message uses GPT-6 Luna',
+ },'provider default effort is omitted');
+ assert.deepEqual(overridePillLabels({provider:'claude',model:'sonnet',effort:'default'},sonnet),{
+  text:'Sonnet',
+  tooltip:'Next message uses Sonnet',
+  ariaLabel:'Next message uses Sonnet',
+ });
+ assert.deepEqual(overridePillLabels({provider:'siri',model:'system',effort:'default'},onDevice),{
+  text:'Apple on-device model',
+  tooltip:'Next message uses Apple on-device model',
+  ariaLabel:'Next message uses Apple on-device model',
+ },'on-device model uses display name without system or default');
+ for(const empty of [undefined,{model:'',effort:'default'},{model:'system',effort:'default'},{model:'default',effort:'default'}]){
+  assert.deepEqual(overridePillLabels(empty),{
+   text:'Automatic selection',
+   tooltip:'Automatic selection',
+   ariaLabel:'Automatic model and reasoning effort',
+  });
+ }
 });
