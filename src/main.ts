@@ -2122,7 +2122,6 @@ export class ButlerView extends ItemView {
   menu.addItem(item=>item.setTitle('Add note…').setIcon('file-text').onClick(()=>new NotePicker(this.app,this.butler,f=>void this.attachNote(f)).open()));
   menu.addItem(item=>item.setTitle('Add folder…').setIcon('folder').onClick(()=>new FolderPicker(this.app,this.butler,folder=>void this.attachVaultEntries([folder])).open()));
   menu.addItem(item=>item.setTitle(selected?'Add current selection':'Add current selection (select text in a note first)').setIcon('text-select').setDisabled(!selected).onClick(()=>{if(last&&file)void this.butler.selection(last.editor,file);}));
-  menu.addSeparator();
   menu.addItem(item=>item.setTitle('Commands…').setIcon('terminal').onClick(()=>this.openSlash()));
   if(event.detail)menu.showAtMouseEvent(event);
   else{const bounds=trigger.getBoundingClientRect();menu.showAtPosition({x:bounds.left,y:bounds.top},trigger.ownerDocument);}

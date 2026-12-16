@@ -175,3 +175,14 @@ test('All chats opens History from an empty Home',()=>{
  buttons[0].onclick();
  assert.equal(opened,true);
 });
+
+test('the add menu has a single separator immediately after Chat history',t=>{
+ const items:string[]=[],proto=obsidian.Menu.prototype;
+ Object.assign(proto,{
+  addItem(build:Function){build({setTitle(title:string){items.push(title);return this;},setIcon(){return this;},setDisabled(){return this;},onClick(){}});},
+  addSeparator(){items.push('|');},showAtMouseEvent(){}
+ });
+ t.after(()=>{delete proto.addItem;delete proto.addSeparator;delete proto.showAtMouseEvent;});
+ new ButlerView({app:{}},{}).showAddMenu({detail:1},{});
+ assert.deepEqual(items,['New chat','Chat history','|','Attach file…','Add note…','Add folder…','Add current selection (select text in a note first)','Commands…']);
+});
