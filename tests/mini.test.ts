@@ -419,3 +419,11 @@ test('empty task result does not stage an edit',async()=>{
  assert.equal(plugin.miniEdits.size,0);
  assert.equal(note(),'Body');
 });
+
+test('list to table keeps every item and uses two columns for key: value items',async()=>{
+ const {listToTable,dateLines}=await import('../src/mini');
+ assert.equal(listToTable('- passport\n- sun | screen\n- [x] towel'),'| Item |\n| --- |\n| passport |\n| sun \\| screen |\n| towel |');
+ assert.equal(listToTable('1. Ferry: 08:00\n2. Bus: 10:15'),'| Item | Details |\n| --- | --- |\n| Ferry | 08:00 |\n| Bus | 10:15 |');
+ assert.equal(listToTable('not a list'),'');
+ assert.deepEqual(dateLines('- Freitag, 20. Dezember: Tickets kaufen\n- We go to the ferry together.\n- Tickets arrive tomorrow\nNONE'),['Freitag, 20. Dezember: Tickets kaufen','Tickets arrive tomorrow']);
+});

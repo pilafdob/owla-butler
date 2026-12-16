@@ -1,6 +1,6 @@
 import {MiniWindow} from './mini-window';
 import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
-import {miniStack} from './mini';
+import {miniStack,listToTable,dateLines} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
 import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
@@ -407,6 +407,8 @@ export default class Butler extends Plugin {
   this.splitSync=this.splitSync.catch(()=>{}).then(async()=>{
    const leaves=this.app.workspace.getLeavesOfType(DIFF_VIEW);
    if(this.prefs.diffView!=='split'||!this.pending.length){for(const leaf of leaves)leaf.detach();return;}
+   // A plugin update can leave diff tabs from the previous load behind; keep one.
+   for(const extra of leaves.slice(1))extra.detach();
    let leaf=leaves[0];
    const notes=this.app.workspace.getLeavesOfType('markdown');
    let target=notes.find(item=>item.view===this.last)??notes.find(item=>{const view=item.view;return view instanceof MarkdownView&&this.pending.some(batch=>batch.edit.path===view.file?.path);});
@@ -1155,7 +1157,8 @@ export default class Butler extends Plugin {
    return extract?parts.join('\n'):run(parts.join('\n'),prompt);
   };
   if(action==='links'&&!names.length){panel.finish();panel.body.createDiv({text:'No matching links found.'});return;}
-  void run(text,instructions).then(async result=>{
+  // A list becomes a table without a model, so every item survives exactly.
+  void (action==='table'?Promise.resolve(listToTable(source.selection)||null):run(text,instructions)).then(async result=>{
    if(signal.aborted)return;
    if(!allowed()){panel.close(true);return;}
    panel.finish();
@@ -1194,9 +1197,7 @@ export default class Butler extends Plugin {
    };
    if(action==='dates'){
     const list=panel.body.createEl('ul');
-    for(const line of value.split(/\r?\n/)){
-     const date=line.trim().match(/^[-*] +(.+)$/)?.[1];
-     if(!date)continue;
+    for(const date of dateLines(value)){
      const item=list.createEl('li',{text:date+' '});
      const button=item.createEl('button',{text:'Add as to-do'});
      buttons.push(button);

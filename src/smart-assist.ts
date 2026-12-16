@@ -245,7 +245,7 @@ export const quickActions={
  whole:['Summarize the whole note','Summarize the main points of the whole note in a short paragraph.'],
  tldr:['Add a TL;DR line at the top','Summarize the note in one concise sentence without a label.'],
  description:['Suggest a frontmatter description','Return just one short descriptive sentence for this note, without labels or quotes.'],
- dates:['Find dates and deadlines','List dates and deadlines with their context, one per line starting with - . Use only facts in the section. Return NONE if none.'],
+ dates:['Find dates and deadlines','List only explicit dates, times and deadlines in the text, one per line as - date: context. Return NONE if there are none.'],
  title:['Suggest a title','Return only one short plain title, without quotes or Markdown.'],
  tags:['Suggest tags','Return only up to five relevant Obsidian tags, each prefixed with #, separated by spaces.']
 } as const;
