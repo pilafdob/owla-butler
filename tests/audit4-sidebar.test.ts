@@ -1,6 +1,9 @@
 import {before,test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
-import {MAX_CHAT_TITLE_LENGTH} from '../src/chats';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {ChatStore,MAX_CHAT_TITLE_LENGTH} from '../src/chats';
 import {chatRowDate} from '../src/chat-ui';
 import {stubObsidian} from './helpers/load-main';
 
@@ -136,4 +139,30 @@ test('History focuses the renamed options button after closing the modal and ref
  buttons.get('Rename')!();
  assert.deepEqual(events,['close','render Old','render ','focus']);
  assert.equal(panel.search.value,'');
+});
+
+test('rewriting the first exchange refreshes the automatic title and ignores late suggestions',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-retitle-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const requests:{text:string;finish:(title:string)=>void}[]=[];
+ const view=new ButlerView({app:{}},{prefs:{keepChatHistory:true},assist:{run:(_key:string,{text}:{text:string})=>new Promise<string>(finish=>requests.push({text,finish}))}});
+ const store=new ChatStore(root);view.chatStore=()=>store;
+ const exchange=(prompt:string,answer:string)=>[{role:'user',content:prompt},{role:'assistant',content:answer}];
+ view.history=exchange('Five colors','Blue');
+ view.autoSaveCurrentChat(false);
+ view.history=exchange('Three clouds','Nimbus');
+ view.autoSaveCurrentChat(true);
+ assert.equal(store.list()[0].title,'Three clouds');
+ assert.match(requests[1].text,/Three clouds[\s\S]*Nimbus/);
+ requests[1].finish('Cloud names');await Promise.resolve();
+ requests[0].finish('Color names');await Promise.resolve();
+ assert.equal(store.list()[0].title,'Cloud names');
+ view.history.push(...exchange('More','Cirrus'));view.autoSaveCurrentChat(false);
+ assert.equal(requests.length,2);
+ assert.equal(store.list()[0].title,'Cloud names');
+ view.history=exchange('Ferries','North');view.autoSaveCurrentChat(true);
+ store.rename(view.currentChatId,'My title');
+ requests[2].finish('Ferry names');await Promise.resolve();
+ view.history=exchange('Ships','South');view.autoSaveCurrentChat(true);
+ assert.equal(requests.length,3);
+ assert.equal(store.list()[0].title,'My title');
 });

@@ -2071,11 +2071,12 @@ export class ButlerView extends ItemView {
   this.historyPanel?.refresh();
   return chat;
  }
- /** Smart Assist: replaces a new chat's first-message title with a short generated one. A rename by the user is never overwritten. */
+ private titleRequest=0;
+ /** Smart Assist: replaces the first-message title with a short generated one. A rename by the user is never overwritten. */
  private suggestChatTitle(id:string){
-  const signal=this.assistAbort.signal,first=this.history.slice(0,2).map(m=>m.role.toUpperCase()+': '+(m.display??m.content)).join('\n\n');
+  const request=++this.titleRequest,signal=this.assistAbort.signal,first=this.history.slice(0,2).map(m=>m.role.toUpperCase()+': '+(m.display??m.content)).join('\n\n');
   void this.butler.assist.run('chatTitles',{instructions:'Return only a short title of at most six words for this chat, without quotes.',text:first,maxChars:80,signal}).then(value=>{
-   if(!value||signal.aborted)return;
+   if(!value||signal.aborted||request!==this.titleRequest)return;
    const title=value.split('\n')[0].replace(/^["'#\s]+|["'\s]+$/g,'').slice(0,60);
    if(!title)return;
    try{
@@ -2086,12 +2087,12 @@ export class ButlerView extends ItemView {
   });
  }
  /** Saves the current conversation under its automatic title, creating or updating its chat. */
- private autoSaveCurrentChat(){
+ private autoSaveCurrentChat(editedFirst:boolean){
   if(!this.butler.prefs.keepChatHistory)return;
   try{
-   const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId);
+   const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst);
    this.currentChatId=result.chat.id;
-   if(result.isNew)this.suggestChatTitle(result.chat.id);
+   if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
   }catch(error){new Notice(friendlyError(error));}
  }
  refreshModel(){
@@ -3992,6 +3993,7 @@ export class ButlerView extends ItemView {
   else this.textAttachments.set(file.name,file);
  }
  const keptAttachments=replayTurn?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
+ const editedFirst=!!replacing&&!replacement&&replacing.row===this.feed.querySelector('.owla-user');
  if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.setMessageEdit(undefined);}
  if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.resizeComposer();
  if(!replayTurn){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
@@ -4554,7 +4556,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
  }
  if(!this.turnSources.size&&!result.sources.length&&!activity.childElementCount)disclosure.createDiv({text:'No sources or activity for this reply.'});
  footer.append(disclosure);
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);let imageBudget=2;for(const message of [...this.history].reverse())if(message.images){message.images=imageBudget?message.images.slice(-imageBudget):[];imageBudget-=message.images.length;if(!message.images.length)delete message.images;}if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.history=this.history.slice(-12);this.autoSaveCurrentChat();
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);let imageBudget=2;for(const message of [...this.history].reverse())if(message.images){message.images=imageBudget?message.images.slice(-imageBudget):[];imageBudget-=message.images.length;if(!message.images.length)delete message.images;}if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.history=this.history.slice(-12);this.autoSaveCurrentChat(editedFirst);
  this.replyMessageActions(footer,answer,assistantEntry);
  this.assistReply(answer,heading,text);
  if (captured && !batches.size && !organization.review && !organization.removals?.length && !pluginChanges.length) {

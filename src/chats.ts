@@ -14,6 +14,7 @@ function parseMessage(value:unknown):SavedMessage|null{
  if(role==='assistant'&&typeof sourcePath==='string'&&sourcePath.length<=1024)message.sourcePath=sourcePath;
  return message;
 }
+function cleanTitle(title:string){return title.trim().replace(/\p{Cc}/gu,' ').slice(0,MAX_CHAT_TITLE_LENGTH);}
 /** Reads and validates one chat file; a damaged file is not a chat. */
 function parseChat(file:string,data:unknown):SavedChat|null{
  const source=record(data);
@@ -72,7 +73,7 @@ export class ChatStore{
  }
  private buildChat(title:string,messages:readonly StoredMessage[],autoSaved:boolean):SavedChat{
   const created=new Date().toISOString();
-  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,MAX_CHAT_TITLE_LENGTH)||'Untitled chat',created,updated:created,messages:normalizeMessages(messages)};
+  const chat:SavedChat={id:randomUUID(),title:cleanTitle(title)||'Untitled chat',created,updated:created,messages:normalizeMessages(messages)};
   if(autoSaved)chat.autoSaved=true;
   return chat;
  }
@@ -86,14 +87,14 @@ export class ChatStore{
  /**
   * Saves the conversation the user is chatting in, creating the chat on the
   * first turn and updating it afterwards. An auto-saved chat keeps the title
-  * it was created with; a chat the user renamed keeps that name. When the
+  * it was created with unless its first exchange is replaced. When the
   * 20-chat cap is reached, the oldest auto-saved chat is dropped, never a
   * renamed or manually saved one (those carry no autoSaved flag).
   */
- saveAuto(title:string,messages:StoredMessage[],currentId:string|null=null):{chat:SavedChat;isNew:boolean}{
+ saveAuto(title:string,messages:StoredMessage[],currentId:string|null=null,editedFirst=false):{chat:SavedChat;isNew:boolean}{
   const existing=currentId?this.read(currentId):null;
   if(existing){
-   const chat:SavedChat={...existing,updated:new Date().toISOString(),messages:normalizeMessages(messages),title:existing.title};
+   const chat:SavedChat={...existing,updated:new Date().toISOString(),messages:normalizeMessages(messages),title:editedFirst&&existing.autoSaved?(cleanTitle(title)||'Untitled chat'):existing.title};
    this.write(chat);
    return {chat,isNew:false};
   }
@@ -113,7 +114,8 @@ export class ChatStore{
   if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');
   const existing=this.read(id);
   if(!existing)throw Error('Saved chat not found.');
-  const clean=title.trim().replace(/\p{Cc}/gu,' ').slice(0,MAX_CHAT_TITLE_LENGTH);
+  if(automatic&&!existing.autoSaved)return existing;
+  const clean=cleanTitle(title);
   if(!clean)throw Error('Enter a chat name.');
   // An automatic title (Smart Assist) keeps the chat evictable; a user rename protects it.
   const chat:SavedChat={...existing,title:clean,autoSaved:automatic&&existing.autoSaved===true};
