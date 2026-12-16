@@ -1076,7 +1076,7 @@ export default class Butler extends Plugin {
   const {signal}=panel.controller;
   let model='Smart Assist';
   void this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{instructions:quickActions[action][1],text,maxChars:600,signal,
-   onModel:(id,key)=>{model=this.providerName(id)+' · '+key;}
+   onModel:(id,key)=>{model=id==='siri'?(key==='pcc'?'Private Cloud Compute':'Apple on-device model'):this.providerName(id)+' · '+key;}
   }).then(async result=>{
    if(signal.aborted)return;
    if(!current()||!this.allowedNote(path)){panel.close(true);return;}
