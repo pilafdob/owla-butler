@@ -49,7 +49,8 @@ export function searchScore(path:string,text:string,query:string):number{
   else if(bh>0){score+=3+Math.min(bh,4);distinct++;}
   else {
    const pc=compoundSubwordHits(p,word),bc=compoundSubwordHits(body,word);
-   if(pc>0){score+=6+Math.min(pc,2)*2;pathHits++;distinct++;}
+   // A compound hit always scores below any whole-word hit, as the brief requires.
+   if(pc>0){score+=3.5;distinct++;}
    else if(bc>0){score+=2+Math.min(bc,2);distinct++;}
   }
  }

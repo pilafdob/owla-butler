@@ -19,9 +19,9 @@ export interface OverridePillLabels{text:string;tooltip:string;ariaLabel:string}
 export function overridePillLabels(route?:CodexRoute,model?:Pick<ProviderModel,'displayName'|'defaultReasoningEffort'>):OverridePillLabels{
  const raw=route?.model?.trim()??'';
  const display=model?.displayName?.trim()||'';
- const name=display||raw;
- const lower=name.toLowerCase();
- if(!route||!name||lower==='system'||lower==='default')return {text:'Automatic selection',tooltip:'Automatic selection',ariaLabel:'Automatic model and reasoning effort'};
+ // Siri AI's internal ids, should the model list not have resolved yet.
+ const name=display||({system:'Apple on-device model',pcc:'Private Cloud Compute'} as Record<string,string>)[raw]||raw;
+ if(!route||!name||name.toLowerCase()==='default')return {text:'Automatic selection',tooltip:'Automatic selection',ariaLabel:'Automatic model and reasoning effort'};
  const effort=route.effort?.trim()??'';
  const isDefault=!effort||effort.toLowerCase()==='default'||(model?.defaultReasoningEffort!==undefined&&effort===model.defaultReasoningEffort);
  const text=isDefault?name:name+' · '+effort;

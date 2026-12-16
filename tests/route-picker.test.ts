@@ -61,7 +61,8 @@ test('override pill shows display name and non-default effort, omits default eff
   tooltip:'Next message uses Apple on-device model',
   ariaLabel:'Next message uses Apple on-device model',
  },'on-device model uses display name without system or default');
- for(const empty of [undefined,{model:'',effort:'default'},{model:'system',effort:'default'},{model:'default',effort:'default'}]){
+ assert.equal(overridePillLabels({model:'system',effort:'default'}).text,'Apple on-device model','an unresolved Siri id still names the model, never Automatic selection');
+ for(const empty of [undefined,{model:'',effort:'default'},{model:'default',effort:'default'}]){
   assert.deepEqual(overridePillLabels(empty),{
    text:'Automatic selection',
    tooltip:'Automatic selection',
