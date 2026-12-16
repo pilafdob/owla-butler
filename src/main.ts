@@ -1054,7 +1054,8 @@ export default class Butler extends Plugin {
  /** A vault path for a downloaded image: the Image folder setting, or Obsidian's attachment location for the note. */
  async imageDestination(title:string,ext:string,notePath:string):Promise<string>{
   const staged=[...this.stagedImages.keys()].map(path=>path.slice(path.lastIndexOf('/')+1).toLowerCase());
-  const folder=this.prefs.imageFolder;
+  // An Image folder typed in another case (attachments for Attachments) resolves to the real folder on macOS and Windows.
+  const setting=this.prefs.imageFolder,folder=setting?this.resolvedVaultFolder(setting)?.path??setting:'';
   const taken=(name:string)=>staged.includes(name.toLowerCase())||(!!folder&&!!this.app.vault.getAbstractFileByPath(folder+'/'+name));
   const name=safeImageFileName(title,ext,taken);
   const path=folder?folder+'/'+name:normalizePath(await this.app.fileManager.getAvailablePathForAttachment(name,notePath));
@@ -1066,8 +1067,9 @@ export default class Butler extends Plugin {
  assertImageDestination(path:string,ext:string){
   if(!allowedPath(path,this.prefs.excludedFolders,ext))throw Error('Images can only be saved in an allowed vault folder. Check the Image folder setting and your excluded folders.');
   let folder=path.includes('/')?path.slice(0,path.lastIndexOf('/')):'';
-  while(folder&&!this.app.vault.getAbstractFileByPath(folder))folder=folder.includes('/')?folder.slice(0,folder.lastIndexOf('/')):'';
-  if(folder&&(!this.resolvedVaultFolder(folder)||!this.allowedVaultFile(folder)))throw Error('The image folder is not an allowed vault folder.');
+  while(folder&&!this.resolvedVaultFolder(folder))folder=folder.includes('/')?folder.slice(0,folder.lastIndexOf('/')):'';
+  const existing=folder?this.resolvedVaultFolder(folder):null;
+  if(folder&&(!existing||!this.allowedVaultFile(existing.path)))throw Error('The image folder is not an allowed vault folder.');
  }
  /** Writes the images of an accepted edit. A file that is already there is kept only when it is byte-identical. */
  private async writeStagedImages(batch:EditBatch):Promise<string[]>{
@@ -1084,7 +1086,7 @@ export default class Butler extends Plugin {
     }
     if(!bytes)throw Error('The downloaded image for '+image.path+' is gone after a restart. Decline and ask for it again.');
     const folder=image.path.includes('/')?image.path.slice(0,image.path.lastIndexOf('/')):'';
-    if(folder&&!this.app.vault.getAbstractFileByPath(folder))await this.app.vault.createFolder(folder);
+    if(folder&&!this.resolvedVaultFolder(folder))await this.app.vault.createFolder(folder);
     await this.app.vault.createBinary(image.path,bytes.slice().buffer);
     written.push(image.path);
     this.writtenImages.set(image.path,createHash('sha256').update(bytes).digest('hex'));
@@ -3044,7 +3046,7 @@ export class ButlerView extends ItemView {
    const result=this.imageResults.get(id);
    if(!result)throw Error('Unknown image id. Use an id from the latest search_images results.');
    const snapshot=this.snapshots.get(path);
-   if(isExcalidrawPath(path)||(snapshot!==undefined&&isExcalidrawNote(snapshot)))throw Error('Images can only be added to Markdown notes.');
+   if(!path.toLowerCase().endsWith('.md')||isExcalidrawPath(path)||(snapshot!==undefined&&isExcalidrawNote(snapshot)))throw Error('Images can only be added to Markdown notes.');
    if(snapshot===undefined)throw Error('Read this note before proposing an image.');
    if(batches.get(path)?.edit.create)throw Error('Add images to a new note after it is created.');
    log.createDiv({text:'Downloading image…',cls:'owla-activity'});
@@ -5120,7 +5122,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.imageSearch).onChange(async value=>{
     if(!value){this.butler.prefs.imageSearch=false;await this.butler.save();this.update();return;}
     toggle.setValue(false);
-    new ImageSearchPrivacyModal(this.app,this.butler,async()=>{this.butler.prefs.imageSearch=true;await this.butler.save();this.update();}).open();
+    new ImageSearchPrivacyModal(this.app,this.butler,async()=>{this.butler.prefs.imageSearch=true;try{await this.butler.save();}catch(error){this.butler.prefs.imageSearch=false;new Notice(friendlyError(error));}finally{this.update();}}).open();
    }));
   }},
   {name:'Image folder',desc:'Where accepted images are saved. Leave empty to use the attachment folder from Obsidian\'s Files and links settings.',visible:general(()=>this.butler.prefs.imageSearch),render:setting=>{

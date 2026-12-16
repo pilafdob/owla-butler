@@ -103,7 +103,7 @@ function makeButler(applyFails=false){
  const app:any={
   vault:{
    adapter:{exists:async(p:string)=>files.has(p),readBinary:async(p:string)=>files.get(p)!.slice().buffer,remove:async(p:string)=>{files.delete(p);}},
-   getName:()=>'V',getMarkdownFiles:()=>[],getAbstractFileByPath:()=>null,
+   getName:()=>'V',getMarkdownFiles:()=>[],getAbstractFileByPath:()=>null,getFolderByPath:()=>null,getAllFolders:()=>[],
    createBinary:async(p:string,data:ArrayBuffer)=>{if(files.has(p))throw Error('exists');files.set(p,new Uint8Array(data));},
    createFolder:async(p:string)=>{folders.add(p);},
   },
