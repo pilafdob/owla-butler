@@ -5427,7 +5427,7 @@ export class ChatHistoryPanel{
   open.createSpan({text:chat.title,cls:'owla-history-chat-title'});
   open.createSpan({text:chatRowDate(chat.updated),cls:'owla-history-date'});
   open.onclick=()=>{this.close();void this.view.openChat(chat);};
-  const menu=row.createEl('button',{cls:'owla-history-menu',attr:{type:'button','aria-label':'Chat options for '+chat.title,'aria-haspopup':'menu'}});
+  const menu=row.createEl('button',{cls:'owla-history-menu',attr:{type:'button','data-chat-id':chat.id,'aria-label':'Chat options for '+chat.title,'aria-haspopup':'menu'}});
   setIcon(menu,'ellipsis');
   setTooltip(menu,'Chat options');
   menu.onclick=event=>{event.stopPropagation();this.showMenu(chat,menu,event);};
@@ -5442,9 +5442,11 @@ export class ChatHistoryPanel{
  private rename(chat:ChatSummary){
   new ChatTitleModal(this.app,this.butler,chat.title,title=>{
    try{
-    this.view.setChatTitle(chat.id,title);
+    const renamed=this.view.setChatTitle(chat.id,title);
     new Notice('Chat renamed.');
-    this.refresh();
+    if(!this.isOpen())return;
+    if(!filterSavedChats([renamed],this.query).length){this.search.value=this.query='';this.render();}
+    this.list.querySelector<HTMLButtonElement>('[data-chat-id="'+chat.id+'"]')?.focus();
    }catch(error){new Notice(friendlyError(error));}
   }).open();
  }
@@ -5458,7 +5460,7 @@ export class ChatHistoryPanel{
   }).open();
  }
 }
-class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});new Setting(this.contentEl).setName('Chat name').addText(t=>{t.inputEl.maxLength=MAX_CHAT_TITLE_LENGTH;t.setValue(this.name).onChange(v=>this.name=v);});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(()=>{this.accept(this.name);this.close();}));}onClose(){this.contentEl.empty();}}
+class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});new Setting(this.contentEl).setName('Chat name').addText(t=>{t.inputEl.maxLength=MAX_CHAT_TITLE_LENGTH;t.setValue(this.name).onChange(v=>this.name=v);});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Rename').setCta().onClick(()=>{this.close();this.accept(this.name);}));}onClose(){this.contentEl.empty();}}
 /** Shown before image search is turned on: it is the only OWLA feature that contacts these services. */
 class ImageSearchPrivacyModal extends Modal{
  constructor(app:App,butler:Butler,private accept:()=>Promise<void>){super(app);butler.ownModal(this);}

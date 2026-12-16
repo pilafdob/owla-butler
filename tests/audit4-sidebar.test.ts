@@ -120,3 +120,20 @@ function renameDialog(t:TestContext){
 test('the rename input enforces the store title limit',t=>{
  assert.equal(renameDialog(t).input.maxLength,MAX_CHAT_TITLE_LENGTH);
 });
+
+test('History focuses the renamed options button after closing the modal and refreshing',t=>{
+ const {panel,view,buttons,modal}=renameDialog(t),events:string[]=[];
+ const renamed={id:'id',title:'New',messages:[]};
+ panel.query='Old';panel.search={value:'Old'};panel.isOpen=()=>true;
+ panel.render=()=>{events.push('render '+panel.query);};
+ panel.list={querySelector:(selector:string)=>{
+  assert.equal(selector,'[data-chat-id="id"]');
+  return {focus:()=>events.push('focus')};
+ }};
+ view.chatStore=()=>({rename:()=>renamed,list:()=>[renamed]});
+ panel.overlay={hasClass:()=>false};
+ modal.close=()=>events.push('close');
+ buttons.get('Rename')!();
+ assert.deepEqual(events,['close','render Old','render ','focus']);
+ assert.equal(panel.search.value,'');
+});
