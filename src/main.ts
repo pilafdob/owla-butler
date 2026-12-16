@@ -7,7 +7,7 @@ import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
-import {CodexBridge,ToolOutput,ChatMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
+import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
@@ -23,7 +23,7 @@ import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingH
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
-import {ChatStore,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat} from './chats';
+import {ChatStore,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord} from './chats';
 import {join,posix,relative} from 'node:path';
 import {existsSync,lstatSync,realpathSync,statSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -83,9 +83,10 @@ export function pictureKey(kind:'canvas'|'excalidraw',path:string,text:string):s
  return kind+'\u0000'+path+'\u0000'+createHash('sha256').update(text).digest('hex');
 }
 type Captured={path:string;text:string;start:number;end:number};
-type Attachment={name:string;url:string};
+type ChatMessage=ProviderMessage&{attachments?:AttachmentRef[];edits?:EditRecord[]};
+type Attachment={name:string;url:string;path?:string};
 type PdfAttachment={name:string;source:string;file:File|TFile;page?:number};
-type TextAttachment={name:string;source:string;text:string};
+type TextAttachment={path?:string;name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
@@ -2052,7 +2053,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
-  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.enteredCards.clear();this.clearWarmup();
+  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.enteredCards.clear();this.clearWarmup();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
@@ -2077,7 +2078,30 @@ export class ButlerView extends ItemView {
    }
   })();
  }
- private userMessage(text:string,images:Attachment[]=[],files:SentCard[]=[],message?:ChatMessage){
+ private archiveChip({kind,name,path,page}:AttachmentRef):SentCard&{path?:string}{
+  const icon={selection:'text-select',image:'image',pdf:'file-text',note:'file-text',folder:'folder'}[kind];
+  const label=(kind==='selection'?'Selection · ':'')+(path??name)+(page?' · p. '+page:'');
+  return {label,icon,path,tooltip:!path&&kind==='image'?'Pasted image (not stored)':undefined};
+ }
+ private archivedEdit(row:HTMLElement,edit:EditRecord){
+  const card=row.createDiv('owla-edit-card'),header=card.createDiv('owla-edit-header');
+  const {path,status}=edit;
+  card.dataset.state=status==='accepted'||status==='created'||status==='deleted'?'applied':status;
+  if(this.app.vault.getFileByPath(path)){
+   header.createEl('button',{text:path,cls:'owla-source-link owla-edit-path',attr:{type:'button'}}).onclick=()=>void this.openChangedPath(path);
+  }else header.createDiv({text:path,cls:'owla-edit-title owla-edit-path'});
+  header.createSpan({text:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
+  if(edit.summary)card.createEl('p',{text:edit.summary});
+  if(edit.diff?.length){
+   const body=card.createDiv({cls:'owla-word-diff',attr:{tabindex:'0','aria-label':'Saved changes'}});
+   for(const {removed,added} of edit.diff){
+    const line=body.createDiv();
+    if(removed)line.createEl('del',{text:removed,cls:'owla-diff-del'});
+    if(added)line.createEl('ins',{text:added,cls:'owla-diff-add'});
+   }
+  }
+ }
+ private userMessage(text:string,images:Attachment[]=[],files:(SentCard&{path?:string})[]=[],message?:ChatMessage){
   const row = this.feed.createDiv('owla-user');
   if(message)this.historyRows.set(row,message);
   const line = row.createDiv('owla-user-line');
@@ -2088,8 +2112,11 @@ export class ButlerView extends ItemView {
   setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.setMessageEdit({row,...(message?{turn:message}:{})});this.composer.value=text;this.closeSlash();this.closeMention();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
   if(files.length){
    const attachments=row.createDiv('owla-sent-attachments');
-   for(const {label,icon,detail,tooltip} of files){
-    const file=attachments.createDiv('owla-sent-attachment');
+   for(const {label,icon,detail,tooltip,path} of files){
+    const exists=path&&this.app.vault.getAbstractFileByPath(path);
+    const file=exists?attachments.createEl('button',{cls:'owla-sent-attachment',attr:{type:'button'}}):attachments.createDiv('owla-sent-attachment');
+    if(path&&exists)file.onclick=()=>void this.openChangedPath(path);
+    else if(path){file.addClass('owla-missing');setTooltip(file,'Original no longer in the vault');}
     setIcon(file.createSpan(),icon);
     file.createSpan({text:label,cls:'owla-sent-attachment-label'});
     if(detail)file.createSpan({text:detail,cls:'owla-sent-attachment-detail'});
@@ -2194,8 +2221,21 @@ export class ButlerView extends ItemView {
    await view.revealInFolder(file);
   }catch(error){new Notice(friendlyError(error));}
  }
- private showEditCard(container:HTMLElement,batch:EditBatch){
+ private readonly archivedChanges=new WeakMap<EditBatch|RemovalReview,EditRecord>();
+ private savedThrough?:ChatMessage;
+ private saveCardChanges(){
+  if(!this.currentChatId||!this.savedThrough||this.history.at(-1)!==this.savedThrough)return;
+  try{this.chatStore().saveAuto('',this.history,this.currentChatId);}
+  catch(error){new Notice(friendlyError(error));}
+ }
+ private archiveDecision(change:EditBatch|RemovalReview,status:EditRecord['status']){
+  const edit=this.archivedChanges.get(change);
+  if(edit){edit.status=status;this.saveCardChanges();}
+ }
+ private showEditCard(container:HTMLElement,batch:EditBatch,records:EditRecord[]){
   const {edit}=batch;
+  const record:EditRecord={path:edit.path,status:'pending',summary:edit.reason.slice(0,400),diff:archiveDiff(editWordDiff(edit))};
+  records.push(record);this.archivedChanges.set(batch,record);
   const open=()=>void this.openChangedPath(edit.path);
   const review=()=>new EditDiff(this.app,this.butler,batch).open();
   this.editCards.set(batch,this.changeCard(container,edit.path,edit.create?'Draft · review to create':batch.deferred?'Proposed edit':'Edited · awaiting review',edit.create||batch.deferred?review:open));
@@ -2294,11 +2334,12 @@ export class ButlerView extends ItemView {
      // Store the newest turns too (Keep chat history may be off), then mark the chat as the user's own.
      this.chatStore().saveAuto(newTitle,this.history,currentId);
      this.setChatTitle(currentId,newTitle);
-     new Notice(existing?.title===newTitle?'Chat saved locally. Only the last three exchanges are saved; attachments are not stored.':'Chat renamed locally.');
+     new Notice(existing?.title===newTitle?'Chat saved locally. Attachments are saved as references only.':'Chat renamed locally.');
     }else{
      this.currentChatId=this.chatStore().save(newTitle,this.history).id;
-     new Notice('Chat saved locally. Only the last three exchanges are saved; attachments are not stored.');
+     new Notice('Chat saved locally. Attachments are saved as references only.');
     }
+    this.savedThrough=this.history.at(-1);
     afterSave?.();
    }catch(error){new Notice(friendlyError(error));}
   }).open();
@@ -2312,17 +2353,19 @@ export class ButlerView extends ItemView {
   if(draft)this.restoreDraft(draft);
   this.currentChatId=chat.id;
   this.history=chat.messages.map(m=>({...m}));
+  this.savedThrough=this.history.at(-1);
   this.clearNoteSuggestions();
   this.feed.empty();
-  if(chat.truncated)this.feed.createDiv({cls:'owla-status',text:'Earlier messages of this chat were too long to keep.'});
+  if(chat.truncated)this.feed.createDiv({cls:'owla-status',text:'Some messages or saved changes were shortened.'});
   const epoch=this.attachmentEpoch;
   for(const message of this.history){
    if(epoch!==this.attachmentEpoch)return;
-   if(message.role==='user')this.userMessage(message.display??message.content,[],[],message);
+   if(message.role==='user')this.userMessage(message.display??message.content,[],message.attachments?.map(ref=>this.archiveChip(ref)),message);
    else{
     const row=this.feed.createDiv('owla-assistant');
     this.replyHeading(row);
     await this.renderReply(row.createDiv('owla-message-content'),message.content,message.sourcePath);
+    for(const edit of message.edits??[])this.archivedEdit(row,edit);
     this.replyMessageActions(row.createDiv('owla-reply-footer'),row,message);
    }
   }
@@ -2359,7 +2402,7 @@ export class ButlerView extends ItemView {
   if(!this.butler.prefs.keepChatHistory)return;
   try{
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst);
-   this.currentChatId=result.chat.id;
+   this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);
    if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
   }catch(error){new Notice(friendlyError(error));}
  }
@@ -2648,12 +2691,12 @@ export class ButlerView extends ItemView {
      }else file=entry;
      if(epoch!==this.attachmentEpoch)return;
      if(['image/png','image/jpeg','image/webp'].includes(file.type)) {
-      await this.addImages([file]);continue;
+      await this.addImages([file],entry instanceof TFile?entry.path:undefined);continue;
      }
      const converted=await convertFile(file,webUtils.getPathForFile(file),xml=>new DOMParser().parseFromString(xml,'application/xml'),signal);
      if(epoch!==this.attachmentEpoch)return;
      const label=this.attachmentName(file.name);
-     this.pdfs.push({name:label,source:label+(converted.notice?' · '+converted.notice:''),text:converted.text});
+     this.pdfs.push({path:entry instanceof TFile?entry.path:undefined,name:label,source:label+(converted.notice?' · '+converted.notice:''),text:converted.text});
      if(converted.image){
       const type=converted.imageType??'image/png',extension=type==='image/jpeg'?'jpg':'png';
       const image=new File([new Uint8Array(converted.image)],file.name+'.'+extension,{type});
@@ -2662,7 +2705,7 @@ export class ButlerView extends ItemView {
     } catch(error) {
      if(epoch===this.attachmentEpoch){
       const label=this.attachmentName(name);
-      this.pdfs.push({name:label,source:label+' · Content unavailable',text:'Could not read the attached file: '+friendlyError(error)});
+      this.pdfs.push({path:entry instanceof TFile?entry.path:undefined,name:label,source:label+' · Content unavailable',text:'Could not read the attached file: '+friendlyError(error)});
      }
     }
     this.renderAttachments();
@@ -2688,14 +2731,14 @@ export class ButlerView extends ItemView {
   this.pdfs.push({name,source:page===undefined?name:pdfSource(name,page),file,page});
  }
  async attachNote(file:TFile){await this.attachVaultEntries([file]);}
- async addImages(files:File[]){
+ async addImages(files:File[],path?:string){
   const epoch=this.attachmentEpoch;
   for(const file of files){
    if(this.images.length>=12){new Notice('Attach up to 12 images per message.');break;}
    try{
     const url=await resizedImage(file);
     if(epoch!==this.attachmentEpoch)return;
-    if(this.images.length<12)this.images.push({name:file.name||'Screenshot',url});
+    if(this.images.length<12)this.images.push({name:file.name||'Screenshot',url,path});
    }catch(error){new Notice(friendlyError(error));}
   }
   this.renderAttachments();
@@ -3692,6 +3735,7 @@ export class ButlerView extends ItemView {
   }catch(error){new Notice(friendlyError(error));}
  }
  private finishRemoval(review:RemovalReview,trashed:boolean){
+  this.archiveDecision(review,trashed?'deleted':'declined');
   this.removalDrafts.get(review)?.update(trashed?'Moved to Trash':'Deletion declined',trashed?null:()=>void this.openChangedPath(review.path));
   this.removalDrafts.delete(review);
   this.renderPendingEdits();
@@ -3716,6 +3760,7 @@ export class ButlerView extends ItemView {
   try {
    if (!await this.butler.resolveEdit(batch, keep)) return false;
    this.relatedReview?.decisions.set(edit.path, keep ? 'accepted' : 'declined');
+   this.archiveDecision(batch,keep?(edit.create?'created':'accepted'):'declined');
    const changeCard = this.editCards.get(batch);
    const open = () => void this.openChangedPath(edit.path);
    const detail = keep && diff ? wordCountLabel(diff) : undefined;
@@ -3730,6 +3775,7 @@ export class ButlerView extends ItemView {
      try {
       await this.butler.restoreEdit(edit);
       if (this.latestUndo === latest) this.latestUndo = null;
+      this.archiveDecision(batch,'undone');
       changeCard?.('Edit undone', open, {undo:null});
       try { await this.butler.trashImages(batch); } catch (e) { new Notice('The edit was undone, but the image file was kept: ' + friendlyError(e)); }
       return true;
@@ -4163,7 +4209,7 @@ export class ButlerView extends ItemView {
    this.scheduleNoteSuggestions();
   }
  }
- private async applyReplyAction(createEdit:()=>Proposal,summary:HTMLElement,deferred=false) {
+ private async applyReplyAction(createEdit:()=>Proposal,summary:HTMLElement,message:ChatMessage,deferred=false) {
   if (this.controller || this.awaitingReview) {
    new Notice('Finish the current reply and resolve pending changes first.');
    return;
@@ -4174,7 +4220,7 @@ export class ButlerView extends ItemView {
    const applying=this.butler.applyProvisional(batch);
    this.renderPendingEdits();
    await applying;
-   this.showEditCard(summary,batch);
+   this.showEditCard(summary,batch,message.edits??=[]);this.saveCardChanges();
   } catch (e) {
    new Notice(friendlyError(e));
   } finally {
@@ -4228,19 +4274,33 @@ export class ButlerView extends ItemView {
   if('file' in file)this.pdfAttachments.set(file.name,file.file);
   else this.textAttachments.set(file.name,file);
  }
- const keptAttachments=replayTurn?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
+ const keptAttachments=replayTurn?.context?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
  const editedFirst=!!replacing&&!replacement&&replacing.row===this.feed.querySelector('.owla-user');
  if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.setMessageEdit(undefined);}
  if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.closeMention();this.resizeComposer();
  if(fresh){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
- const sentRow=this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);sentRow.addClass('owla-enter');
+ const refs:AttachmentRef[]=[
+  ...(replayTurn?.attachments??[]),
+  ...selected.map(({path,pdf}):AttachmentRef=>({kind:'selection',path,name:'Selection',page:pdf?.page})),
+  ...folders.map((path):AttachmentRef=>({kind:'folder',path,name:path.split('/').pop()||path})),
+  ...notes.map((path):AttachmentRef=>({kind:'note',path,name:path.split('/').pop()||path})),
+  ...pdfs.map((item):AttachmentRef=>'file' in item
+   ?{kind:'pdf',name:item.file.name,path:item.file instanceof TFile?item.file.path:undefined,page:item.page}
+   :{kind:'note',name:item.name,path:item.path}),
+  ...images.slice(replayTurn?.images?.length??0).map(({name,path}):AttachmentRef=>({kind:'image',name,path})),
+ ];
+ if(refs.length)userEntry.attachments=refs;
+ const cards=sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]);
+ if(replayTurn&&!replayTurn.context&&!replayTurn.images)cards.unshift(...(replayTurn.attachments??[]).map(ref=>this.archiveChip(ref)));
+ const sentRow=this.userMessage(typed,images,cards,userEntry);sentRow.addClass('owla-enter');
  if(keptAttachments&&!sentRow.querySelector('.owla-sent-attachments'))sentRow.insertBefore(keptAttachments,sentRow.querySelector('.owla-message-image'));
  const answer=this.feed.createDiv('owla-assistant');
  const heading=this.replyHeading(answer,true);
  const content=answer.createDiv('owla-message-content');
  answer.createDiv('owla-tool-cards');
  const actions=answer.createDiv('owla-message-actions');
+ const edits:EditRecord[]=[];
  const changes=answer.createDiv('owla-change-summary');
  // Status and live activity sit below the reply text (where the footer lands), so collapsing them when streaming ends never shifts the text above.
  const streamStatus=answer.createDiv({cls:'owla-stream-status',attr:{'aria-live':'off'}});
@@ -4754,7 +4814,7 @@ const settleReply=async(markdown:string)=>{
    try{
     if(mixed)batch.deferred=true;
     await this.butler.applyProvisional(batch,signal);
-    this.showEditCard(changes,batch);
+    this.showEditCard(changes,batch,edits);
     if(batch.edit.create)drafted++;else if(batch.deferred)deferredEdits++;else applied++;
    }catch(error){
     decisions.set(batch.edit.path,'declined');
@@ -4778,6 +4838,8 @@ const settleReply=async(markdown:string)=>{
    continue;
   }
   const update=this.changeCard(changes,review.path,'Suggested deletion',()=>void this.reviewRemoval(review),review.folder);
+  const deletion:EditRecord={path:review.path,status:'pending'};
+  edits.push(deletion);this.archivedChanges.set(review,deletion);
   this.removalDrafts.set(review,{update,requires:prerequisites});
   reviewStatus='Review the suggested deletions before moving anything to Trash.';
  }
@@ -4814,7 +4876,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}
@@ -4823,9 +4885,9 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  this.assistReply(answer,heading,text);
  if (captured && !batches.size && !organization.review && !organization.removals?.length && !pluginChanges.length) {
   actions.createEl('button',{text:captured.start===captured.end?'Insert at cursor…':'Replace selection…'}).onclick =
-   () => void this.applyReplyAction(() => insertion(captured.path,captured.text,text,captured.start,captured.end),changes);
+   () => void this.applyReplyAction(() => insertion(captured.path,captured.text,text,captured.start,captured.end),changes,assistantEntry);
   actions.createEl('button',{text:'Append to note…'}).onclick =
-   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append Codex response',this.butler.prefs.excludedFolders),changes);
+   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append Codex response',this.butler.prefs.excludedFolders),changes,assistantEntry);
  }
  this.status.setText('');
  if(switched)this.switchNotice(content,switched);

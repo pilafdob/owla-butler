@@ -954,3 +954,6 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
  border-radius: var(--radius-m);
  box-shadow: var(--shadow-s);
 }
+
+.owla-sent-attachment.owla-missing { color: var(--text-faint); opacity: .65; }
+button.owla-sent-attachment { height: auto; text-align: left; white-space: normal; cursor: pointer; }

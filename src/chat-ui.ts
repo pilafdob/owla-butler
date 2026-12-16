@@ -1,3 +1,4 @@
+import type {SavedMessage} from './chats';
 export type ChatRoleMessage={role:'user'|'assistant'};
 
 /** The saved-chat fields the history UI needs; a saved chat satisfies this structurally. */
@@ -7,7 +8,7 @@ export interface ChatSummary{
  created:string;
  updated:string;
  truncated?:boolean;
- messages:readonly {role:'user'|'assistant';content:string;display?:string}[];
+ messages:readonly SavedMessage[];
 }
 
 const DAY_MS=86_400_000;
