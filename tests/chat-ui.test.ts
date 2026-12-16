@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -203,4 +203,28 @@ test('chatRowDate matches the history groups: time today, Yesterday or weekday t
  assert.match(chatRowDate(new Date(2026,11,11,9,5).toISOString(),now),new RegExp('^'+new Date(2026,11,11).toLocaleDateString([],{weekday:'short'})+', '));
  assert.equal(chatRowDate(new Date(2026,11,1).toISOString(),now),new Date(2026,11,1).toLocaleDateString());
  assert.equal(chatRowDate('nope',now),'');
+});
+
+test('shortenPath keeps the file name and truncates leading folders first',()=>{
+ assert.equal(shortenPath('Kräfte.md'),'Kräfte.md');
+ assert.equal(shortenPath('Physik/Kräfte.md'),'Physik/Kräfte.md');
+ assert.equal(shortenPath('School/2026/Semester 2/Physik/Kräfte.md',24),'…/Physik/Kräfte.md');
+ assert.equal(shortenPath('School/2026/Semester 2/Physik/Kräfte.md',16),'…/Kräfte.md','drops parent before cutting the file name');
+ assert.equal(shortenPath('VeryLongSingleFolderNameHere/Kräfte.md',20),'…/Kräfte.md');
+ assert.equal(shortenPath('A/B/ExtremelyLongFileNameThatExceedsBudget.md',20),'…/ExtremelyLongFileNameThatExceedsBudget.md');
+ assert.equal(shortenPath('School\\2026\\Semester 2\\Physik\\Kräfte.md',24),'…/Physik/Kräfte.md');
+ assert.equal(shortenPath('School/Physik/'),'School/Physik');
+ assert.equal(shortenPath(''),'');
+});
+
+test('splitDisplayPath separates file name from shortened parent folder',()=>{
+ assert.deepEqual(splitDisplayPath('Kräfte.md'),{name:'Kräfte.md',folder:''});
+ assert.deepEqual(splitDisplayPath('Physik/Kräfte.md'),{name:'Kräfte.md',folder:'Physik'});
+ assert.deepEqual(splitDisplayPath('School/2026/Semester 2/Physik/Kräfte.md',16),{name:'Kräfte.md',folder:'…/Physik'});
+ assert.deepEqual(splitDisplayPath('School/2026/Semester 2/Physik/Kräfte.md',24),{name:'Kräfte.md',folder:'…/2026/Semester 2/Physik'});
+ assert.deepEqual(splitDisplayPath('VeryLongSingleFolderNameExceedingLimit/Kräfte.md',16),{name:'Kräfte.md',folder:'VeryLongSingleFolderNameExceedingLimit'});
+ assert.deepEqual(splitDisplayPath('A/VeryLongImmediateParent/Kräfte.md',16),{name:'Kräfte.md',folder:'…/VeryLongImmediateParent'});
+ assert.deepEqual(splitDisplayPath('School/2026/Physik/'),{name:'Physik',folder:'School/2026'});
+ assert.deepEqual(splitDisplayPath('School\\2026\\Physik\\Kräfte.md'),{name:'Kräfte.md',folder:'School/2026/Physik'});
+ assert.deepEqual(splitDisplayPath(''),{name:'',folder:''});
 });

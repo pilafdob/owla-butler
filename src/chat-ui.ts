@@ -196,6 +196,49 @@ export function anchoredScrollTop(follow:boolean,scrollTop:number,scrollHeight:n
  return Math.min(max,Math.max(0,scrollTop+shift));
 }
 
+/**
+ * Shortens a vault path to fit within maxLength while always keeping the file (or final folder) name intact.
+ * Leading folder segments collapse to "…/" first; if even the parent folder plus name does not fit, returns "…/" + name.
+ */
+export function shortenPath(path:string,maxLength=32):string{
+ const normalized=path.replace(/\\/g,'/').replace(/^\/+|\/+$/g,'');
+ if(!normalized)return '';
+ const parts=normalized.split('/').filter(Boolean);
+ if(parts.length<=1)return parts[0]??'';
+ const joined=parts.join('/');
+ if(joined.length<=maxLength)return joined;
+ const name=parts[parts.length-1];
+ let shown=name;
+ for(let index=parts.length-2;index>=1;index--){
+  const candidate=parts[index]+'/'+shown;
+  if(('…/'+candidate).length>maxLength)break;
+  shown=candidate;
+ }
+ return '…/'+shown;
+}
+
+/**
+ * Splits a vault path into its visible file/folder name and a shortened parent folder (empty at the vault root).
+ * Keeps the deepest folder segments that fit in maxFolderLength, always keeping at least the immediate parent
+ * so the UI can ellipsize it cleanly while leaving the file name untouched.
+ */
+export function splitDisplayPath(path:string,maxFolderLength=24):{name:string;folder:string}{
+ const normalized=path.replace(/\\/g,'/').replace(/^\/+|\/+$/g,'');
+ if(!normalized)return {name:'',folder:''};
+ const parts=normalized.split('/').filter(Boolean);
+ const name=parts.pop()??'';
+ if(!parts.length)return {name,folder:''};
+ const full=parts.join('/');
+ if(full.length<=maxFolderLength)return {name,folder:full};
+ let shown=parts[parts.length-1];
+ for(let index=parts.length-2;index>=1;index--){
+  const candidate=parts[index]+'/'+shown;
+  if(('…/'+candidate).length>maxFolderLength)break;
+  shown=candidate;
+ }
+ return {name,folder:parts.length===1?shown:'…/'+shown};
+}
+
 /** Drop the edited user message and every later turn, leaving earlier history intact. */
 export function truncateHistoryForEdit<T>(history:readonly T[],userIndex:number):T[]{
  if(!Number.isInteger(userIndex)||userIndex<0||userIndex>=history.length)return [...history];

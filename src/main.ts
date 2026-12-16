@@ -51,7 +51,7 @@ import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -2228,9 +2228,13 @@ export class ButlerView extends ItemView {
    row.id=list.id+'-'+index;
    row.setAttribute('aria-selected',String(index===this.mentionActive));
    if(index===this.mentionActive)row.addClass('is-active');
+   setTooltip(row,match.path);
+   row.setAttribute('aria-label',match.path);
    const line=row.createDiv('owla-mention-line');
-   setIcon(line.createSpan({cls:'owla-mention-icon'}),match.isFolder?'folder':'file-text');
-   line.createSpan({text:match.path,cls:'owla-mention-path'});
+   setIcon(line.createSpan({cls:'owla-mention-icon',attr:{'aria-hidden':'true'}}),match.isFolder?'folder':'file-text');
+   const {name,folder}=splitDisplayPath(match.path);
+   line.createSpan({text:name,cls:'owla-mention-name'});
+   if(folder)line.createSpan({text:folder,cls:'owla-mention-folder'});
    // Keep focus in the composer so its blur does not close the list before the click lands.
    row.addEventListener('mousedown',event=>event.preventDefault());
    row.addEventListener('click',()=>{this.mentionActive=index;this.chooseMention();});
@@ -2397,20 +2401,38 @@ export class ButlerView extends ItemView {
   this.chips.empty();
   // A chip added while a reply is running waits for the next message; it says so.
   const waiting=!!this.controller;
-  const chip=(label:string,remove:()=>void,icon:string,image?:string,pending=false)=>{
+  const chip=(label:string,remove:()=>void,icon:string,options:{image?:string;pending?:boolean;path?:string;prefix?:string;suffix?:string;full?:string}={})=>{
+   const full=options.full??label;
    const e=this.chips.createDiv('owla-chip');
-   if(image)e.createEl('img',{attr:{src:image,alt:label}});
-   else setIcon(e.createSpan({cls:'owla-attachment-icon'}),icon);
-   e.createSpan({text:label});
-   if(pending&&waiting)e.createSpan({text:'next message',cls:'owla-chip-pending'});
-   const b=e.createEl('button',{text:'×',attr:{'aria-label':'Remove '+label}});
+   setTooltip(e,full);
+   e.setAttribute('aria-label',full);
+   if(options.image)e.createEl('img',{attr:{src:options.image,alt:full}});
+   else setIcon(e.createSpan({cls:'owla-attachment-icon',attr:{'aria-hidden':'true'}}),icon);
+   if(options.path){
+    const {name,folder}=splitDisplayPath(options.path,20);
+    const body=e.createSpan({cls:'owla-chip-label'});
+    body.createSpan({text:(options.prefix??'')+name+(options.suffix??''),cls:'owla-chip-name'});
+    if(folder)body.createSpan({text:folder,cls:'owla-chip-folder'});
+   }else e.createSpan({text:label,cls:'owla-chip-name'});
+   if(options.pending&&waiting)e.createSpan({text:'next message',cls:'owla-chip-pending'});
+   const b=e.createEl('button',{text:'×',attr:{type:'button','aria-label':'Remove '+full}});
    b.onclick=()=>{remove();this.renderAttachments();};
   };
-  this.selections.forEach((s,i)=>chip(s.pdf?pdfSelectionChipLabel(s.path,s.pdf.page,s.text):'Selection · '+s.path,()=>this.selections.splice(i,1),'text-select',undefined,true));
-  for(const path of this.notes)chip(path,()=>this.notes.delete(path),'file-text');
-  for(const path of this.folders)chip(path,()=>this.folders.delete(path),'folder');
-  this.pdfs.forEach((file,i)=>chip(file.source,()=>this.pdfs.splice(i,1),'file-text'));
-  this.images.forEach((im,i)=>chip(im.name,()=>this.images.splice(i,1),'image',im.url));
+  this.selections.forEach((s,i)=>{
+   if(s.pdf){
+    const short=pdfSelectionChipLabel(s.path,s.pdf.page,s.text);
+    const base=s.path.split('/').pop()||s.path;
+    const full=short.startsWith(base)?s.path+short.slice(base.length):s.path+' · '+short;
+    chip(short,()=>this.selections.splice(i,1),'text-select',{pending:true,full});
+   }else chip('Selection · '+s.path,()=>this.selections.splice(i,1),'text-select',{pending:true,path:s.path,prefix:'Selection · ',full:'Selection · '+s.path});
+  });
+  for(const path of this.notes)chip(path,()=>this.notes.delete(path),'file-text',{path});
+  for(const path of this.folders)chip(path,()=>this.folders.delete(path),'folder',{path});
+  this.pdfs.forEach((file,i)=>{
+   const suffix=file.source.startsWith(file.name)?file.source.slice(file.name.length):'';
+   chip(file.source,()=>this.pdfs.splice(i,1),'file-text',{path:file.name,suffix,full:file.source});
+  });
+  this.images.forEach((im,i)=>chip(im.name,()=>this.images.splice(i,1),'image',{image:im.url}));
  }
  stop(){
   this.previews.clear();
