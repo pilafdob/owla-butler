@@ -203,3 +203,20 @@ test('a model refused for its hosting region is explained once and dropped from 
   rmSync(root,{recursive:true,force:true});
  }
 });
+
+test('connect waits briefly while OpenCode 2.5 still answers with an empty model catalogue',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-opencode-empty-'));
+ const workdir=join(root,'session');
+ mkdirSync(workdir,{recursive:true});
+ const serverFile=join(root,'fake-opencode.mjs');
+ // The first two catalogue reads are empty, as a freshly started OpenCode 2.5 server answers.
+ writeFileSync(serverFile,FAKE_SERVER.replace("if(url==='/api/model'){","if(url==='/api/model'&&(globalThis.reads=(globalThis.reads||0)+1)<3){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({location:{directory:'/tmp'},data:[]}));return;}\n  if(url==='/api/model'){"));
+ const executable=join(root,process.platform==='win32'?'opencode.cmd':'opencode');
+ if(process.platform==='win32')writeFileSync(executable,'@echo off\r\n"'+process.execPath+'" "'+serverFile+'" %*\r\n');
+ else{writeFileSync(executable,'#!/bin/sh\nexec "'+process.execPath+'" "'+serverFile+'" "$@"\n',{mode:0o700});chmodSync(executable,0o700);}
+ const bridge=new OpencodeBridge();
+ try{
+  await bridge.connect(executable,workdir,false,[]);
+  assert.deepEqual(bridge.models.map(model=>model.id),['opencode/free-model']);
+ }finally{bridge.disconnect();rmSync(root,{recursive:true,force:true});}
+});

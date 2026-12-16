@@ -9,6 +9,25 @@ export type RouteItem={provider:ProviderId;model:ProviderModel};
 export type RouteChoice=
  {kind:'automatic';label:string}
  |{kind:'route';label:string;route:CodexRoute&{provider:ProviderId}};
+export interface OverridePillLabels{text:string;tooltip:string;ariaLabel:string}
+
+/**
+ * Labels for the composer's Automatic-mode pill when a one-message override is
+ * active or cleared. Uses the model's display name, omits the effort when it is
+ * the provider default, and never surfaces internal "system"/"default" words.
+ */
+export function overridePillLabels(route?:CodexRoute,model?:Pick<ProviderModel,'displayName'|'defaultReasoningEffort'>):OverridePillLabels{
+ const raw=route?.model?.trim()??'';
+ const display=model?.displayName?.trim()||'';
+ // Siri AI's internal ids, should the model list not have resolved yet.
+ const name=display||({system:'Apple on-device model',pcc:'Private Cloud Compute'} as Record<string,string>)[raw]||raw;
+ if(!route||!name||name.toLowerCase()==='default')return {text:'Automatic selection',tooltip:'Automatic selection',ariaLabel:'Automatic model and reasoning effort'};
+ const effort=route.effort?.trim()??'';
+ const isDefault=!effort||effort.toLowerCase()==='default'||(model?.defaultReasoningEffort!==undefined&&effort===model.defaultReasoningEffort);
+ const text=isDefault?name:name+' · '+effort;
+ const tooltip=isDefault?'Next message uses '+name:'Next message uses '+name+' at '+effort+' effort';
+ return {text,tooltip,ariaLabel:tooltip};
+}
 
 const modelName=(item:RouteItem)=>(item.provider==='opencode'||item.provider==='hermes')&&item.model.providerID&&item.model.providerID!==item.provider
  ?item.model.displayName+' ('+item.model.providerID+')':item.model.displayName;

@@ -859,6 +859,13 @@ export class HermesBridge implements ProviderBridge{
   if(hermesBlockedProvider(hermesDefaultModel(userConfig).provider))throw Error(HERMES_ANTHROPIC_REFUSED);
   const inheritedFiles=hermesInheritedInstructions(this.cwd);
   if(inheritedFiles.length)throw Error('Hermes would read project instructions from '+inheritedFiles.slice(0,3).join(', ')+'. Remove those files or move the OWLA storage folder, then reconnect.');
+  // A private gateway left running by an earlier connection (it idles for up to
+  // 10 minutes) still dials the old loopback endpoint. Once that endpoint is gone
+  // Hermes parks the `owla` MCP server for at least 5 minutes and ignores the new
+  // config, so the next turns run without any OWLA tools. Stop it first; the ACP
+  // session starts a fresh gateway that reads the current endpoint.
+  await stopStalePrivateGateway(file,home,hermesChildEnv(env,home,extendedPath(inheritedPath,defaultBinDirectories())));
+  if(generation!==this.generation)throw Error('Hermes connection cancelled.');
   // spawn
   const child=spawnCli(file,['acp'],{cwd:home,env:hermesChildEnv(env,home,extendedPath(inheritedPath,defaultBinDirectories())),detached:process.platform!=='win32'});
   this.child=child;
@@ -1069,4 +1076,11 @@ export class HermesBridge implements ProviderBridge{
 // The version probe runs with the sanitized environment too: an inherited
 // execution-hijack variable must not fire before isolation applies
 // (SECURITY-AUDIT-3.6.2 L1).
+/** Stops the gateway that runs from OWLA's own private Hermes home, if one is recorded there. Best effort. */
+export async function stopStalePrivateGateway(file:string,home:string,env:NodeJS.ProcessEnv):Promise<boolean>{
+ let state:Record<string,unknown>;
+ try{state=record(JSON.parse(readFileSync(join(home,'gateway_state.json'),'utf8')));}catch{return false;}
+ if(state.gateway_state!=='running'||typeof state.hermes_home!=='string'||resolve(state.hermes_home)!==resolve(home))return false;
+ try{const {runCli}=await import('./cli');await runCli(file,['gateway','stop'],{env,timeout:15000,maxBuffer:100000});return true;}catch{return false;}
+}
 async function runCliVersion(file:string):Promise<string>{const {runCli}=await import('./cli');return runCli(file,['--version'],{env:sanitizedEnv(),timeout:10000,maxBuffer:100000});}

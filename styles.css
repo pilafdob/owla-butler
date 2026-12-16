@@ -5,10 +5,10 @@
 .owla-icon-button{background:transparent;border:0;box-shadow:none;padding:7px;color:var(--text-muted)}
 .owla-feed-wrap{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;min-height:100px}
 .owla-feed{flex:1;width:100%;min-height:0;overflow-y:auto;padding:14px 12px 20px;overscroll-behavior:contain}
-.owla-scroll-latest{position:absolute;z-index:var(--layer-popover);bottom:12px;right:12px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--background-modifier-border);border-radius:50%;background:var(--interactive-normal);color:var(--text-normal);box-shadow:var(--shadow-s)}
+.owla-scroll-latest{corner-shape:round;position:absolute;z-index:var(--layer-popover);bottom:12px;right:12px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--background-modifier-border);border-radius:50%;background:var(--interactive-normal);color:var(--text-normal);box-shadow:var(--shadow-s)}
 .owla-scroll-latest:hover:enabled{background:var(--interactive-hover);color:var(--interactive-accent)}.owla-scroll-latest svg{width:16px;height:16px}.owla-scroll-latest.owla-hidden{display:none}
-.owla-user{padding:8px 10px;margin:12px 0 14px 16px;border-radius:11px 11px 3px 11px;background:var(--background-modifier-hover);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.owla-assistant{margin:12px 0 24px;padding:0 4px;overflow-wrap:anywhere}.owla-speaker{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--text-muted)}.owla-activity{color:var(--text-muted);font-size:var(--font-ui-smaller);padding:4px 0}.owla-error{margin-top:8px;color:var(--text-error);line-height:1.6}.owla-message-image{display:block;max-width:100%;max-height:220px;object-fit:contain;border-radius:6px;margin:8px 0}
-.owla-composer-wrap{flex:none;position:relative;margin:0 10px 5px;padding:9px;border:1px solid var(--background-modifier-border);border-radius:12px;background:var(--background-primary)}.owla-composer-wrap:focus-within{border-color:var(--interactive-accent)}.owla-composer{display:block;width:100%;height:var(--owla-composer-height,auto);min-height:60px;max-height:var(--owla-composer-max-height,40vh);resize:none;overflow-y:hidden;padding:4px 3px;border:0;box-shadow:none;background:transparent;color:var(--text-normal);font-family:var(--font-interface);font-size:13px;line-height:1.5}.owla-composer:focus{box-shadow:none;border:0}.owla-model{box-shadow:none;background:transparent;border:0;height:24px;text-align:left;min-width:0;font-size:10px;line-height:1.3;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px}.owla-send{display:grid;place-items:center;width:30px;min-width:30px;height:30px;padding:0;border-radius:50%;box-shadow:none}.owla-send svg{width:16px;height:16px}.owla-status{font-size:var(--font-ui-smaller);color:var(--text-muted);padding:3px 14px 11px;line-height:1.5;overflow-wrap:anywhere}.owla-hidden{display:none}
+.owla-user{padding:8px 10px;margin:12px 0 14px 16px;border-radius:11px 11px 3px 11px;background:var(--background-modifier-hover);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.owla-assistant{margin:12px 0 24px;padding:0 4px;overflow-wrap:anywhere}.owla-activity{color:var(--text-muted);font-size:var(--font-ui-smaller);padding:4px 0}.owla-error{margin-top:8px;color:var(--text-error);line-height:1.6}.owla-message-image{display:block;max-width:100%;max-height:220px;object-fit:contain;border-radius:6px;margin:8px 0}
+.owla-composer-wrap{flex:none;position:relative;margin:0 10px 5px;padding:9px;border:1px solid var(--background-modifier-border);border-radius:12px;background:var(--background-primary)}.owla-composer-wrap:focus-within{border-color:var(--interactive-accent)}.owla-composer{display:block;width:100%;height:var(--owla-composer-height,auto);min-height:60px;max-height:var(--owla-composer-max-height,40vh);resize:none;overflow-y:hidden;padding:4px 3px;border:0;box-shadow:none;background:transparent;color:var(--text-normal);font-family:var(--font-interface);font-size:13px;line-height:1.5}.owla-composer:focus{box-shadow:none;border:0}.owla-model{box-shadow:none;background:transparent;border:0;height:24px;text-align:left;min-width:0;font-size:10px;line-height:1.3;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px}.owla-send{display:grid;place-items:center;flex:none;box-sizing:border-box;width:30px;min-width:0;max-width:30px;height:30px;min-height:30px;max-height:30px;padding:0;border:0;border-radius:50%;box-shadow:none}.owla-send svg{width:16px;height:16px}.owla-status{font-size:var(--font-ui-smaller);color:var(--text-muted);padding:3px 14px 11px;line-height:1.5;overflow-wrap:anywhere}.owla-hidden{display:none}
 .owla-chips{display:flex;flex-wrap:wrap;gap:5px}.owla-chip{display:flex;align-items:center;gap:5px;max-width:100%;background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:6px;font-size:10px;padding:3px 5px;margin-bottom:5px;color:var(--text-muted)}.owla-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}.owla-chip img{width:28px;height:28px;object-fit:cover;border-radius:3px}.owla-chip button{border:0;box-shadow:none;padding:0 3px;height:20px;background:transparent;color:var(--text-muted)}.owla-chip-pending{color:var(--text-faint);font-style:italic;flex:none}
 .owla-edit-card{border:1px solid var(--background-modifier-border);background:var(--background-secondary);padding:11px;border-radius:9px;margin:10px 0}.owla-edit-title{font-size:12px;font-weight:600}.owla-edit-path{font-family:var(--font-monospace);color:var(--text-muted);font-size:10px;margin-top:4px}.owla-edit-card p{font-size:12px;line-height:1.5}.owla-edit-card button{font-size:11px;margin:0 5px 0 0}.owla-message-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.owla-message-actions button{font-size:10px;height:25px;padding:3px 7px;box-shadow:none;color:var(--text-muted);background:var(--background-secondary)}
 .owla-review{width:min(850px,90vw)}.owla-review-path{font-family:var(--font-monospace);font-size:12px;color:var(--text-muted)}.owla-diff{max-height:55vh;overflow:auto;border:1px solid var(--background-modifier-border);border-radius:7px;font-family:var(--font-monospace);font-size:12px}.owla-diff pre{margin:0;padding:6px 12px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:0}.owla-added{background:rgba(40,160,80,.14);border-left:3px solid var(--color-green)}.owla-removed{background:rgba(200,65,65,.12);border-left:3px solid var(--color-red)}.owla-unchanged{color:var(--text-muted);border-left:3px solid transparent}.owla-review-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
@@ -22,7 +22,6 @@
 .owla-toolbar>*{min-width:0;max-width:100%}
 .owla-composer-models>.owla-model,.owla-composer-models>.owla-automatic-model{flex:1;text-align:start}
 .owla-composer-models .owla-effort{flex:none;width:70px}
-.owla-toolbar .owla-send{height:30px}
 /* Every text control matches the compact attachment button. */
 .owla-toolbar .owla-add-button,.owla-toolbar .owla-model,.owla-toolbar .owla-effort{height:27px;border-radius:var(--button-radius)}
 .owla-add-button{display:grid;place-items:center;width:27px;height:27px;padding:0;border:0;border-radius:var(--button-radius);box-shadow:none;background:transparent;color:var(--text-muted)}
@@ -297,17 +296,6 @@
  background: var(--background-secondary);
 }
 .owla-new-chat-prompt p { margin: 0; }
-.owla-speaking-letter { display: inline-block; }
-@media (prefers-reduced-motion: no-preference) {
- .owla-reply-heading.is-working .owla-speaking-letter { animation: owla-letter-bounce 1s ease-in-out infinite; }
- .owla-reply-heading.is-working .owla-speaking-letter:nth-of-type(3) { animation-delay: 0.09s; }
- .owla-reply-heading.is-working .owla-speaking-letter:nth-of-type(4) { animation-delay: 0.18s; }
- .owla-reply-heading.is-working .owla-speaking-letter:nth-of-type(5) { animation-delay: 0.27s; }
-}
-@keyframes owla-letter-bounce {
- 0%, 65%, 100% { transform: translateY(0); }
- 30% { transform: translateY(-3px); }
-}
 
 .owla-organization-preview { max-height: 55vh; overflow: auto; overflow-wrap: anywhere; }
 .owla-organization-preview .owla-diff { max-height: none; }
@@ -423,6 +411,7 @@ button.owla-source-link:hover,
  display: block;
  justify-self: end;
  width: auto;
+ min-width: 0;
  max-width: 100%;
  height: 27px;
  line-height: 27px;
@@ -443,18 +432,43 @@ button.owla-source-link:hover,
    model and effort controls. */
 .owla-toolbar .owla-hidden,
 .owla-toolbar button.owla-hidden { display: none; }
+/* Send / Stop button: a true 30 × 30 px circle in both manual and Automatic modes.
+   Higher specificity beats Obsidian's button.mod-cta padding, min-width and border-radius without !important. */
+.owla-root .owla-toolbar button.owla-send.mod-cta,
+.owla-root .owla-toolbar button.owla-send {
+ display: grid;
+ place-items: center;
+ flex: none;
+ box-sizing: border-box;
+ width: 30px;
+ min-width: 0;
+ max-width: 30px;
+ height: 30px;
+ min-height: 30px;
+ max-height: 30px;
+ padding: 0;
+ border: 0;
+ border-radius: 50%;
+ /* Obsidian 1.15 gives buttons corner-shape: superellipse(), which turns a 50% radius into a squircle. */
+ corner-shape: round;
+ box-shadow: none;
+ line-height: 1;
+}
+.owla-root .owla-toolbar button.owla-send svg { width: 16px; height: 16px; }
+.owla-root .owla-toolbar button.owla-send.mod-cta.is-stop svg,
+.owla-root .owla-toolbar button.owla-send.is-stop svg { width: 11px; height: 11px; fill: currentColor; }
+.owla-root .owla-toolbar button.owla-send.mod-cta.is-stop svg rect,
+.owla-root .owla-toolbar button.owla-send.is-stop svg rect { fill: currentColor; }
 .owla-organization-cards { display: grid; gap: 5px; }
 
 /* Narrow sidebars: tighten the toolbar row and shrink the header.
    This block sits last so its toolbar rules win over the base grid. */
 @container (max-width:300px){
- .owla-toolbar button.owla-model{padding:0 3px;text-align:center}
- .owla-model span{display:none}
- .owla-model::after{content:"Model"}
+ .owla-toolbar button.owla-model{padding:0 6px}
 }
 @container (max-width:270px){
  .owla-header{padding:10px 8px;gap:5px}.owla-logo{width:27px;height:27px}.owla-title{display:none}
- .owla-toolbar{gap:3px}.owla-composer-models{gap:3px}.owla-composer-actions{gap:3px}.owla-toolbar .owla-effort{width:66px}.owla-send{min-width:30px}
+ .owla-toolbar{gap:3px}.owla-composer-models{gap:3px}.owla-composer-actions{gap:3px}.owla-toolbar .owla-effort{width:66px}
  .owla-composer-wrap{margin:0 6px 5px;padding:7px}.owla-composer{min-height:54px}
 }
 
@@ -699,8 +713,6 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-history-row button.owla-history-open, .owla-history-row button.owla-history-menu { background: transparent; box-shadow: none; }
 .owla-history-row button.owla-history-open:hover, .owla-history-row button.owla-history-open:focus-visible, .owla-history-row button.owla-history-menu:hover, .owla-history-row button.owla-history-menu:focus-visible { background: var(--background-modifier-hover); }
 
-/* No "OWLA" eyebrow above finished replies: the name only animates while OWLA is working. */
-
 /* Round 2 live and visual audit fixes. */
 .owla-reply-heading:empty { display: none; }
 .owla-working:not(:has(.owla-activities > *)) { display: none; }
@@ -774,8 +786,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Motion: "Ink settle". Streamed text comes into focus, the working label carries a light sweep,
    suggestions, the sent message and new edit cards rise into place. Nothing else moves; all of it
-   is off with reduced motion. The stream-dot pulse and letter bounce above are unchanged. */
-.owla-speaker { display: flex; gap: 1px; font-weight: var(--font-semibold); }
+   is off with reduced motion. The stream-dot pulse above is unchanged. */
 @media (prefers-reduced-motion: no-preference) {
  .owla-live-added.owla-live-new { animation: owla-ink .5s cubic-bezier(.2,.7,.2,1) var(--owla-live-delay) both; }
  .owla-live-removed.owla-live-new { animation: owla-live-fade .3s ease var(--owla-live-delay) both; }
@@ -796,12 +807,14 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 @keyframes owla-ink { from { opacity: 0; filter: blur(4px); } }
 @keyframes owla-label-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes owla-rise { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: no-preference) {
  .owla-home .owla-enter { animation: owla-rise .38s cubic-bezier(.2,.7,.2,1) both; }
  .owla-home .owla-home-label { animation-delay: 40ms; }
  .owla-home-row.owla-enter:nth-child(1) { animation-delay: 80ms; }
  .owla-home-row.owla-enter:nth-child(2) { animation-delay: 140ms; }
  .owla-home-row.owla-enter:nth-child(3) { animation-delay: 200ms; }
  .owla-home-row.owla-enter:nth-child(n+4) { animation-delay: 260ms; }
+}
 @keyframes owla-lift { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 
 /* OWLA's Reduce motion setting: the same as the system setting, for OWLA only. The repeated class
@@ -809,7 +822,9 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"],
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::before,
-body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::after { animation: none; transition: none; }
+body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::after,
+body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::before,
+body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *::after { animation: none; transition: none; }
 /* Copy and Edit hang from the bubble's lower edge, so they never cover the message's words. */
 @media (hover: hover) {
  .owla-user { margin-bottom: 16px; }
@@ -840,9 +855,23 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-home-recent { display: flex; flex-direction: column; gap: 1px; }
 .owla-home .owla-home-row { display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; width: 100%; height: auto; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-normal); text-align: start; cursor: var(--cursor); }
 .owla-home .owla-home-row:hover { background: var(--background-modifier-hover); }
-.owla-home .owla-home-row:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+.owla-home .owla-home-row:focus-visible { box-shadow: none; }
 .owla-home-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .owla-home-date { flex-shrink: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .owla-home .owla-home-all { color: var(--text-accent); }
 /* Edit and resend: the message being replaced and the bar above the composer. */
 .owla-editing-bar{display:flex;align-items:center;gap:8px;font-size:var(--font-ui-smaller);color:var(--text-muted);margin-bottom:5px}.owla-editing-bar span{flex:1;min-width:0}.owla-editing-bar button{flex:none;height:22px;padding:0 8px;font-size:var(--font-ui-smaller);box-shadow:none}.owla-user.owla-editing{outline:1px dashed var(--interactive-accent);outline-offset:2px;border-radius:8px}
+
+/* UI screening fixes (5.0). */
+/* The closed history panel was only transparent: its chats, search and Delete all stayed in the Tab
+   order and the accessibility tree. Hidden now, after the fade. */
+.owla-history-overlay:not(.is-open) { visibility: hidden; transition: opacity .15s ease, visibility 0s linear .15s; }
+.owla-feed-wrap:has(> .owla-history-overlay.is-open) .owla-scroll-latest { display: none; }
+/* The welcome guide keeps one height on every page, so Back and Next stay under the pointer. */
+.owla-welcome-page { height: min(23rem, 56vh); }
+.owla-welcome-page.owla-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--size-4-5)), transparent); }
+.owla-welcome :is(.checkbox-container, .modal-close-button):focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); }
+/* Reply tables: readable cells instead of 1 px padding with no rules. */
+.owla-message-content table { border-collapse: collapse; }
+.owla-message-content table :is(th, td) { padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); text-align: start; vertical-align: top; }
+.owla-message-content table th { color: var(--text-normal); font-weight: var(--font-semibold); border-bottom-color: var(--background-modifier-border-hover); }

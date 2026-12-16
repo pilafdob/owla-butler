@@ -16,6 +16,24 @@ function termRegex(term:string):RegExp{
 function termHits(haystack:string,term:string):number{
  if(!term)return 0;const re=termRegex(term);let n=0;while(re.exec(haystack))n++;return n;
 }
+const WORD_CHAR=/[\p{L}\p{N}]/u;
+/**
+ * Compound-word fallback for languages like German ("Diagramm" in "Flussdiagramm"):
+ * counts occurrences of a 6+ char term inside a strictly longer word (>3 extra chars),
+ * so short prefixes like "mal-" in "malfunction" do not match "function".
+ */
+export function compoundSubwordHits(haystack:string,term:string):number{
+ if(term.length<6||!haystack||!haystack.includes(term))return 0;
+ let hits=0,idx=0;
+ while((idx=haystack.indexOf(term,idx))!==-1){
+  let start=idx,end=idx+term.length;
+  while(start>0&&WORD_CHAR.test(haystack[start-1]))start--;
+  while(end<haystack.length&&WORD_CHAR.test(haystack[end]))end++;
+  if(end-start>term.length+3)hits++;
+  idx=end;
+ }
+ return hits;
+}
 export function searchScore(path:string,text:string,query:string):number{
  const q=query.toLowerCase().trim(),p=path.toLowerCase(),body=text.toLowerCase();
  const raw=q.split(/\s+/).filter(Boolean).slice(0,8);
@@ -29,6 +47,12 @@ export function searchScore(path:string,text:string,query:string):number{
   const ph=termHits(p,word),bh=termHits(body,word);
   if(ph>0){score+=12+Math.min(ph,3)*2;pathHits++;distinct++;}
   else if(bh>0){score+=3+Math.min(bh,4);distinct++;}
+  else {
+   const pc=compoundSubwordHits(p,word),bc=compoundSubwordHits(body,word);
+   // A compound hit always scores below any whole-word hit, as the brief requires.
+   if(pc>0){score+=3.5;distinct++;}
+   else if(bc>0){score+=2+Math.min(bc,2);distinct++;}
+  }
  }
  if(score<=0)return 0;
  // Relevance floor: a long query satisfied by a single generic body word is
