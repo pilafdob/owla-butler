@@ -1690,7 +1690,7 @@ function editWordDiff(edit:Proposal):WordDiff|null {
   try { return wordDiff(edit.create ? '' : edit.before, edit.after); } catch { return null; }
  }
 export function renderWordDiff(parent:HTMLElement, diff:WordDiff) {
-  const body = parent.createDiv({cls:'owla-word-diff', attr:{tabindex:'0', 'aria-label':'Changes: ' + wordCountLabel(diff)}});
+  const body = parent.createDiv({cls:'owla-word-diff', attr:{tabindex:'0', 'aria-description':'Changes: ' + wordCountLabel(diff)}});
   for (const block of diff.blocks) {
    if (block.kind === 'same') body.createSpan({text:block.text});
    else if (block.kind === 'gap') {
@@ -4230,7 +4230,7 @@ export class ButlerView extends ItemView {
   if(this.noteSuggestionRow?.isConnected&&this.noteSuggestionKey===suggestions.join('\n')&&!this.hasChatMessages()&&!this.controller)return;
   this.noteSuggestionRow?.remove();this.noteSuggestionRow=undefined;
   if(!suggestions.length||this.hasChatMessages()||this.controller||this.closing)return;
-  const row=this.noteSuggestionRow=this.feed.createDiv({cls:'owla-assist owla-follow-ups owla-note-suggestions',attr:{role:'group','aria-label':'Suggested actions for this note'}});
+  const row=this.noteSuggestionRow=this.feed.createDiv({cls:'owla-assist owla-follow-ups owla-note-suggestions',attr:{role:'group','aria-description':'Suggested actions for this note'}});
   this.noteSuggestionKey=suggestions.join('\n');
   for(const prompt of suggestions){
    const button=row.createEl('button',{text:prompt,attr:{type:'button'}});
