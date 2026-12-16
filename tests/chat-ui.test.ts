@@ -269,3 +269,9 @@ test('automatic titles clean the first request and ignore assistant introduction
   assert.ok(result.length<=48&&result.split(' ').length>=3&&result.split(' ').length<=6);
  }
 });
+
+test('a question title keeps its first sentence and first-person model answers are rejected',()=>{
+ assert.equal(autoChatTitle([{role:'user',content:'Who are you? Answer in about 60 words.'}]),'Who are you');
+ assert.equal(suggestedChatTitle('I am an AI trained by','Who are you?','I am OWLA Butler, an assistant.'),'');
+ assert.equal(suggestedChatTitle("I'm here to help with notes",'Help me','Sure'),'');
+});

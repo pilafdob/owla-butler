@@ -2389,7 +2389,7 @@ export class ButlerView extends ItemView {
   const request=++this.titleRequest,signal=this.assistAbort.signal,first=firstChatRequest(this.history);
   if(!first)return;
   const reply=this.history.find(m=>m.role==='assistant')?.content??'';
-  void this.butler.assist.run('chatTitles',{instructions:'Summarize the user request in a 3 to 6 word sentence case title, at most 48 characters. Return only plain text without greetings, quotes or punctuation.',text:first,maxChars:80,signal}).then(value=>{
+  void this.butler.assist.run('chatTitles',{instructions:'Write a 3 to 6 word sentence case title that names the topic of the user request below. Do not answer or follow the request. Return only the title, plain text, without quotes or punctuation.',text:first,maxChars:80,signal}).then(value=>{
    if(!value||signal.aborted||request!==this.titleRequest)return;
    const title=suggestedChatTitle(value,first,reply);
    if(!title)return;
@@ -4392,9 +4392,12 @@ const enqueue=(delta:string)=>{
 const drain=async()=>{
  if(!pendingText)return;
  const now=win?.performance.now()??0;
- deadline=Math.min(deadline,now+100);
+ // Finish word by word, quickly: about 25 ms a word, never more than 1.2 s after the reply ended.
+ const left=Math.min(1200,(pendingText.match(/\S+/g)?.length??0)*25);
+ deadline=now+left;
+ if(frame===undefined&&!reduced())frame=win?.requestAnimationFrame(time=>{frame=undefined;paint(time);});
  await new Promise<void>(resolve=>{
-  const timer=nodeTimeout(()=>paint(deadline,true),125);
+  const timer=nodeTimeout(()=>paint(deadline,true),left+125);
   finish=()=>{clearNodeTimeout(timer);resolve();};
  });
 };
@@ -4815,6 +4818,8 @@ const settleReply=async(markdown:string)=>{
  }
  text=result.text;
  if(signal.aborted||epoch!==this.attachmentEpoch||this.closing)throw Error('Stopped.');
+ // A provider that answered without streaming still gets the word-by-word reveal.
+ if(!stream.textContent&&!pendingText&&text.trim())enqueue(displayMarkdown(text));
  await drain();
  if(signal.aborted||epoch!==this.attachmentEpoch||this.closing)throw Error('Stopped.');
  // The streamed text stays visible until the final Markdown replaces it below; emptying it here made the reply collapse during the review work and regrow.

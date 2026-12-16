@@ -93,8 +93,13 @@ function sentenceTitle(text:string){
  const result=title.charAt(0).toUpperCase()+title.slice(1);
  return result.length<=48?result:'';
 }
+/** The first sentence when it alone makes a title ("Who are you? Answer briefly." → "Who are you"). */
+function firstSentence(value:string){
+ const first=value.split(/(?<=[.?!])\s+/)[0]??value;
+ return first.split(' ').filter(Boolean).length>=3?first:value;
+}
 export function autoChatTitle(messages:readonly TitleMessage[]):string{
- const text=topic(firstChatRequest(messages));
+ const text=topic(firstSentence(plainTitle(firstChatRequest(messages))));
  if(!text)return 'New chat discussion';
  if(/^summarize$/i.test(text))return 'Summarize this note';
  const count=text.split(' ').length;
@@ -102,6 +107,8 @@ export function autoChatTitle(messages:readonly TitleMessage[]):string{
 }
 export function suggestedChatTitle(value:string,user:string,reply:string){
  const line=value.trim().split('\n')[0],text=topic(line);
+ // A model that answered the request instead of titling it speaks in the first person.
+ if(/^(?:i|i['’]m|i am|as an ai|my name|we)\b/i.test(text))return '';
  if(!text||/^owla(?: butler)?$/i.test(text)||(/\bowla butler\b/i.test(plainTitle(line))&&!/\bowla butler\b/i.test(plainTitle(user))))return '';
  const title=sentenceTitle(text);
  if(!title)return '';
