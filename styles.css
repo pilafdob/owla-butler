@@ -433,7 +433,7 @@ button.owla-source-link:hover,
 .owla-toolbar .owla-hidden,
 .owla-toolbar button.owla-hidden { display: none; }
 /* Send / Stop button: a true 30 × 30 px circle in both manual and Automatic modes.
-   Higher specificity beats Obsidian's button.mod-cta padding, min-width and border-radius without !important. */
+   Higher specificity beats Obsidian's button.mod-cta padding, min-width and border-radius. */
 .owla-root .owla-toolbar button.owla-send.mod-cta,
 .owla-root .owla-toolbar button.owla-send {
  display: grid;
@@ -818,7 +818,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 @keyframes owla-lift { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 
 /* OWLA's Reduce motion setting: the same as the system setting, for OWLA only. The repeated class
-   outranks every OWLA animation rule without !important. */
+   outranks every OWLA animation rule. */
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"],
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"] *,
 body.owla-reduce-motion.owla-reduce-motion.owla-reduce-motion [class*="owla-"]::before,

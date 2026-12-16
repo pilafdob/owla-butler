@@ -3789,9 +3789,9 @@ export class ButlerView extends ItemView {
   brand.createSpan({text:'OWLA Butler',cls:'owla-home-name'});
   if(!chats.length)return;
   home.createDiv({text:'Recent chats',cls:'owla-home-label owla-enter',attr:{id:'owla-home-recent'}});
-  const list=home.createDiv({cls:'owla-home-recent',attr:{role:'list','aria-labelledby':'owla-home-recent'}});
+  const list=home.createDiv({cls:'owla-home-recent',attr:{role:'group','aria-labelledby':'owla-home-recent'}});
   for(const chat of chats){
-   const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button',role:'listitem','aria-label':'Open chat: '+chat.title}});
+   const row=list.createEl('button',{cls:'owla-home-row owla-enter',attr:{type:'button','aria-label':'Open chat: '+chat.title}});
    row.createSpan({text:chat.title,cls:'owla-home-title'});
    row.createSpan({text:chatRowDate(chat.updated),cls:'owla-home-date'});
    row.onclick=()=>void this.openChat(chat);
