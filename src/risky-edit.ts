@@ -1,4 +1,5 @@
 import {lostHeadings} from './note-tools';
+import {isExcalidrawNote,isExcalidrawPath} from './excalidraw';
 
 const FRONTMATTER=/^---\r?\n([\s\S]*?)\r?\n?---(?:\r?\n|$)/;
 const WIKILINK=/!?\[\[[^\]\n]*\]\]/g;
@@ -40,7 +41,7 @@ function lineRetention(before:string,after:string){
 
 /** Deterministic warnings for edits that remove substantial existing note content. */
 export function riskyEditReasons(before:string,after:string,path:string):string[]{
- if(!before||!path.toLowerCase().endsWith('.md'))return [];
+ if(!before||!path.toLowerCase().endsWith('.md')||isExcalidrawPath(path)||isExcalidrawNote(before)||isExcalidrawNote(after))return [];
  const reasons:string[]=[];
  if(after.trim()==='')reasons.push('Empties the note');
 

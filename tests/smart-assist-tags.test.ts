@@ -30,3 +30,11 @@ test('tag suggestions keep a trailing YAML comment out of the tag list',()=>{
  const block='---\ntags:\n  - shore # first\n---\nBody\n';
  assert.equal(missingTags(block,'#shore #terns'),'#terns');
 });
+
+test('empty and CRLF frontmatter tags do not consume other properties',()=>{
+ const empty='---\ntags:\nstatus: draft\n---\nBody';
+ assert.equal(missingTags(empty,'#draft #notes'),'#draft #notes');
+ const block='---\r\ntags:\r\n  - shore\r\nstatus: draft\r\n---\r\nBody\r\n';
+ assert.equal(missingTags(block,'#shore #terns'),'#terns');
+ assert.equal(suggestionEdit('tags','A.md',block,'#terns').after,'---\r\ntags:\r\n  - shore\r\n  - terns\r\nstatus: draft\r\n---\r\nBody\r\n');
+});

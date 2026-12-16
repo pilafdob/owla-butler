@@ -1487,6 +1487,8 @@ export class ButlerView extends ItemView {
  private mentionDismissed:{start:number;query:string}|null=null;
  /** Vault entries for the mention list, built once per view and refreshed when the vault changes. */
  private mentionVault:{notes:string[];folders:string[]}|null=null;
+ private freshnessTimers=new Map<string,number>();
+ clearMentionVault(){this.mentionVault=null;}
  private get awaitingReview(){return this.butler.reviewBlocked||this.annotationDrafts.size>0||this.removalDrafts.size>0||this.pluginDrafts.size>0;}
 
  private conversionAbort=new AbortController();private pdfCache=new PdfDocumentCache(2);private pdfAttachments=new Map<string,File|TFile>();private textAttachments=new Map<string,TextAttachment>();private annotationDrafts=new Map<string,{comments:PdfComment[];card:HTMLElement}>();private converting=0;private conversionQueue:Promise<void>=Promise.resolve();private pdfSelectionImageCache=new Map<string,string>();
@@ -1506,12 +1508,11 @@ export class ButlerView extends ItemView {
    for(const batch of this.butler.pendingEdits)if(batch.edit.path===file.path)void this.checkPendingFreshness(batch);
   }));
   // Typing in the note marks its pending edit out of date right away, before Obsidian saves it.
-  let freshnessTimer:number|undefined;
   this.registerEvent(this.app.workspace.on('editor-change',(_editor,info)=>{
    const path=info?.file?.path;
    if(!path||!this.butler.pendingEdits.some(batch=>batch.edit.path===path))return;
-   window.clearTimeout(freshnessTimer);
-   freshnessTimer=window.setTimeout(()=>{for(const batch of this.butler.pendingEdits)if(batch.edit.path===path)void this.checkPendingFreshness(batch);},250);
+   window.clearTimeout(this.freshnessTimers.get(path));
+   this.freshnessTimers.set(path,window.setTimeout(()=>{this.freshnessTimers.delete(path);for(const batch of this.butler.pendingEdits)if(batch.edit.path===path)void this.checkPendingFreshness(batch);},250));
   }));
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
@@ -1815,7 +1816,7 @@ export class ButlerView extends ItemView {
   const messageActions=line.createDiv('owla-message-hover-actions');
   this.copyButton(messageActions, text, 'Copy sent message');
   const edit=messageActions.createEl('button',{cls:'owla-copy-button owla-rewrite-action',attr:{type:'button','aria-label':'Edit and resend'}});
-  setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.setMessageEdit({row,...(message?{turn:message}:{})});this.composer.value=text;this.closeSlash();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
+  setIcon(edit,'pencil');setTooltip(edit,'Edit and resend');edit.onclick=()=>{if(this.isBusy()||this.awaitingReview)return;this.setMessageEdit({row,...(message?{turn:message}:{})});this.composer.value=text;this.closeSlash();this.closeMention();this.resizeComposer();this.composer.focus();this.composer.setSelectionRange(text.length,text.length);};
   if(files.length){
    const attachments=row.createDiv('owla-sent-attachments');
    for(const {label,icon,detail,tooltip} of files){
@@ -2239,7 +2240,7 @@ export class ButlerView extends ItemView {
  private updateMention(){
   if(!this.mentionList)return;
   const text=this.composer.value;
-  const token=mentionQueryAt(text,this.composer.selectionStart??text.length);
+  const token=this.composer.selectionStart===this.composer.selectionEnd?mentionQueryAt(text,this.composer.selectionStart??text.length):null;
   if(!token){this.mentionDismissed=null;this.closeMention();return;}
   if(this.mentionDismissed&&this.mentionDismissed.start===token.start&&this.mentionDismissed.query===token.query){this.closeMention();return;}
   this.mentionDismissed=null;
@@ -3509,11 +3510,12 @@ export class ButlerView extends ItemView {
  }
  /** Marks a pending card out of date when the note no longer matches what the edit expects. */
  private async checkPendingFreshness(batch:EditBatch) {
+  if(this.closing)return;
   const {edit} = batch;
   if (edit.create) return;
   let current:string;
   try { current = await this.butler.currentText(edit.path); } catch { return; }
-  if (!this.butler.pendingEdits.includes(batch)) return;
+  if (this.closing || !this.butler.pendingEdits.includes(batch)) return;
   const expected = batch.deferred ? edit.before : edit.after;
   const plain = edit.path.toLowerCase().endsWith('.md') && !isExcalidrawPath(edit.path) && !isExcalidrawNote(edit.before);
   const same = plain ? noteText(current) === noteText(expected) : current === expected;
@@ -3986,7 +3988,7 @@ export class ButlerView extends ItemView {
  }
  const keptAttachments=replayTurn?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
  if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.setMessageEdit(undefined);}
- if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.resizeComposer();
+ if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.closeMention();this.resizeComposer();
  if(!replayTurn){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
  const sentRow=this.userMessage(typed,images,sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]),userEntry);sentRow.addClass('owla-enter');
@@ -4377,7 +4379,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
       this.automaticLabel.setText('Auto · '+route.model+' · '+route.effort);
      }
      if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
-     pendingText='';text='';
+     pendingText='';text='';firstTextAt=null;
      this.previews.clear();
      stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
@@ -4430,7 +4432,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
     this.automaticLabel.setText('Auto · '+route.model+' · '+route.effort);
    }
    if(streamTimer){clearNodeTimeout(streamTimer);streamTimer=undefined;}
-   pendingText='';text='';
+   pendingText='';text='';firstTextAt=null;
    this.previews.clear();
    stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
@@ -4574,6 +4576,8 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
   content.createDiv({text:'Stopped',cls:'owla-stopped'});
  }else content.createDiv({text:message,cls:'owla-error'});
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
+ // A failed or stopped turn with no activity keeps no empty Sources & activity box.
+ if(!activity.childElementCount)disclosure.remove();
  if(this.canRestoreDraft()){this.restoreDraft(draft);this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{this.previews.clear();this.offeredToolNames=null;heading.removeClass('is-working');summary.setText('Sources & activity');if(disclosure.hasClass('owla-working')){disclosure.removeClass('owla-working');disclosure.open=false;if(!activity.childElementCount)disclosure.remove();}if(streamTimer)clearNodeTimeout(streamTimer);clearNodeInterval(streamStatusTimer);streamStatus.remove();await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
@@ -4685,7 +4689,7 @@ const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&
    };
   }
  }
- async onClose(){this.resetAssist();this.conversionAbort.abort();this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();this.attachmentEpoch++;this.closing=true;this.pluginDrafts.clear();this.clearWarmup();this.stop();this.butler.view=null;this.contentEl.empty();}
+ async onClose(){this.closing=true;for(const timer of this.freshnessTimers.values())window.clearTimeout(timer);this.freshnessTimers.clear();this.resetAssist();this.conversionAbort.abort();this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();this.attachmentEpoch++;this.pluginDrafts.clear();this.clearWarmup();this.stop();this.butler.view=null;this.contentEl.empty();}
 }
 const externalFileIds=new WeakMap<File,string>();
 function pdfCacheKey(file:File|TFile):PdfDocumentKey{
@@ -5151,7 +5155,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.visualScreenshots).onChange(async value=>{this.butler.prefs.visualScreenshots=value;await this.butler.save();}));
   }},
   {name:'Diff view',desc:'Choose how pending Markdown edits are displayed. Accept or decline changes in chat.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>dropdown.addOption('highlights','Highlights in editor').addOption('none','None').addOption('split','Split diff view').setValue(this.butler.prefs.diffView).onChange(async value=>{this.butler.prefs.diffView=value as DiffView;refreshEditorDiff();this.butler.syncSplitDiff();await this.butler.save();}));}},
-  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.previews.clear();this.butler.view?.resetAssist(true);await this.butler.save();}));}},
+  {name:'Excluded folders',desc:'Vault-relative paths, one per line. Hidden/configuration files are always excluded.',visible:general(),render:setting=>{setting.addTextArea(t=>t.setValue(this.butler.prefs.excludedFolders).onChange(async v=>{this.butler.prefs.excludedFolders=v;this.butler.view?.previews.clear();this.butler.view?.clearMentionVault();this.butler.view?.resetAssist(true);await this.butler.save();}));}},
   {name:'Model unavailability memory',desc:'OWLA remembers models your plan refused, models blocked by your workspace’s privacy regions, and models that reject reasoning settings, and does not try them again. The memory survives restarts. Rate and usage limits are not stored here: they expire on their own.',visible:general(),render:setting=>{
    setting.settingEl.addClass('owla-wrap-controls');
    const remembered=this.butler.sessionAvailability.size;

@@ -379,3 +379,9 @@ test('revertRegion never splits a word the user extended at the start or end of 
  assert.equal(revertRegion('Delete me\nFoo','Foo','BarFoo'),null);
  assert.equal(revertRegion('# Foo\nDelete me','# Foo','# Foo\nnew line'),'# Foo\nDelete me\nnew line');
 });
+
+test('stripFence preserves separate fenced blocks',()=>{
+ const reply='```markdown\nfirst\n```\nprose\n```markdown\nsecond\n```';
+ assert.equal(stripFence(reply),reply);
+ assert.equal(stripFence(reply.replace(/\n/g,'\r\n')),reply.replace(/\n/g,'\r\n'));
+});

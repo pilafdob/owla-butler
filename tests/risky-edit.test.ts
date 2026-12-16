@@ -121,3 +121,11 @@ test('adding links does not count as removing existing links',()=>{
 test('carriage-return line endings still retain matching lines',()=>{
  assert.deepEqual(riskyEditReasons('line one\rline two\rline three','line three\rline one\rline two','note.md'),[]);
 });
+
+test('Excalidraw drawings do not produce note edit warnings',()=>{
+ const drawing='---\nexcalidraw-plugin: parsed\n---\n# Drawing\n[[link]]';
+ assert.deepEqual(riskyEditReasons('# Before\n[[link]]','','sketch.excalidraw.md'),[]);
+ assert.deepEqual(riskyEditReasons(drawing,'','sketch.md'),[]);
+ assert.deepEqual(riskyEditReasons('# Before\n[[link]]',drawing,'sketch.md'),[]);
+ assert.ok(riskyEditReasons('# Before\n[[link]]','','sketch.md').length);
+});

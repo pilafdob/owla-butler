@@ -844,3 +844,8 @@ test('parseWikimedia accepts thumbnails on thumb.wikimedia.org (current Commons 
  assert.equal(parsed.downloads.get('wm:21'),'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Chalk.jpg/1600px-Chalk.jpg');
  assert.equal(parseWikimedia({query:{pages:{'22':{title:'File:X.jpg',imageinfo:[{thumburl:'https://thumb.wikimedia.org.evil.example/x.jpg'}]}}}}).results.length,0);
 });
+
+test('safeImageFileName avoids COM0 and LPT0, which Windows paths reject',()=>{
+ assert.equal(safeImageFileName('COM0','png',()=>false),'com0-image.png');
+ assert.equal(safeImageFileName('lpt0','jpg',()=>false),'lpt0-image.jpg');
+});

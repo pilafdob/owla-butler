@@ -399,7 +399,7 @@ export function safeImageFileName(title:string,ext:string,existing:(name:string)
   .slice(0,60)
   .replace(/-+$/g,'')||'image';
  // Windows refuses these device names with any extension (con.png, lpt1.jpg).
- const base=/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(slug)?`${slug}-image`:slug;
+ const base=/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(slug)?`${slug}-image`:slug;
  const safeExt=/^[a-z0-9]+$/i.test(ext)?ext:'img';
  let candidate=`${base}.${safeExt}`;
  let suffix=2;

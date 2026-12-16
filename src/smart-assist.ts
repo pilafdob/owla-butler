@@ -175,11 +175,11 @@ function splitTagComment(value:string):{tags:string;comment:string}{
 export function noteTags(text:string){
  const tags=new Set<string>();
  const front=frontmatterBlock(text);
- const list=front.match(/^tags:\s*(.*)$/m);
+ const list=front.match(/^tags:[ \t]*(.*)$/m);
  if(list){
   const inline=splitTagComment(list[1].trim()).tags;
   if(inline)for(const tag of inline.replace(/^\[|\]$/g,'').split(/[,\s]+/))if(tag)tags.add(tag.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());
-  const rest=front.slice((list.index??0)+list[0].length).split('\n');
+  const rest=front.slice((list.index??0)+list[0].length).split(/\r?\n/);
   for(const line of rest.slice(1)){const item=line.match(/^\s+-\s*(.+)$/);if(!item)break;tags.add(splitTagComment(item[1].trim()).tags.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());}
  }
  for(const match of text.slice(front.length).matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu))tags.add(match[1].toLowerCase());
@@ -205,10 +205,10 @@ function addTags(before:string,value:string){
   else if(inline)block='tags: ['+[...inline.split(/[,\s]+/).filter(Boolean),...names].join(', ')+']'+comment;
   else{
    const rest=front.slice(at+list[0].length);
-   const items=rest.match(/^(?:\n[ \t]+-[^\n]*)*/)?.[0]??'';
-   const indent=items.match(/\n([ \t]+)-/)?.[1]??'  ';
+   const items=rest.match(/^(?:\r?\n[ \t]+-[^\r\n]*)*/)?.[0]??'';
+   const indent=items.match(/\n([ \t]+)-/)?.[1]??'  ',newline=front.includes('\r\n')?'\r\n':'\n';
    const head=front.slice(0,at+list[0].length+items.length);
-   return head+names.map(name=>'\n'+indent+'- '+name).join('')+before.slice(head.length);
+   return head+names.map(name=>newline+indent+'- '+name).join('')+before.slice(head.length);
   }
   return before.slice(0,at)+block+before.slice(at+list[0].length);
  }
