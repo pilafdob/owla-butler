@@ -65,17 +65,25 @@ export class SmartAssist{
   const abort=()=>controller.abort();
   signal.addEventListener('abort',abort,{once:true});
   // Include queue time and connection startup in the deadline.
-  const timer=setTimeout(abort,local?15000:45000);
+  const started=Date.now();
+  let timer=setTimeout(abort,local?15000:45000);
   const stopped=new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
   // Settles only when the work itself has, not when it was merely abandoned: its cleanup shares session directories with the next request.
   let settled:Promise<unknown>=Promise.resolve();
   const execute=async()=>{
    if(controller.signal.aborted)return null;
    const work=async()=>{
-    const target=await this.host.resolve(engine,controller.signal);
+    let target=await this.host.resolve(engine,controller.signal);
     controller.signal.throwIfAborted();
-    // A failed device check must never reroute private text to another provider.
-    return target?invoke(target,local):null;
+    if(target)return invoke(target,local);
+    // Only a negative system health check permits provider routing. Never retry inference.
+    if(!local)return null;
+    const provider=chooseSmartAssistEngine(feature,this.platform,false,settings);
+    if(!provider)return null;
+    clearTimeout(timer);
+    timer=setTimeout(abort,Math.max(1,45000-(Date.now()-started)));
+    target=await this.host.resolve(provider,controller.signal);
+    return target?invoke(target,false):null;
    };
    const invoke=async({bridge,model,effort,cwd,executable}:AssistTarget,onDevice:boolean)=>{
     controller.signal.throwIfAborted();

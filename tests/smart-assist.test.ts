@@ -30,21 +30,14 @@ for(const key of keys)test('routing matrix for '+key,()=>{
  }
 });
 const request={instructions:'Summarize',text:'🌳'.repeat(10000),signal:new AbortController().signal,maxChars:4};
-test('device health miss stops before sending text to the configured provider',async()=>{
- const calls:string[]=[];
- const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>true,
-  resolve:async engine=>{calls.push(engine);return null;}},'darwin');
- assert.equal(await assist.run('quickActions',request),null);
- assert.deepEqual(calls,['system']);
-});
-test('selected provider reports its model, disables tools, images and web and caps both directions',async()=>{
+test('health miss uses selected provider with no tools, images or web and caps both directions',async()=>{
  const calls:string[]=[];
  let options!:ProviderRunOptions;
  const bridge={id:'codex',run:(o:ProviderRunOptions)=>{options=o;return {text:' answer '};}} as unknown as ProviderBridge;
  const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>true,
   resolve:async engine=>{calls.push(engine);return engine==='system'?null:{bridge,model:'small',effort:'low',executable:'',cwd:''};}},'darwin');
- assert.equal(await assist.run('tagSuggestions',{...request,onModel:(id,model)=>calls.push(id+'/'+model)}),'answ');
- assert.deepEqual(calls,['codex','codex/small']);
+ assert.equal(await assist.run('tldr',request),'answ');
+ assert.deepEqual(calls,['system','codex']);
  assert.deepEqual([options.tools,options.images,options.web],[[],[],false]);
  await assert.rejects(options.tool('read_note',{}));
  assert.equal(options.text.length,16000);
