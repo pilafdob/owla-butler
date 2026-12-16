@@ -647,6 +647,13 @@ export class HermesBridge implements ProviderBridge{
   }
  }
 
+ /** Throws the cancellation error when a disconnect superseded this start; frees a loopback endpoint it created after that. */
+ private assertCurrent(generation:number):void{
+  if(generation===this.generation)return;
+  if(!this.child&&!this.connecting&&this.callback){this.callback.close();this.callback.closeAllConnections();this.callback=null;this.callbackPort=0;}
+  throw Error('Hermes connection cancelled.');
+ }
+
  private async ensureCallback():Promise<void>{
   if(this.callback)return;
   const token=randomBytes(24).toString('hex');
@@ -810,11 +817,11 @@ export class HermesBridge implements ProviderBridge{
   if(this.child)this.disconnect('Switching Hermes mode…');
   this.connectionKey=key;
   const generation=this.generation;
-  void generation;
   // The reservation stays synchronous; waiting for a resting disconnect's
   // process tree happens inside it so two connects cannot both spawn (U9).
   const starting=(async()=>{
    if(this.closing){const closing=this.closing;await closing;if(this.closing===closing)this.closing=null;}
+   if(generation!==this.generation)throw Error('Hermes connection cancelled.');
    await this.start(executable,cwd,web,tools);
   })();
   this.connecting=starting;
@@ -837,7 +844,6 @@ export class HermesBridge implements ProviderBridge{
   // Hermes reads tools/list while the session is created, so the specs must be known now.
   this.setToolSpecs(tools);
   const generation=this.generation;
-  void generation;
   this.setStatus('Connecting…');
   this.lastFailure=null;
   const env=sanitizedEnv();
@@ -846,11 +852,14 @@ export class HermesBridge implements ProviderBridge{
   if(!file||!isCliExecutable(file))throw Error('Hermes was not found. Install Hermes Agent, or choose its executable in settings.');
   // version check (best effort)
   try{this.version=(await runCliVersion(file)).trim();}catch{this.version='';}
+  // A cancelled start must not write the private home, stop a gateway or spawn a child.
+  this.assertCurrent(generation);
   this.executable=file;
   const home=this.privateHomePath();
   // The loopback endpoint must exist before the config is written: Hermes reads
   // its native MCP servers from that config when the session is created.
   await this.ensureCallback();
+  this.assertCurrent(generation);
   this.ensurePrivateHome(file,web,{url:'http://127.0.0.1:'+this.callbackPort+'/mcp',token:this.mcpToken});
   this.cwd=cwd||home;
   mkdirSync(this.cwd,{recursive:true,mode:0o700});
@@ -865,7 +874,7 @@ export class HermesBridge implements ProviderBridge{
   // config, so the next turns run without any OWLA tools. Stop it first; the ACP
   // session starts a fresh gateway that reads the current endpoint.
   await stopStalePrivateGateway(file,home,hermesChildEnv(env,home,extendedPath(inheritedPath,defaultBinDirectories())));
-  if(generation!==this.generation)throw Error('Hermes connection cancelled.');
+  this.assertCurrent(generation);
   // spawn
   const child=spawnCli(file,['acp'],{cwd:home,env:hermesChildEnv(env,home,extendedPath(inheritedPath,defaultBinDirectories())),detached:process.platform!=='win32'});
   this.child=child;

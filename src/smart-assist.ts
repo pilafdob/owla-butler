@@ -68,6 +68,8 @@ export class SmartAssist{
   const started=Date.now();
   let timer=setTimeout(abort,local?15000:45000);
   const stopped=new Promise<null>(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+  // Settles only when the work itself has, not when it was merely abandoned: its cleanup shares session directories with the next request.
+  let settled:Promise<unknown>=Promise.resolve();
   const execute=async()=>{
    if(controller.signal.aborted)return null;
    const work=async()=>{
@@ -97,10 +99,13 @@ export class SmartAssist{
      tool:()=>Promise.reject(Error('Stopped.'))});
     return result.text.trim().slice(0,Math.min(800,maxChars)).trim()||null;
    };
-   return Promise.race([work(),stopped]);
+   const done=work();
+   // A request whose work never settles after abort must not block Smart Assist for good: release the queue 60 s after the request started (15 s past its timeout).
+   settled=Promise.race([done.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,60000).unref?.())]);
+   return Promise.race([done,stopped]);
   };
   const result=this.tail.then(execute).catch(()=>{if(!signal.aborted)warn();return null;});
-  this.tail=result;
+  this.tail=result.then(()=>settled);
   return Promise.race([result,stopped]).then(value=>{
    if(controller.signal.aborted&&!signal.aborted)warn();
    return signal.aborted?null:value;

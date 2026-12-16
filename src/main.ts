@@ -163,28 +163,35 @@ export default class Butler extends Plugin {
     return {...local,model:'system',effort:'default'};
    }
    const ids=this.automaticCandidates().filter(id=>eligible(id)&&(engine==='automatic'||id===engine));
-   const candidates=await Promise.all(ids.map(async id=>{
-    const target=await open(id).catch(()=>null);
-    if(!target||!this.isProviderEnabled(id)||!this.isProviderConnected(id))return null;
-    const previous=this.bridgeFor(id);
-    const models=target.bridge.selectableModels.filter(m=>this.sessionAvailability.available(id,modelKey(id,m)));
-    return {target,offer:{provider:id,models,usage:previous.usage??target.bridge.usage,plan:previous.plan||target.bridge.plan}};
-   }));
-   signal.throwIfAborted();
-   const offers=candidates.flatMap(c=>c?[c.offer]:[]);
-   if(!offers.length){if(ids.length)throw Error('Smart Assist provider unavailable.');return null;}
-   const choice=engine==='automatic'?scoreEntries(autoEntries(offers,false),offers,{difficulty:1,kind:'lookup',tools:false,effort:'low'},offers[0].provider,undefined,undefined,'cost')[0]?.entry:null;
-   if(engine==='automatic'&&!choice)return null;
-   const id=choice?.provider??offers[0].provider;
-   const candidate=candidates.find(c=>c?.offer.provider===id);
-   if(!candidate||!this.isProviderConnected(id)||!this.isProviderEnabled(id))return null;
-   const key=choice?.key??this.prefs.smartAssistModel;
-   const models=candidate.offer.models;
-   const selected=key?models.find(m=>modelKey(id,m)===key):models.find(m=>m.isDefault)??models[0];
-   if(!selected)return null;
-   const model=modelKey(id,selected);
-   const effort=this.sessionAvailability.rejectsEffort(id,model)?'':nearestEffort(selected,choice?'low':this.prefs.smartAssistEffort||'low');
-   return {...candidate.target,model,effort};
+   // Every started candidate except the chosen one is stopped on the way out, not left running until the request ends.
+   const started=new Set<ProviderBridge>();
+   let chosen:ProviderBridge|null=null;
+   try{
+    const candidates=await Promise.all(ids.map(async id=>{
+     const target=await open(id).catch(()=>null);
+     if(target)started.add(target.bridge);
+     if(!target||!this.isProviderEnabled(id)||!this.isProviderConnected(id))return null;
+     const previous=this.bridgeFor(id);
+     const models=target.bridge.selectableModels.filter(m=>this.sessionAvailability.available(id,modelKey(id,m)));
+     return {target,offer:{provider:id,models,usage:previous.usage??target.bridge.usage,plan:previous.plan||target.bridge.plan}};
+    }));
+    signal.throwIfAborted();
+    const offers=candidates.flatMap(c=>c?[c.offer]:[]);
+    if(!offers.length){if(ids.length)throw Error('Smart Assist provider unavailable.');return null;}
+    const choice=engine==='automatic'?scoreEntries(autoEntries(offers,false),offers,{difficulty:1,kind:'lookup',tools:false,effort:'low'},offers[0].provider,undefined,undefined,'cost')[0]?.entry:null;
+    if(engine==='automatic'&&!choice)return null;
+    const id=choice?.provider??offers[0].provider;
+    const candidate=candidates.find(c=>c?.offer.provider===id);
+    if(!candidate||!this.isProviderConnected(id)||!this.isProviderEnabled(id))return null;
+    const key=choice?.key??this.prefs.smartAssistModel;
+    const models=candidate.offer.models;
+    const selected=key?models.find(m=>modelKey(id,m)===key):models.find(m=>m.isDefault)??models[0];
+    if(!selected)return null;
+    const model=modelKey(id,selected);
+    const effort=this.sessionAvailability.rejectsEffort(id,model)?'':nearestEffort(selected,choice?'low':this.prefs.smartAssistEffort||'low');
+    chosen=candidate.target.bridge;
+    return {...candidate.target,model,effort};
+   }finally{for(const bridge of started)if(bridge!==chosen)bridge.disconnect();}
   }
  });
 
