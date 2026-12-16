@@ -52,7 +52,7 @@ test('history truncation returns a copy for stale or invalid targets',()=>{
 
 const NOW=new Date(2026,11,14,12,30).getTime();
 const stamp=(daysAgo:number,hour=10)=>new Date(2026,11,14-daysAgo,hour,0,0).toISOString();
-const chat=(id:string,title:string,created:string,message='body'):ChatSummary=>({id,title,created,messages:[{role:'user',content:message}]});
+const chat=(id:string,title:string,created:string,message='body'):ChatSummary=>({id,title,created,updated:created,messages:[{role:'user',content:message}]});
 
 test('relative dates label today, yesterday and older chats',()=>{
  assert.equal(relativeChatDate(stamp(0,9),NOW),'Today');

@@ -1,5 +1,6 @@
 import {before,test} from 'node:test';
 import assert from 'node:assert/strict';
+import {chatRowDate} from '../src/chat-ui';
 import {stubObsidian} from './helpers/load-main';
 
 let ButlerView:any;
@@ -59,4 +60,22 @@ test('New chat closes History before rendering Home and respects pending review'
  butler.reviewBlocked=false;
  assert.equal(view.newChat(),true);
  assert.deepEqual(events,['close','home']);
+});
+
+function renderHome(chats:unknown[]){
+ const view=new ButlerView({app:{}},{}),elements:any[]=[];
+ function element(tag:string,options:any={}){
+  const node={tag,...options,createDiv:(o:any)=>element('div',o),createSpan:(o:any)=>element('span',o),createEl:element};
+  elements.push(node);return node;
+ }
+ view.feed={createDiv:(o:any)=>element('div',o),querySelector:()=>null};
+ view.chatStore=()=>({list:()=>chats});
+ view.renderHome();
+ return {view,elements};
+}
+
+test('Home shows the saved chat activity date',()=>{
+ const updated='2024-06-03T12:00:00Z';
+ const {elements}=renderHome([{title:'Continued',created:'2020-01-01',updated}]);
+ assert.equal(elements.find(el=>el.cls==='owla-home-date').text,chatRowDate(updated));
 });

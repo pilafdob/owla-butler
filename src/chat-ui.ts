@@ -5,6 +5,7 @@ export interface ChatSummary{
  id:string;
  title:string;
  created:string;
+ updated:string;
  messages:readonly {role:'user'|'assistant';content:string;display?:string}[];
 }
 
@@ -46,7 +47,7 @@ export function groupChatsByDate(chats:readonly ChatSummary[],now=Date.now()):re
  ];
  const today=startOfDay(now);
  for(const chat of chats){
-  const stamp=new Date(chat.created).getTime();
+  const stamp=new Date(chat.updated).getTime();
   const days=Number.isFinite(stamp)?Math.round((today-startOfDay(stamp))/DAY_MS):Infinity;
   const group=days<=0?groups[0]:days<=7?groups[1]:groups[2];
   group.chats.push(chat);

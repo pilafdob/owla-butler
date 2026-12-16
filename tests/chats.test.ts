@@ -34,6 +34,7 @@ test('a saved user message keeps what the chat showed, such as a slash command',
 function setCreated(root:string,id:string,minutesAgo:number){
  const file=join(root,'saved-chats',id+'.json');
  const chat=JSON.parse(readFileSync(file,'utf8'));
+ delete chat.updated; // Legacy file: last activity falls back to creation.
  chat.created=new Date(Date.now()-minutesAgo*60_000).toISOString();
  writeFileSync(file,JSON.stringify(chat));
 }
@@ -193,4 +194,20 @@ test('a chat of long non-Latin messages stays readable after auto-save', () => {
   assert.equal(listed[0].messages.at(-1)?.content, long + 5);
   assert.equal(store.saveAuto('CJK', messages, chat.id).isNew, false);
  } finally { rmSync(root, {recursive:true, force:true}); }
+});
+
+test('continuing a legacy chat persists the activity time and moves it to the top',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-activity-'));
+ try{
+  const store=new ChatStore(root),messages=[{role:'user',content:'hi'}];
+  const older=store.save('Older',messages),recent=store.saveAuto('Recent',messages).chat;
+  assert.equal(older.updated,older.created);
+  assert.equal(recent.updated,recent.created);
+  setCreated(root,older.id,10);setCreated(root,recent.id,5);
+  const [first,last]=store.list();
+  assert.equal(first.id,recent.id);assert.equal(last.id,older.id);assert.equal(last.updated,last.created);
+  const {chat}=store.saveAuto('',[...messages,{role:'assistant',content:'hello'}],older.id);
+  assert.equal(chat.created,last.created);assert.ok(chat.updated>first.updated);
+  assert.deepEqual(new ChatStore(root).list(),[chat,first]);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });

@@ -2,7 +2,7 @@ import {record,list} from './validation';
 import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 import {retryLocked} from './fs-retry';
 type SavedMessage={role:'user'|'assistant';content:string;display?:string;sourcePath?:string};
-export type SavedChat={id:string;title:string;created:string;messages:SavedMessage[];autoSaved?:boolean};
+export type SavedChat={id:string;title:string;created:string;updated:string;messages:SavedMessage[];autoSaved?:boolean};
 type StoredMessage={role:string;content:string;display?:string;sourcePath?:string};
 /** One message of a saved chat, rejecting anything the format cannot represent. */
 function parseMessage(value:unknown):SavedMessage|null{
@@ -26,7 +26,7 @@ function parseChat(file:string,data:unknown):SavedChat|null{
   if(!message)return null;
   parsed.push(message);
  }
- return {id,title,created,messages:parsed,...(source.autoSaved===true?{autoSaved:true}:{})};
+ return {id,title,created,updated:typeof source.updated==='string'?source.updated:created,messages:parsed,...(source.autoSaved===true?{autoSaved:true}:{})};
 }
 function normalizeMessages(messages:readonly StoredMessage[]):SavedMessage[]{
  return messages.filter(m=>m.role==='user'||m.role==='assistant').slice(-6).map(m=>({role:m.role,content:m.content.slice(0,6000),...(m.role==='user'&&m.display?{display:m.display.slice(0,6000)}:{}),...(m.role==='assistant'&&m.sourcePath&&m.sourcePath.length<=1024?{sourcePath:m.sourcePath}:{})})) as SavedMessage[];
@@ -67,10 +67,11 @@ export class ChatStore{
    const chat=parseChat(file,JSON.parse(readFileSync(path,'utf8')));
    if(chat)chats.push(chat);
   }catch{/* Ignore malformed or unavailable saved chats without blocking the rest. */}}
-  return chats.sort((a,b)=>b.created.localeCompare(a.created)).slice(0,20);
+  return chats.sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,20);
  }
  private buildChat(title:string,messages:readonly StoredMessage[],autoSaved:boolean):SavedChat{
-  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,80)||'Untitled chat',created:new Date().toISOString(),messages:normalizeMessages(messages)};
+  const created=new Date().toISOString();
+  const chat:SavedChat={id:randomUUID(),title:title.trim().replace(/\p{Cc}/gu,' ').slice(0,80)||'Untitled chat',created,updated:created,messages:normalizeMessages(messages)};
   if(autoSaved)chat.autoSaved=true;
   return chat;
  }
@@ -91,7 +92,7 @@ export class ChatStore{
  saveAuto(title:string,messages:StoredMessage[],currentId:string|null=null):{chat:SavedChat;isNew:boolean}{
   const existing=currentId?this.read(currentId):null;
   if(existing){
-   const chat:SavedChat={...existing,messages:normalizeMessages(messages),title:existing.title};
+   const chat:SavedChat={...existing,updated:new Date().toISOString(),messages:normalizeMessages(messages),title:existing.title};
    this.write(chat);
    return {chat,isNew:false};
   }
