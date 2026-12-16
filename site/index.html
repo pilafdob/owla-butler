@@ -409,6 +409,23 @@
         <div><dt>Welcome dialog</dt><dd>On install, and after each major or minor update, five short pages: how OWLA works, usage limits, data and privacy, the Smart Assist switches, and what is new. Patch updates skip it, and one checkbox turns it off for updates.</dd></div>
       </dl>
     </div>
+
+    <div class="measured">
+      <h3>Measured under load</h3>
+      <p>Before release, 5.0 and 4.0 ran the same tests on the same Mac: a test vault of 5,005 notes plus notes of 1 MB, 5 MB and 20,000 lines, with a simulated provider that streams text and calls OWLA's own tools. The figures below are from those runs, on 16 December 2026. The window stayed in the background, so they measure the work OWLA does, not how smooth the screen looks.</p>
+      <div class="perf-scroll">
+        <table class="perf">
+          <thead><tr><th scope="col">Test</th><th scope="col">4.0</th><th scope="col">5.0</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">A reopened chat keeps</th><td>its last 6 messages, each cut at 6,000 characters</td><td>up to 200 messages of up to 50,000 characters, and says so when it drops older ones</td></tr>
+            <tr><th scope="row">Longest pause while streaming a 20,000-character reply (one run, fresh chat)</th><td>266 ms</td><td>132 ms</td></tr>
+            <tr><th scope="row">Send, then Stop, 80 times in a row</th><td>0 stuck replies, 0 errors</td><td>0 stuck replies, 0 errors</td></tr>
+            <tr><th scope="row">@-mention search over 5,005 notes</th><td class="na">not in 4.0</td><td>1.2 ms per keystroke</td></tr>
+            <tr><th scope="row">Word diff of a 5 MB note</th><td class="na">not in 4.0</td><td>17 ms for one change, 132 ms for many</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </section>
 
