@@ -108,6 +108,7 @@ p { margin: 0 0 1em; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; text-align: center; transition: background-color .15s, border-color .15s; }
 .btn-small { min-height: 40px; padding: 6px 16px; font-size: .92rem; border-radius: 8px; }
 @media (max-width: 439px) { .bar-actions .btn-small { display: none; } }
+@media (max-width: 359px) { .topbar-inner { gap: 8px; } .bar-actions { gap: 0; } .icon-btn { width: 40px; } }
 @media (min-width: 440px) { .nav-list .nav-install { display: none; } }
 .btn-primary { background: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent-strong); color: var(--on-accent); }
@@ -715,11 +716,21 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
   .demo[data-focus="path"] .note .n-title { display: block; }
   .note .n-h { margin-top: 0; }
   .card .wdiff, .card .card-reason, .card .card-summary { display: none; }
+  .card-actions { flex-wrap: nowrap; }
+  .card-actions > * { flex: none; }
   .home-label, .home-rows { display: none; }
+  /* While a card waits, the asks are disabled anyway: give their room to the card. */
+  .demo:has(.card:not([hidden])) :is(.asks, .msg-user, .activity, .card-path) { display: none; }
+  .demo:has(.card:not([hidden])) .note { height: calc(var(--stage-h, 470px) * .4); }
   .composer-input { min-height: 0; padding-bottom: 4px; }
   .thread { padding: 10px 12px 6px; gap: 7px; }
   .asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -10px; padding-inline: 10px; }
   .ask { flex: none; }
+}
+@media (max-height: 700px) {
+  @container demo (max-width: 639px) {
+    .demo:has(.card:not([hidden])) .note { height: calc(var(--stage-h, 470px) * .33); }
+  }
 }
 @container demo (max-width: 639px) {
   .demo-note { height: 36px; padding-top: 10px; overflow: hidden; }
