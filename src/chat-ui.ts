@@ -108,6 +108,11 @@ export function autoChatTitle(messages:readonly TitleMessage[]):string{
  const count=text.split(' ').length;
  return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text)||'New chat discussion';
 }
+const TITLE_STOPWORDS=new Set(['the','and','for','with','from','into','about','that','this','what','which','how','why','when','where','who','your','you','are','was','were','can','could','would','should','will','please','make','give','tell','show','need','want','some','any','all','new','der','die','das','und','oder','mit','von','für','wie','ist','sind','bitte','eine','einen','einer']);
+/** Word stems a title can be checked against: four-letter prefixes, so "costs" matches "cost". */
+function titleStems(text:string){
+ return new Set((plainTitle(text).toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).filter(word=>word.length>=3&&!TITLE_STOPWORDS.has(word)).map(word=>word.slice(0,4)));
+}
 export function suggestedChatTitle(value:string,user:string,reply:string){
  const line=value.trim().split('\n')[0],text=topic(line);
  // A model that answered the request instead of titling it speaks in the first person.
@@ -115,6 +120,11 @@ export function suggestedChatTitle(value:string,user:string,reply:string){
  if(!text||/^owla(?: butler)?$/i.test(text)||(/\bowla butler\b/i.test(plainTitle(line))&&!/\bowla butler\b/i.test(plainTitle(user))))return '';
  const title=sentenceTitle(text);
  if(!title)return '';
+ // The title model sees only the first request, so it can invent a topic ("Monthly subscription
+ // price" for "What does the plan cost in total?"). Keep a title only when it shares a word
+ // with the request or the reply.
+ const known=new Set([...titleStems(user),...titleStems(reply)]);
+ if(![...titleStems(title)].some(stem=>known.has(stem)))return '';
  const key=title.toLowerCase();
  return plainTitle(reply).toLowerCase().includes(key)&&!plainTitle(user).toLowerCase().includes(key)?'':title;
 }
