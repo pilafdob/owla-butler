@@ -1,5 +1,18 @@
 # OWLA Butler verification
 
+## 5.0 RC — Windows bug screen and live check at `40cd7d8` plus PR #57 (2026-12-17, Windows 11)
+
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm ci`, `npm test` (**1,260 tests / 1,252 pass / 0 fail / 8 skipped**, after the chat-retention symlink fix; before it, that test failed with EPERM because file symlinks need Developer Mode), `check`, `lint` (0 errors), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** Obsidian 1.15.1 in an isolated profile with only the new disposable vault `Documents/Coding/OWLA-Release-Test-5.0.0`, driven over the DevTools protocol. The welcome dialog opened on first install with five pages at one height; on Windows its Smart Assist page shows "Not set".
+- **Claude Code** (native `claude.exe` 2.1.332): a two-line question with quotes about the open note was answered correctly (3.3 s). An edit to a CRLF note staged one card; Accept applied it and Undo restored the text (the open note is saved with LF by Obsidian's editor, as for any edit). Stop after 3 s during a streaming reply left no child process of Obsidian, and the next turn answered correctly (3.9 s). New chat during a streaming reply, then a new turn, worked.
+- **Gemini via Antigravity:** a vault tool turn found `Bakery Order.md` and answered BK-7731 and cardamom (11.9 s).
+- **OpenCode 2.2.7:** connect passed (3.5 s), but OpenCode's server answered "Free usage limit reached" for the free models, so no turn ran; OWLA showed the limit with its reset time and offered Claude Code. `opencode run` from the terminal still answered, so this is OpenCode's own limit for the served session.
+- **Not run:** Codex (OWLA's private Codex home needs its own sign-in from settings) and Hermes (not installed).
+- **Quick Actions:** without a Smart Assist provider every action shows "(needs a model)" and is disabled. With Claude Code as the provider, Fix spelling & grammar on a selection opened its mini window next to the selection with a word-diff card; Accept applied it.
+- **Image search:** Claude Code found a CC BY Openverse photo; Accept saved `cardamom-pods.webp` (154 KB) with the attribution line; Undo removed the embed and trashed the file.
+- **Chat history:** chats are saved under `%LOCALAPPDATA%\OWLA Butler\vaults\<id>\saved-chats`; the history panel listed them by date and reopened a saved chat with its edit card. Rule titles ended on "and the" ("What is the budget and the"), fixed in PR #57.
+- **Screenshots:** the seven README and site screenshots were retaken in this vault (light theme, 1200×800 at 2×) with real Claude Code replies.
+
 ## 4.0 (unreleased) — macOS checks at 8879446 (2026-12-12, macOS 27.3)
 
 - **Gates:** `npm test` **970 tests / 964 pass / 0 fail / 6 skipped** (normal user, Node 24.15.0), `check`, `lint` (0 errors, 4 warnings), `build`, `guard:test` and `check:release` pass. PR CI (check, macos-latest, windows-latest) is green.
