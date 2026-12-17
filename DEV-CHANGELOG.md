@@ -6,6 +6,18 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev
+
+A dev prerelease of OWLA Butler 5.0.0 from the `5.0.0-RC` release candidate (pull requests #50 to #61), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. It is not a stable release: `main` stays at 4.0.0 until the RC is merged into it for the stable 5.0.0 release. The full list is the 5.0.0 section of `RELEASE-NOTES.md` and `CHANGELOG.md`; in short:
+
+- **New sidebar and chat history:** saved chats with attachment links and read-only edit cards, search, rename, delete and **Delete chats after**; `@` mentions; hover actions to copy, edit and resend, or retry.
+- **Reviewing edits:** live edit previews in the editor while a reply runs, one review card per edit with word-level differences, **Accept all**, **Decline all** and Undo, plus a rule-based risky edit warning.
+- **Smart Assist:** TL;DR, edit summaries, chat titles and tag suggestions, on Apple's on-device model or a Smart Assist model chosen in settings, never a paid fallback on its own.
+- **OWLA Quick Actions:** right-click actions in small floating windows with their own review card. **Translate** only translates between English and German.
+- **Image search** (off by default) from Openverse and Wikimedia Commons, **Reduce motion**, German edit and compound-word search handling, and the welcome dialog.
+
+Developer mode keeps recording turns, tool calls and events through the new chat code. The Windows 11 bug screen and live check of the RC (at `40cd7d8` plus PR #57) are recorded in `TESTING.md` ("5.0 RC"); the macOS live test of the RC is not recorded there. PR #60's macOS CI job did not get a runner and was merged without it; its Windows job passed.
+
 ### 4.0.0-dev
 
 A dev prerelease of OWLA Butler 4.0.0 from `main` (pull request #41), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. It is not a stable release: `main` stays at 3.9.1 until the stable 4.0.0 release commit. See the "4.0.0 (unreleased)" section below for the full list:
