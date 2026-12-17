@@ -749,6 +749,7 @@
         <button type="button" role="tab" id="tt-video" aria-selected="true" tabindex="0"><b>Watch it</b><span>Ask, see the change highlighted, Accept. 21 s.</span></button>
         <button type="button" role="tab" id="tt-chat" aria-selected="false" tabindex="-1"><b>Chat with the open note</b><span>Unsaved text and your selection included.</span></button>
         <button type="button" role="tab" id="tt-review" aria-selected="false" tabindex="-1"><b>Review every edit</b><span>Removed lines red, added lines green.</span></button>
+        <button type="button" role="tab" id="tt-quick" aria-selected="false" tabindex="-1"><b>Quick Actions</b><span>Right-click for a small window of its own.</span></button>
         <button type="button" role="tab" id="tt-attach" aria-selected="false" tabindex="-1"><b>Attach files</b><span>Images, PDFs, Office and OpenDocument.</span></button>
         <button type="button" role="tab" id="tt-search" aria-selected="false" tabindex="-1"><b>Search the vault</b><span>Answers cite exact note paths.</span></button>
         <button type="button" role="tab" id="tt-model" aria-selected="false" tabindex="-1"><b>Model and effort</b><span>The list comes from your provider.</span></button>
@@ -774,6 +775,10 @@
         <div role="tabpanel" aria-labelledby="tt-review" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/02-review.png" width="1200" height="800" loading="lazy" alt="A proposed note edit under review: the old budget lines struck through in red in the editor above the new table, with Accept, Decline and View diff in the chat"></div>
           <figcaption>Changes are applied provisionally and shown in the editor. <strong>Accept</strong> keeps them, <strong>Decline</strong> restores the snapshot, <strong>View diff</strong> shows the exact Markdown. Moves, renames and deletions go through the same review.</figcaption></figure>
+        </div>
+        <div role="tabpanel" aria-labelledby="tt-quick" class="tour-panel" hidden>
+          <figure><div class="frame"><img src="media/08-quick-actions.png" width="1200" height="800" loading="lazy" alt="A Fix spelling and grammar Quick Action window over a note in the dark theme: two typos in the selected paragraph struck through in red with the corrections in green, and Accept, Decline and View diff below"></div>
+          <figcaption>Right-click a selection or a note and open <strong>OWLA Quick Actions</strong>. Each action opens its own window next to the text. Answers can be copied or inserted; changes wait in a review card like any other edit.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-attach" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/03-attachments.png" width="1200" height="800" loading="lazy" alt="An attached garden sketch image in the OWLA Butler chat, with the answer comparing the sketch to the plan in the open note"></div>
