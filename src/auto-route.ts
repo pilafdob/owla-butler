@@ -324,9 +324,11 @@ const WRITE_INTENT=/\b(add|append|insert|put|save|create|update|edit|change|repl
  * with umlauts, so a German edit was routed like a question. A German edit verb
  * counts when it names a note element or the request is about the active note.
  */
-const GERMAN_EDIT_VERB=/(?<!\p{L})(?:füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier)\p{L}*/iu;
+const GERMAN_EDIT_VERB=/(?<!\p{L})(?:füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier|(?:um)?formulier|(?:um|ver)?wandl|mach\p{L}*\s+(?:bitte\s+)?aus(?!\p{L}))\p{L}*/iu;
 const GERMAN_EDIT_TARGET=/(?<!\p{L})(?:notiz|datei|ordner|liste|tabelle|abschnitt|überschrift|eintr[aä]g|zeile|absatz|vokabel|kapitel|seite|dokument)\p{L}*/iu;
 export function germanWriteIntent(prompt:string,activeNote=false):boolean{
+ // "Wie formuliert man …?" asks how, it does not ask OWLA to change the note.
+ if(/^\s*(?:wie|was|warum|wieso|weshalb|wann|wo|wer|welche\p{L}*)(?!\p{L})[^?]*\?\s*$/iu.test(prompt))return false;
  return GERMAN_EDIT_VERB.test(prompt)&&(activeNote||GERMAN_EDIT_TARGET.test(prompt));
 }
 
@@ -459,7 +461,7 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
  // 11. Short simple question without attachments or code
  const shortWordLimit=mode==='intelligence'?8:12;
  const hasTargetNote=!!(context?.activeNote||(context?.selections??0)>0||notes>0||(context?.activeNoteChars??0)>0||context?.activeNoteOutline||context?.activeNotePreview);
- if(words>0&&words<shortWordLimit&&totalAttachments===0&&!hasCodeFence&&!hasEditWords&&!(hasTargetNote&&SHORT_EDIT_IMPERATIVE.test(trimmed))){
+ if(words>0&&words<shortWordLimit&&totalAttachments===0&&!hasCodeFence&&!hasEditWords&&!(hasTargetNote&&(SHORT_EDIT_IMPERATIVE.test(trimmed)||germanWriteIntent(trimmed,!!context?.activeNote)))){
   const matchedKind=KIND_SYNONYMS.find(([pattern])=>pattern.test(lower))?.[1]??'lookup';
   if(matchedKind==='lookup'){
    return calibrateTask({difficulty:1,kind:'lookup',tools:/\b(note|vault)\b/i.test(trimmed),effort:'low'},prompt,context,{trustTools:true});
@@ -470,7 +472,7 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
 
  // Fallback classification when FM is unavailable (Windows/Linux or CLI error).
  const fallbackKind:TaskKind=KIND_SYNONYMS.find(([pattern])=>pattern.test(lower))?.[1]
-  ??(hasEditWords?'edit':nonImageAttachments>1?'synthesis':images>0?'vision':'lookup');
+  ??(hasEditWords||germanWriteIntent(trimmed,!!context?.activeNote)?'edit':nonImageAttachments>1?'synthesis':images>0?'vision':'lookup');
  const baseDiff=fallbackKind==='reasoning'||fallbackKind==='research'?4
   :fallbackKind==='synthesis'||fallbackKind==='coding'||fallbackKind==='writing'?3
   :fallbackKind==='edit'||fallbackKind==='vision'||fallbackKind==='organisation'||fallbackKind==='transcription'?2
