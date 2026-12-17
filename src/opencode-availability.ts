@@ -82,7 +82,7 @@ export function classifyOpencodeFailure(message:string):OpencodeFailure{
  if(/model[^.]{0,40}(unavailable|not (available|supported|found|enabled|allowed|included))|unsupported model|model_not_supported|not (included|available) (in|on|with) your (plan|subscription)|does not have access|no access to|not entitled|not found|unknown model|does not exist|permission denied|access denied|\b403\b|\b404\b|forbidden/i.test(message))
   return {scope:'model',kind:'unavailable',reason:'not available on your plan'};
  if(LIMIT_ERROR.test(message))return {scope:'pool',kind:'usage-limit',reason:'usage limit reached'};
- if(/\b401\b|unauthori[sz]ed|authentication|credential|sign in/i.test(message))return {scope:'account',kind:'auth',reason:'sign-in refused'};
+ if(/\b401\b|unauthori[sz]ed|authentication|credential|sign in|reconnect [\w .-]*console|logged out|(?:session|token) (?:has )?expired/i.test(message))return {scope:'account',kind:'auth',reason:'sign-in refused'};
  return {scope:'none',kind:'other',reason:''};
 }
 

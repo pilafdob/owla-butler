@@ -74,6 +74,9 @@ test('suggested edits preserve properties, body and snapshot',()=>{
  assert.equal(suggestionEdit('title','A.md','Body',title).after,'# New\n\nBody');
  const tags=suggestion('tags','#a, #a #school/math #123 #münchen ![[unsafe]]');
  assert.equal(tags,'#a #school/math #münchen');
+ // A model that echoes the note gives no tags; a short unmarked line still counts.
+ assert.equal(suggestion('tags','# Harbour cleanup\n\n## Plan\nWe meet at the pier at 9:00.'),'');
+ assert.equal(suggestion('tags','harbour volunteering'),'#harbour #volunteering');
  assert.equal(suggestionEdit('tags','A.md',before,tags).after,before+'\n\n'+tags);
 });
 test('note suggestion prompt includes the title and at most 4000 Unicode characters',()=>{

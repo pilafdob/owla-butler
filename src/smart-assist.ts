@@ -245,7 +245,7 @@ export const quickActions={
  whole:['Summarize the whole note','Summarize the main points of the whole note in a short paragraph.'],
  tldr:['Add a TL;DR line at the top','Summarize the note in one concise sentence without a label.'],
  description:['Suggest a frontmatter description','Return just one short descriptive sentence for this note, without labels or quotes.'],
- dates:['Find dates and deadlines','List only explicit dates, times and deadlines in the text, one per line as - date: context. Return NONE if there are none.'],
+ dates:['Find dates and deadlines','List only explicit dates, times and deadlines in the text, one per line like - 31 January: report due. Return NONE if there are none.'],
  title:['Suggest a title','Return only one short plain title, without quotes or Markdown.'],
  tags:['Suggest tags','Return only up to five relevant Obsidian tags, each prefixed with #, separated by spaces.']
 } as const;
@@ -264,7 +264,11 @@ export function sectionAt(text:string,cursor:number){
 
 export function suggestion(action:QuickAction,result:string){
  if(action==='tags'){
-  const tags=result.split(/[\s,]+/).map(tag=>tag.replace(/^#/,''))
+  // Small models sometimes echo the note instead of answering. Words only count as tags when
+  // the reply marks them with # or is one short line, so an echoed note gives no tags.
+  const words=result.split(/[\s,]+/).filter(Boolean),marked=words.filter(word=>/^#[^\s#]/.test(word));
+  const short=!result.trim().includes('\n')&&words.length<=5;
+  const tags=(marked.length?marked:short?words:[]).map(tag=>tag.replace(/^#/,''))
    .filter(tag=>/^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u.test(tag)&&!/^\d+$/.test(tag));
   return [...new Set(tags)].slice(0,5).map(tag=>'#'+tag).join(' ');
  }

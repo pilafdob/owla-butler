@@ -16,6 +16,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
+import {RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
@@ -110,6 +111,8 @@ export default class Butler extends Plugin {
  pendingLoadError = '';
  readonly sessionAvailability=new SessionModelAvailability();
  routingHistory:RoutingHistoryData={};
+ /** Providers and models Automatic selection skips for a while after they failed. */
+ routeCooldowns=new RouteCooldowns();
 
  /** The provider that serves the next turn. The fallback may override the choice. */
  get activeProvider():ProviderId{
@@ -573,6 +576,9 @@ export default class Butler extends Plugin {
    // OpenCode counts as exhausted only once every one of its models is blocked.
    return !this.recordExhaustion(provider).exhausted;
   });
+  // A provider that just failed as signed out or missing is skipped while another one is left.
+  const reachable=candidates.filter(provider=>!this.routeCooldowns.providerOutage(provider));
+  if(reachable.length&&reachable.length<candidates.length)candidates.splice(0,candidates.length,...reachable);
   // Siri AI joins only as the last resort, when nothing else has usage left.
   if(allowSiriFallback&&!candidates.length&&this.siriFallbackUsable()&&!this.recordExhaustion('siri').exhausted)return ['siri'];
   return candidates;
@@ -601,7 +607,7 @@ export default class Butler extends Plugin {
     // A usage read can block OpenCode Go's paid models; offer what is left.
     const remaining=(provider==='opencode'||provider==='hermes'?bridge.selectableModels:offeredModels).filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
-    return {offer:{provider,models:remaining,usage:bridge.usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
+    return {offer:{provider,models:this.routeCooldowns.usable(provider,remaining,m=>modelKey(provider,m)),usage:bridge.usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
    }catch(error){return {failed:{provider,message:friendlyError(error)}};}
    // Releasing waits for a running connection, which a listed provider does not need to wait for.
    finally{if(listed)void release().catch(()=>{});else await release();}
@@ -700,6 +706,7 @@ export default class Butler extends Plugin {
   const bridge=this.bridgeFor(provider);
   if(!this.isProviderEnabled(provider))throw Error('Turn on '+PROVIDER_NAMES[provider]+' at the top of its tab in OWLA Butler settings first.');
   if(!this.isProviderConnected(provider)&&!explicit)throw Error(CONNECT_FIRST);
+  if(explicit)this.routeCooldowns.clearProvider(provider);
   const release=keepAlive?undefined:bridge.hold();
   try{
    await this.startProvider(provider,tools??this.buildToolSpecs().specs);
@@ -4835,6 +4842,8 @@ const settleReply=async(markdown:string)=>{
   }catch(error){
    failedRoutes.push({provider,model:route.model});
    this.butler.recordModelRefusal(provider,route.model,friendlyError(error));
+   // Remembered across turns, so the next message does not try the same dead route first.
+   if(isAutoTurn&&!signal.aborted&&!toolsUsed&&!text.trim())this.butler.routeCooldowns.recordFailure(provider,route.model,friendlyError(error));
    if(isAutoTurn&&autoTask){
     this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{
      provider,
@@ -4896,6 +4905,7 @@ const settleReply=async(markdown:string)=>{
    success:true,
    latencyMs:turnLatencyMs,
   });
+  this.butler.routeCooldowns.recordSuccess(provider,route.model);
   try{saveRoutingHistory(this.butler.vaultStorage(),this.butler.routingHistory);}catch{/* Ignore non-critical history write errors. */}
  }
  text=result.text;
@@ -5073,7 +5083,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
    return {...offer,models:baseModels.filter(m=>this.butler.sessionAvailability.available(offer.provider,modelKey(offer.provider,m)))};
   });
   if(choosesProvider){
-   const entries=autoEntries(offers,needsImage,opts.estimatedTokens).filter(entry=>!failedKey(entry.provider,entry.key)&&!this.butler.recordExhaustion(entry.provider).exhausted);
+   const entries=autoEntries(offers,needsImage,opts.estimatedTokens).filter(entry=>!failedKey(entry.provider,entry.key)&&!this.butler.recordExhaustion(entry.provider).exhausted&&!this.butler.routeCooldowns.providerOutage(entry.provider));
    if(!entries.length)return null;
    // The same model through another provider (OpenCode and Hermes often share
    // models) keeps the task on the model that was chosen for it.
