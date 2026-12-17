@@ -856,3 +856,5 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
   .demo-note { height: 36px; padding-top: 10px; overflow: hidden; }
   .demo-note [data-status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+.lede-more { font-size: 1rem; margin-top: -10px; }
+.dev-note { max-width: 60ch; }
