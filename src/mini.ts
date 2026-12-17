@@ -55,5 +55,5 @@ export function listToTable(text:string):string{
 const DATE_CUE=/\d|\b(?:today|tonight|tomorrow|yesterday|week|month|year|deadline|due|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|heute|morgen|übermorgen|gestern|woche|monat|jahr|frist|bis|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|januar|februar|märz|mai|juni|juli|oktober|dezember)\b/i;
 /** Keeps only model lines that actually mention a date, time or deadline. */
 export function dateLines(value:string):string[]{
- return value.split(/\r?\n/).map(line=>line.trim().match(/^[-*] +(.+)$/)?.[1]?.trim()??'').filter(line=>line&&DATE_CUE.test(line));
+ return value.split(/\r?\n/).map(line=>line.trim().match(/^[-*] +(.+)$/)?.[1]?.trim().replace(/^<([^<>\n]+)>(?=:)/,'$1')??'').filter(line=>line&&DATE_CUE.test(line));
 }
