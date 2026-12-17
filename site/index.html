@@ -57,6 +57,7 @@
   <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
   <symbol id="i-down" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 256 256"><path fill="currentColor" d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></symbol>
 </svg>
 
 <header class="topbar">
@@ -68,6 +69,7 @@
     <nav aria-label="Sections" class="nav">
       <ul id="site-menu" class="nav-list" popover="auto">
         <li><a href="#try">Try it</a></li>
+        <li><a href="#quick-actions">Quick Actions</a></li>
         <li><a href="#new">New in 5.0</a></li>
         <li><a href="#native">In Obsidian</a></li>
         <li><a href="#providers">Providers</a></li>
@@ -109,6 +111,7 @@
       <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
       <div class="hero-side">
         <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
+        <p class="lede lede-more">New in 5.0: right-click any note for <a href="#quick-actions">Quick Actions</a>. Each one opens its own small window beside your text, up to three at once, and anything that would change the note waits there for Accept.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
           <a class="btn btn-ghost" href="https://github.com/pilafdob/owla-butler/releases/latest">Download from GitHub</a>
@@ -268,6 +271,130 @@
   </div>
 </section>
 
+<!-- OWLA Quick Actions in independent mini windows -->
+<section id="quick-actions" class="section alt" aria-labelledby="qa-heading">
+  <div class="wrap">
+    <h2 id="qa-heading">Quick Actions open in their own small windows</h2>
+    <p class="section-lede">Right-click a note or selection in Obsidian and open the OWLA Quick Actions submenu. Each action opens its own movable window next to the cursor. Read-only answers can be copied or inserted below the selection; changes wait inside a normal review card.</p>
+
+    <div class="qa-demo" data-qa aria-label="Interactive simulation of OWLA Quick Actions in mini windows">
+      <div class="win qa-win">
+        <div class="win-bar qa-bar">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="win-tab">Rainwater Collection</span>
+        </div>
+        <div class="qa-workspace" data-qa-workspace>
+          <div class="note qa-note" role="region" aria-label="Simulated note: Rainwater Collection">
+            <div class="qa-props" aria-label="Note properties">
+              <div class="qa-prop-row">
+                <span class="qa-prop-key">tags</span>
+                <span class="qa-prop-val" data-qa-region="tags"><span class="qa-tag">rainwater</span></span>
+              </div>
+              <div class="qa-prop-row" data-qa-region="desc-row" hidden>
+                <span class="qa-prop-key">description</span>
+                <span class="qa-prop-val" data-qa-region="desc"></span>
+              </div>
+            </div>
+            <div class="n-title" data-qa-region="title">Rainwater Collection</div>
+            <p class="n-p qa-tldr" data-qa-region="tldr" hidden></p>
+            <div class="n-h" data-qa-region="heading">Cistern setup</div>
+            <p class="n-p qa-sel" data-qa-region="sel">A first-flush diverter directs the intial roof runoff away from the cistern before clean water enters the tank. This prevents leaves, pollen and roof grit from setling at the bottom and keeps the mesh filter clear longer.</p>
+            <div class="qa-inserted" data-qa-region="inserted" hidden></div>
+            <div class="n-h">Parts</div>
+            <div class="qa-list-slot" data-qa-region="list">
+              <ul class="n-ul">
+                <li>Cistern tank: 1,000 L</li>
+                <li>First-flush diverter: 20 L</li>
+                <li>Leaf screen: 1 mm stainless mesh</li>
+              </ul>
+            </div>
+            <div class="qa-todos-slot" data-qa-region="todos">
+              <p class="n-p muted small">Next maintenance check: flush the diverter valve on 14 May and inspect the leaf screen before summer rain.</p>
+            </div>
+          </div>
+
+          <div class="qa-menus" role="region" aria-label="Editor right-click menu with OWLA Quick Actions">
+            <div class="qa-ctx">
+              <span class="qa-ctx-item" aria-hidden="true">Cut</span>
+              <span class="qa-ctx-item" aria-hidden="true">Copy</span>
+              <span class="qa-ctx-item" aria-hidden="true">Paste</span>
+              <hr class="qa-sep" aria-hidden="true">
+              <button type="button" class="qa-parent" data-qa-toggle aria-expanded="true" aria-controls="qa-submenu">
+                <span>OWLA Quick Actions</span>
+                <svg width="10" height="10" aria-hidden="true"><use href="#i-caret"/></svg>
+              </button>
+            </div>
+            <div class="qa-sub" id="qa-submenu" data-qa-submenu>
+              <button type="button" class="qa-item qa-featured" data-qa-action="explain">Explain or define selection</button>
+              <hr class="qa-sep" aria-hidden="true">
+              <div class="qa-group-label" aria-hidden="true">Summarize</div>
+              <button type="button" class="qa-item qa-featured" data-qa-action="sum-section">This section</button>
+              <button type="button" class="qa-item" data-qa-action="sum-note">Whole note</button>
+              <button type="button" class="qa-item" data-qa-action="sum-tldr">TL;DR line</button>
+              <button type="button" class="qa-item" data-qa-action="sum-quiz">Quiz me</button>
+              <hr class="qa-sep" aria-hidden="true">
+              <div class="qa-group-label" aria-hidden="true">Edit selection</div>
+              <button type="button" class="qa-item" data-qa-action="edit-rewrite">Rewrite clearly</button>
+              <button type="button" class="qa-item qa-featured" data-qa-action="edit-spelling">Fix spelling &amp; grammar</button>
+              <button type="button" class="qa-item" data-qa-action="edit-tone">Tone</button>
+              <button type="button" class="qa-item" data-qa-action="edit-translate">Translate</button>
+              <button type="button" class="qa-item" data-qa-action="edit-bullets">Bullet list</button>
+              <button type="button" class="qa-item qa-featured" data-qa-action="edit-table">List to table</button>
+              <hr class="qa-sep" aria-hidden="true">
+              <div class="qa-group-label" aria-hidden="true">Organize</div>
+              <button type="button" class="qa-item" data-qa-action="org-title">Suggest title</button>
+              <button type="button" class="qa-item" data-qa-action="org-heading">Suggest heading</button>
+              <button type="button" class="qa-item qa-featured" data-qa-action="org-tags">Suggest tags</button>
+              <button type="button" class="qa-item" data-qa-action="org-links">Suggest links</button>
+              <button type="button" class="qa-item" data-qa-action="org-desc">Frontmatter description</button>
+              <button type="button" class="qa-item" data-qa-action="org-todos">Extract to-dos</button>
+              <button type="button" class="qa-item" data-qa-action="org-dates">Dates &amp; deadlines</button>
+            </div>
+          </div>
+
+          <div class="qa-layer" data-qa-layer>
+            <div class="qa-mini" data-qa-win="edit-spelling" data-qa-state="pending" role="region" aria-label="Fix spelling and grammar mini window" style="left: 24px; top: 204px;">
+              <div class="qa-mini-head" data-qa-drag>
+                <span class="qa-mini-title">Fix spelling &amp; grammar</span>
+                <span class="qa-mini-time" data-qa-time>· 1 s</span>
+                <button type="button" class="qa-mini-close" data-qa-close aria-label="Close Fix spelling and grammar"><svg width="12" height="12" aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+              <div class="qa-mini-body" data-qa-body>
+                <div class="qa-confirm" data-qa-confirm hidden>
+                  <span>Discard this change?</span>
+                  <span class="qa-confirm-acts">
+                    <button type="button" class="act act-small act-accept" data-qa-discard>Discard</button>
+                    <button type="button" class="act act-small" data-qa-keep>Keep</button>
+                  </span>
+                </div>
+                <div class="card" data-state="pending" data-qa-card>
+                  <div class="card-head"><span class="card-title">Rainwater Collection.md</span><span class="pill" data-qa-pill>Pending</span></div>
+                  <div class="wdiff" aria-label="Word diff for Fix spelling and grammar">A first-flush diverter directs the <del>intial</del><ins>initial</ins> roof runoff away from the cistern before clean water enters the tank. This prevents leaves, pollen and roof grit from <del>setling</del><ins>settling</ins> at the bottom and keeps the mesh filter clear longer.</div>
+                  <div class="card-actions" data-qa-actions>
+                    <button type="button" class="act act-small act-accept" data-qa-accept>Accept</button>
+                    <button type="button" class="act act-small" data-qa-decline>Decline</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="qa-note-bar"><span data-qa-status role="status" aria-live="polite">Simulated in this page: nothing is sent anywhere. Pick actions in the menu to open mini windows (up to three at once), accept or undo changes, or drag a window by its header.</span> <button type="button" class="linkish" data-qa-reset hidden>Reset note</button></p>
+      <noscript><p class="qa-note-bar noscript">Without JavaScript, one mini window is shown above with its review card and word diff.</p></noscript>
+    </div>
+
+    <dl class="native qa-facts">
+      <div><dt>Independent mini windows</dt><dd>Each action opens in its own small movable window next to the cursor with a live timer in the header. Drag by the header, or close with Escape or ×. Up to three windows can be open at once; opening a fourth closes the oldest.</dd></div>
+      <div><dt>Read-only or staged for review</dt><dd>Read-only answers (Explain selection, Summarize this section and Whole note) offer Copy and Insert below selection (Insert after table inside a table). Everything that changes the note waits inside a normal review card in the window, with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".</dd></div>
+      <div><dt>Safety checks before staging</dt><dd>Fix spelling &amp; grammar refuses if Markdown structure, links, code or checkboxes changed. List to table is built by code, not a model ("Key: value" items become two columns, other items one). Suggest links wraps only whole, literal note names in prose, at most 5 links, never inside code, links, embeds, URLs or HTML. Suggest tags adds only tags the note does not already have.</dd></div>
+      <div><dt>Closes when the note moves on</dt><dd>A mini window closes if its note changes, is renamed or deleted, or when you switch to another tab in its pane.</dd></div>
+      <div><dt>Exclusions</dt><dd>Notes in excluded folders and Excalidraw notes get no Quick Actions.</dd></div>
+      <div><dt>Where it runs</dt><dd>Runs on Apple's on-device model on a Mac with Apple Intelligence (including Suggest tags), or on the Smart Assist provider you choose. Without either, every action is disabled and labelled "(needs a model)". Translate supports English and German only.</dd></div>
+    </dl>
+  </div>
+</section>
+
 <!-- New in 5.0: only what is merged on the 5.0 branch -->
 <section id="new" class="section">
   <div class="wrap">
@@ -344,10 +471,11 @@
         </div>
         <ul class="facts">
           <li>Each state has one colour, on the card's left edge and in its label: the accent while pending, green once applied, orange when out of date, red when it failed, grey when declined or undone.</li>
-          <li>The diff sits in the card, word by word. Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
+          <li>While a reply runs, proposed Markdown edits show as a live preview in the editor (added and removed lines, up to 200,000 characters). Nothing is written until you accept.</li>
+          <li>The diff sits in the card, word by word (up to 20,000 characters). Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
           <li>Once two or more edits are waiting, Accept all and Decline all appear above them.</li>
-          <li>Every accepted edit keeps its own Undo for the session. Undo refuses if the note changed after that edit, so it never throws away newer text.</li>
-          <li>Each pending card checks the note against what the edit expects, so a stale edit is flagged before you press Accept.</li>
+          <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once.</li>
+          <li>Pending cards flag out-of-date edits before you press Accept and follow renamed notes. Fixed rules warn on risky edits (at most four reasons per card): emptying the note, removing at least 400 characters and over 40%, removing or emptying frontmatter or properties, removing headings or links, or rewriting nearly the whole note (skipped for Excalidraw).</li>
         </ul>
       </div>
     </div>
@@ -355,7 +483,7 @@
     <div class="assist" id="smart-assist">
       <div class="assist-head">
         <h3>Smart Assist</h3>
-        <p>Seven switches under Settings → OWLA Butler → Smart Assist Features. Each feature makes its own short request, apart from your chat: text in, plain text out, no tools, no web search and no access to the vault.</p>
+        <p>Eight switches under Settings → OWLA Butler → Smart Assist Features, all on by default: Smart Assist, TL;DR, Edit summaries, Quick actions, Chat titles, Note suggestions, Tag suggestions and Risky edit warning. Each model-backed feature makes its own short request, apart from your chat: no vault tools, no web search and nothing added to chat history.</p>
       </div>
       <div class="assist-grid">
         <div class="spec-win assist-spec" aria-hidden="true">
@@ -366,33 +494,33 @@
             <div class="card-path">Garden</div>
             <p class="card-reason">Turn the note into a shopping list</p>
             <div class="as-risk"><b>This edit may be destructive</b><ul><li>Removes 2 headings</li><li>Removes 3 links</li></ul></div>
-            <p class="as-summary">Replaces the plan and budget with a single shopping list.</p>
             <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+            <p class="as-summary">Replaces the plan and budget with a single shopping list.</p>
           </div>
-          <p class="as-caption">A sketch: a long reply with its TL;DR folded, and an edit card with its summary line and a warning.</p>
+          <p class="as-caption">A sketch: a long reply with its TL;DR folded, and an edit card with a warning and its summary line below the buttons.</p>
         </div>
         <dl class="assist-list">
-          <div><dt>TL;DR</dt><dd>A reply longer than about 1,200 characters gets a folded TL;DR in its heading line, with a one- or two-sentence summary inside, so the reply itself never moves.</dd></div>
-          <div><dt>Edit summaries</dt><dd>Each pending edit card gets one plain line above its diff that says what the change does, such as “Adds a total row to the budget table.”</dd></div>
-          <div><dt>Risky edit warning</dt><dd>A card warns when an edit would empty the note, remove a large share of it, drop frontmatter, properties, headings or links, or rewrite nearly every line. This one is fixed rules inside OWLA; no model is asked.</dd></div>
-          <div><dt>Chat titles</dt><dd>A new chat's automatic name, cut from your first message, is replaced by a title of at most six words. A name you gave a chat yourself is never replaced.</dd></div>
-          <div><dt>Note suggestions</dt><dd>With the sidebar on an empty chat, opening a note brings up to three things you could do with it. A click puts one in the composer.</dd></div>
-          <div><dt>OWLA Quick Actions</dt><dd>One submenu in the editor's right-click menu: Summarize this section, Explain selection, Suggest a title and Suggest tags. The answer lands in the chat; a title or tags come with a Review button that stages them like any other edit.</dd></div>
-          <div><dt>Tag suggestions</dt><dd>Up to five tags for the open note, through Suggest tags. These always use your Smart Assist model.</dd></div>
+          <div><dt>TL;DR</dt><dd>Expands above replies longer than 1,200 characters, with a one- or two-sentence summary of up to 450 characters, so the reply itself never moves.</dd></div>
+          <div><dt>Edit summaries</dt><dd>Each pending edit card gets one plain line below its Accept and Decline buttons, grounded in the real before and after change, so it never shifts the buttons.</dd></div>
+          <div><dt>Risky edit warning</dt><dd>Fixed rules inside OWLA, no model: warns when an edit empties the note, removes at least 400 characters and over 40%, removes or empties frontmatter or properties, removes headings or links, or rewrites nearly the whole note (under 10% of lines kept in notes of 10 lines or more). At most four reasons per card; skipped for Excalidraw.</dd></div>
+          <div><dt>Chat titles</dt><dd>New auto-saved chats get a 3 to 6 word sentence-case title (at most 48 characters), replacing the rule-based name from your first message. A name you gave a chat yourself is never replaced.</dd></div>
+          <div><dt>Note suggestions</dt><dd>With the sidebar on an empty chat, opening a note brings up to three short suggestions based on the note's title and first 4,000 characters. They run only when the open note changes, not on every save.</dd></div>
+          <div><dt>Quick actions</dt><dd>Controls the editor's right-click submenu; each action opens in its own mini window. See <a href="#quick-actions">Quick Actions above</a>.</dd></div>
+          <div><dt>Tag suggestions</dt><dd>Adds tags the note does not already have through Suggest tags. Runs on Apple's on-device model by default, or on the Smart Assist provider you choose; turning this off hides Suggest tags from the menu.</dd></div>
         </dl>
       </div>
       <div class="assist-where">
         <div>
-          <h4>Free on a Mac</h4>
-          <p>On macOS 27 with Apple Intelligence, the features that ask a model, except tag suggestions, run on Apple's on-device model on your Mac: no usage limits and nothing sent. If that model is unavailable, OWLA uses your Smart Assist model instead, when you chose one.</p>
+          <h4>On-device by default</h4>
+          <p>By default Smart Assist uses only Apple's on-device model where available, including Tag suggestions and Quick Actions.</p>
         </div>
         <div>
-          <h4>Your choice everywhere else</h4>
-          <p>On Windows, and on Macs without Apple Intelligence, you pick one Smart Assist model for all features. Automatic takes a low-cost model at low effort from your connected providers; or choose Codex, Claude Code, OpenCode or Hermes Agent with a model and effort. Gemini is not offered, because it cannot promise a request without web search. These requests count against that provider's limits.</p>
+          <h4>Or a Smart Assist provider</h4>
+          <p>If you choose a Smart Assist provider (with a model and effort in settings), it handles every Smart Assist model request, even on a supported Mac, with no silent retry elsewhere. Automatic picks a low-cost, low-effort model among compatible connected providers. Gemini and Siri AI cannot be the Smart Assist provider.</p>
         </div>
         <div>
           <h4>Off when you want</h4>
-          <p>Smart Assist is on by default with no model chosen, so until you choose one, only the on-device features can run. One switch turns all of it off, and every feature has its own. Requests run one at a time and stop after 15 seconds on device or 45 seconds through a provider.</p>
+          <p>Without the on-device model or a chosen Smart Assist provider, model-backed features do nothing. The risky edit warning uses fixed rules inside OWLA with no model, though turning off the Smart Assist master switch hides it too. Requests run one at a time in private sessions and never fall back to a paid provider on their own.</p>
         </div>
       </div>
     </div>
@@ -401,13 +529,34 @@
       <h3>Also in 5.0</h3>
       <dl class="native">
         <div><dt>A sidebar without a header</dt><dd>An empty chat opens on OWLA's name and your three latest chats. New chat and Chat history sit at the top of the + menu, and New chat is also a command you can give a hotkey. The sidebar stops shrinking at 320 px while OWLA is its open tab.</dd></div>
-        <div><dt>Chat history</dt><dd>A history panel that fills the chat area, to search, rename and delete chats, or delete all of them after a confirmation. Chats save themselves while Keep chat history is on.</dd></div>
+        <div><dt>Chat history</dt><dd>Auto-save is on by default under Keep chat history. Up to 20 saved chats are kept (the oldest auto-saved one is dropped; renamed or hand-saved chats stay), and reopened chats keep up to 200 messages. Search, rename, delete or Delete all chats in the history panel, or set General → Delete chats after (Never, or 7 to 365 days; default Never). Saved chats keep attachment references and read-only edit cards.</dd></div>
         <div><dt>Mentions</dt><dd>Type @ in the composer to attach notes and folders without leaving your draft.</dd></div>
         <div><dt>Tools and thinking</dt><dd>Tool calls and thinking blocks fold away, so the conversation stays in view.</dd></div>
+        <div><dt>Word-by-word reveal</dt><dd>Streamed text reveals word by word, paced by animation frame, even when a provider sends large blocks or does not stream. With Reduce motion on, text appears at once.</dd></div>
         <div><dt>Ink settle</dt><dd>Streamed text comes into focus, the Thinking and Writing label carries a light sweep, and new cards rise into place once. General → Reduce motion turns all of it off for OWLA alone; your system setting is always respected too.</dd></div>
+        <div><dt>German edits and compound-word search</dt><dd>Short German and English imperative edits (such as “lösch den Absatz”) are treated as edits when a note is open. Vault search finds parts of compound words inside longer words, so “Diagramm” finds “Flussdiagramme” while scoring below whole-word matches.</dd></div>
+        <div><dt>Codex model mapping</dt><dd>A saved Codex model that the live catalogue no longer lists maps to the newest listed version of its family instead of falling back to the costliest default, in both manual and automatic selection.</dd></div>
         <div><dt>Image search</dt><dd>Off by default, desktop only, and turned on only after a notice that says what leaves your computer. The assistant then searches Openverse and Wikimedia Commons for openly licensed images and stages one in a note, with an attribution line under it. The image file and the note change are saved only when you accept.</dd></div>
         <div><dt>Welcome dialog</dt><dd>On install, and after each major or minor update, five short pages: how OWLA works, usage limits, data and privacy, the Smart Assist switches, and what is new. Patch updates skip it, and one checkbox turns it off for updates.</dd></div>
       </dl>
+    </div>
+
+    <div class="measured">
+      <h3>Measured under load</h3>
+      <p>Before release, 5.0 and 4.0 ran the same tests on the same Mac: a test vault of 5,005 notes plus notes of 1 MB, 5 MB and 20,000 lines, with a simulated provider that streams text and calls OWLA's own tools. The figures below are from those runs, on 16 December 2026. The window stayed in the background, so they measure the work OWLA does, not how smooth the screen looks.</p>
+      <div class="perf-scroll">
+        <table class="perf">
+          <thead><tr><th scope="col">Test</th><th scope="col">4.0</th><th scope="col">5.0</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">A reopened chat keeps</th><td>its last 6 messages, each cut at 6,000 characters</td><td>up to 200 messages of up to 50,000 characters, and says so when it drops older ones</td></tr>
+            <tr><th scope="row">Longest pause while streaming a 20,000-character reply (one run, fresh chat)</th><td>266 ms</td><td>132 ms</td></tr>
+            <tr><th scope="row">Send, then Stop, 80 times in a row</th><td>0 stuck replies, 0 errors</td><td>0 stuck replies, 0 errors</td></tr>
+            <tr><th scope="row">@-mention search over 5,005 notes</th><td class="na">not in 4.0</td><td>1.2 ms per keystroke</td></tr>
+            <tr><th scope="row">Word diff of a 5 MB note</th><td class="na">not in 4.0</td><td>17 ms for one change, 132 ms for many</td></tr>
+            <tr><th scope="row">Compound-word vault search (81 notes, 28 hand-judged queries)</th><td>2 misses of 28 queries</td><td>0 misses</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </section>
@@ -530,7 +679,7 @@
     <div class="split">
       <div class="split-copy">
         <h2>Automatic model and effort selection</h2>
-        <p class="section-lede">On a Mac with macOS 27, OWLA can pick the provider, model and reasoning effort for each message. Clear-cut requests are sorted by fast local rules; the rest by Apple's on-device model, on your Mac, never in the cloud. Turn it on in Settings → OWLA Butler → Automatic. Not available on Windows.</p>
+        <p class="section-lede">On a Mac with macOS 27, enable this under Settings → OWLA Butler → Smart Assist Features → Automatic model selection. OWLA can pick the provider, model and reasoning effort for each message. A local task router built into the plugin handles most requests; when its confidence is lower, Apple's on-device model decides, on your Mac, never in the cloud. Not available on Windows.</p>
       </div>
       <ol class="steps route">
         <li><b>Classify.</b> How hard the request is, what kind of work it is, whether it needs vault tools, and how much effort it deserves.</li>
@@ -564,6 +713,27 @@
           <li>On macOS 27, Siri AI can be the global fallback once every other enabled provider is out of usage.</li>
           <li>If every provider is out at once, the chat lists each one with its reset time.</li>
         </ul>
+      </div>
+    </div>
+
+    <div class="auto-router">
+      <h3>Local task router in 5.0</h3>
+      <p>5.0 adds a small local classifier built into the plugin, with no model download. It was trained on synthetic English and German prompts, and no vault or chat content was used for training. When its confidence is at least 0.65 (about 80% of requests), it decides the task type directly; below that, Apple's on-device model decides as before.</p>
+      <p class="muted small">Scored on 108 held-back English and German prompts that were not used in training.</p>
+      <div class="perf-scroll">
+        <table class="perf perf-nums">
+          <thead><tr><th scope="col">Measure</th><th scope="col">Before the router</th><th scope="col">With the router</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Task type right, macOS with Apple's on-device model</th><td>65.7%</td><td>82.4%</td></tr>
+            <tr><th scope="row">Task type right, without the on-device model</th><td>50.0%</td><td>80.6%</td></tr>
+            <tr><th scope="row">German prompts right, macOS</th><td>52.4%</td><td>76.2%</td></tr>
+            <tr><th scope="row">German prompts right, without the on-device model</th><td>38.1%</td><td>76.2%</td></tr>
+            <tr><th scope="row">Edit requests missed (of 26), macOS</th><td>9</td><td>4</td></tr>
+            <tr><th scope="row">Edit requests missed (of 26), without the on-device model</th><td>20</td><td>4</td></tr>
+            <tr><th scope="row">Tool decision right, macOS</th><td>83.3%</td><td>88.0%</td></tr>
+            <tr><th scope="row">Tool decision right, without the on-device model</th><td>78.7%</td><td>88.9%</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -610,7 +780,7 @@
           <figcaption>Paste a screenshot, drop files or use <strong>Attach</strong>. Whole PDFs, single pages and Office files are prepared locally; the assistant reads what it needs.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-search" class="tour-panel" hidden>
-          <figure><div class="frame"><img src="media/04-vault-search.png" width="1200" height="800" loading="lazy" alt="OWLA Butler answering from other notes in the vault: open tasks from a meeting note and a permit detail from a reference note, each with a link to its source"></div>
+          <figure><div class="frame"><img src="media/04-vault-search.png" width="1200" height="800" loading="lazy" alt="OWLA Butler answering from other notes in the vault: the open tasks and the town office's permit answer from a meeting note, with links to their sources"></div>
           <figcaption>Search runs locally at the moment you ask. There is no background index and no vault upload.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-model" class="tour-panel" hidden>
@@ -622,7 +792,7 @@
           <figcaption>Type <code>/</code> for ready-made requests and quick actions like <code>/new</code> and <code>/undo</code>. Nothing is sent until you press Send.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-prov" class="tour-panel" hidden>
-          <figure><div class="frame"><img src="media/05-providers.png" width="1200" height="800" loading="lazy" alt="OWLA Butler settings, General tab: tabs for Codex, Claude, OpenCode and Hermes, with Claude Code as primary provider, the secondary provider picker and the web search switch"></div>
+          <figure><div class="frame"><img src="media/05-providers.png" width="1200" height="800" loading="lazy" alt="OWLA Butler settings, General tab: tabs for Codex, Claude, Gemini, OpenCode, Hermes and Smart Assist Features, with Claude Code as primary provider, the secondary provider picker and the web search switch"></div>
           <figcaption>Settings have a tab per provider. Choose a primary and an optional fallback.</figcaption></figure>
         </div>
       </div>
@@ -1009,10 +1179,16 @@
         </div>
       </li>
       <li class="era era-next" id="v5" data-name="5.0" data-releases="">
-        <div class="era-head"><span class="era-v">5.0</span><span class="era-d">December</span></div>
+        <div class="era-head"><span class="era-v">5.0</span><span class="era-d">In testing as 5.0.0-dev</span></div>
         <div class="era-body">
-          <h3>A new composer and new edit cards</h3>
-          <p>The parts of the sidebar you use on every message, rebuilt. <a href="#new">See what changed</a>.</p>
+          <h3>Quick Actions in mini windows, rebuilt sidebar and Smart Assist</h3>
+          <p>See <a href="#quick-actions">Quick Actions</a> and <a href="#new">New in 5.0</a>.</p>
+          <ul>
+            <li>OWLA Quick Actions open in independent, movable mini windows over your note, with review cards inside for edits and Copy or Insert below selection for read-only answers.</li>
+            <li>Rebuilt sidebar and growing composer, with auto-saved chat history (up to 20 saved chats, reopening up to 200 messages).</li>
+            <li>One review card per edit with inline word diffs, live edit previews while a reply runs, and safer Undo and Decline.</li>
+            <li>Smart Assist features, opt-in image search, a five-page welcome dialog, and a local task router (router v2) for automatic selection.</li>
+          </ul>
         </div>
       </li>
     </ol>
@@ -1030,7 +1206,7 @@
         <ul class="checks">
           <li>No telemetry or advertising requests. For Codex, OWLA turns off analytics, feedback uploads and OpenTelemetry exporters for its own process.</li>
           <li>No background index, no background polling, no whole-vault upload.</li>
-          <li>Smart Assist sends its own short requests, apart from your chat: reply and edit excerpts, the start of a new chat, the open note for suggestions, or the text you picked for a Quick Action. On a Mac with Apple Intelligence most stay on device; otherwise they go to the Smart Assist model you chose, and with none chosen they are not sent. All of it can be switched off.</li>
+          <li>Smart Assist sends its own short requests, apart from your chat: reply and edit excerpts, the start of a new chat, the open note for suggestions, or the text you picked for a Quick Action. On a Mac with Apple Intelligence they stay on device by default; if you choose a Smart Assist provider they go to that provider instead, and with neither they are not sent. All of it can be switched off.</li>
           <li>Image search is off by default. Once on, Openverse (WordPress.org) and Wikimedia Commons receive the search terms the assistant writes, which can come from your notes, and your IP address.</li>
           <li>Does not read or copy your provider credentials, and does not install or update any CLI.</li>
           <li>Gemini: Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. OWLA's web search switch does not cover Antigravity's own web search; with the switch off, OWLA tells Gemini not to search and stops the reply if it does, after the query has reached Google.</li>
@@ -1064,6 +1240,8 @@
         <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
         <a class="btn btn-ghost" href="https://github.com/pilafdob/owla-butler/releases/latest">Latest release</a>
       </div>
+      <!-- Remove at the stable 5.0.0 release: until then Community plugins and "latest" serve 4.0. -->
+      <p class="fine dev-note">5.0 is in testing as a dev build and is not in Community plugins yet. To try it, download <code>main.js</code>, <code>manifest.json</code> and <code>styles.css</code> from the newest <a href="https://github.com/pilafdob/owla-butler/releases">release marked Pre-release</a> and copy them over your installed copy, in a test or backed-up vault. Keep <code>data.json</code>.</p>
     </div>
     <div class="install-side">
       <h3>You need</h3>
@@ -1094,7 +1272,7 @@
     <details><summary>Do I need an API key?</summary><p>No. OWLA uses the sign-in of the CLI you already have. For Claude Code it removes <code>ANTHROPIC_API_KEY</code> and <code>CLAUDE_CODE_OAUTH_TOKEN</code> by default so replies use your Claude login; a setting lets Claude Code use them, as it would in your terminal. An API key is billed by Anthropic at API rates, separately from your Claude plan.</p></details>
     <details><summary>How does Gemini work in OWLA?</summary><p>Through Google's own Antigravity CLI. OWLA starts <code>agy acp</code> with the sign-in from <code>agy login</code> and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity.</p></details>
     <details><summary>Is it allowed to use my subscription in OWLA?</summary><p>OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and never reads or shares your sign-in tokens. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason.</p></details>
-    <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), Smart Assist uses that model for most of its features, and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
+    <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), Smart Assist uses that model by default, and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
     <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
     <details><summary>Is my whole vault sent to the AI?</summary><p>No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available.</p></details>
     <details><summary>Does it run in the background?</summary><p>Only while you type, while a reply is running, and for Smart Assist's short requests after a reply, an edit or opening a note in an empty chat. Nothing polls in the background. Codex, OpenCode, Hermes Agent and Gemini stop 20 seconds after you stop typing and after every reply; Claude Code starts only for a reply or check; and Siri AI's local <code>fm serve</code> rests for 90 seconds after the last reply.</p></details>

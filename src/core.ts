@@ -5,6 +5,7 @@ import {record} from './validation';
 import type {FallbackChoice,ProviderId} from './provider';
 import {sanitizeModelUnavailability,type ModelUnavailabilityEntry} from './opencode-availability';
 import {pdfSelectionChipLabel,type SelectionItem} from './pdf-selection';
+export const CHAT_RETENTION_DAYS:readonly number[]=[0,7,14,30,60,90,180,365];
 export type DiffView='highlights'|'none'|'split';
 export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
@@ -60,6 +61,7 @@ export interface ButlerSettings {
  pluginInterconnectivity:boolean;
  /** Keep chat history: auto-save each finished chat instead of requiring a manual save. */
  keepChatHistory:boolean;
+ deleteChatsAfterDays:number;
  /** Image search through Openverse and Wikimedia Commons. Off until the user accepts the privacy notice. */
  imageSearch:boolean;
  /** Vault folder for downloaded images; '' uses Obsidian's attachment location. */
@@ -115,11 +117,12 @@ export const DEFAULTS:ButlerSettings={
  webSearch:true,
  pluginInterconnectivity:false,
  keepChatHistory:true,
+ deleteChatsAfterDays:0,
  imageSearch:false,
  imageFolder:'',
  imageRestrictedLicenses:false,
  visualScreenshots:true,
- diffView:'none',
+ diffView:'highlights',
  storageRoot:'',
  excludedFolders:'',
  developerMode:false
@@ -164,7 +167,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
   smartAssistModel:string('smartAssistModel'),
   smartAssistEffort:string('smartAssistEffort'),
   developerMode:data.developerMode===true,
-  diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
+  diffView:value==null?DEFAULTS.diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
   storageRoot:string('storageRoot'),
   excludedFolders:string('excludedFolders'),
   visualScreenshots:data.visualScreenshots!==false,
@@ -204,6 +207,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
    webSearch:data.webSearch!==false,
    pluginInterconnectivity:data.pluginInterconnectivity===true,
    keepChatHistory:data.keepChatHistory!==false,
+   deleteChatsAfterDays:typeof data.deleteChatsAfterDays==='number'&&CHAT_RETENTION_DAYS.includes(data.deleteChatsAfterDays)?data.deleteChatsAfterDays:0,
    imageSearch:data.imageSearch===true,
    imageFolder:string('imageFolder').trim().replace(/^\/+|\/+$/g,''),
    imageRestrictedLicenses:data.imageRestrictedLicenses===true
@@ -238,6 +242,7 @@ export const PLATFORM_SETTINGS=['smartAssistProvider','smartAssistModel','smartA
 export const platformKey=():string=>process.platform==='darwin'?'mac':process.platform==='win32'?'windows':process.platform;
 /** Settings for this platform: its own AI settings, seeded from the shared top level until it has saved once. */
 export function readSettings(value:unknown,platform=platformKey()):ButlerSettings{
+ if(value==null)return migrateSettings(value);
  const data=record(value),own=record(record(data.platforms)[platform]);
  // A platforms block is only ever written by schema 3+, so its presence keeps
  // the modern fields readable even when the top-level version was lost in sync.

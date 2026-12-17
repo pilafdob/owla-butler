@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,suggestedChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -116,11 +116,11 @@ test('saved chat search covers titles and message text without changing the inpu
  assert.deepEqual(chats.map(item=>item.id),['1','2','3'],'the input list is not filtered in place');
 });
 
-test('automatic titles come from the first user message, one line and at most 60 characters',()=>{
- assert.equal(autoChatTitle([{role:'assistant',content:'ignore'},{role:'user',content:'  Hello\n world  '}]),'Hello world');
- assert.equal(autoChatTitle([{role:'user',content:'x'.repeat(100)}]),'x'.repeat(60));
- assert.equal(autoChatTitle([{role:'assistant',content:'nothing'}]),'Untitled chat');
- assert.equal(autoChatTitle([{role:'user',content:'   '}]),'Untitled chat');
+test('automatic titles come from the first user message, one line and at most 48 characters',()=>{
+ assert.equal(autoChatTitle([{role:'assistant',content:'ignore'},{role:'user',content:'  Hello\n world  '}]),'Discussion about world');
+ assert.equal(autoChatTitle([{role:'user',content:'x'.repeat(100)}]),'New chat discussion');
+ assert.equal(autoChatTitle([{role:'assistant',content:'nothing'}]),'New chat discussion');
+ assert.equal(autoChatTitle([{role:'user',content:'   '}]),'New chat discussion');
 });
 
 test('mention tokens start at an @ and allow single spaces until newline, double space or 60 chars',()=>{
@@ -180,10 +180,16 @@ test('tool activity groups repeated calls and labels one call versus several',()
   {name:'search_vault',count:1},
  ]);
  assert.deepEqual(groupToolCalls([]),[]);
- assert.equal(toolSummaryLabel('read_note',1),'Read note');
- assert.equal(toolSummaryLabel('read_note',3),'Read note ×3');
- assert.equal(toolSummaryLabel('search_vault',2),'Search vault ×2');
+ assert.equal(toolSummaryLabel('read_note',1),'Read a note');
+ assert.equal(toolSummaryLabel('read_note',3),'Read a note ×3');
+ assert.equal(toolSummaryLabel('search_vault',2),'Searched the vault ×2');
  assert.equal(toolSummaryLabel('propose_edit',1),'Propose edit');
+ assert.equal(cleanToolName(' mcp__owla__search_vault '),'search_vault');
+ assert.equal(toolSummaryLabel('mcp__owla__search_vault',3),'Searched the vault ×3');
+ assert.deepEqual(groupToolCalls([{name:'mcp__owla__search_vault'},{name:'search_vault'},{name:'owla_search_vault'}]),[{name:'search_vault',count:3}]);
+ assert.equal(isNoiseActivity('Using mcp__owla__search_vault…'),true);
+ assert.equal(isNoiseActivity('Using other…'),true);
+ assert.equal(isNoiseActivity('Automatic selection used heuristic fallback'),false);
 });
 
 test('thinking time ends at the first streamed text and is never negative',()=>{
@@ -195,7 +201,7 @@ test('thinking time ends at the first streamed text and is never negative',()=>{
 });
 
 test('autoChatTitle prefers what the user typed over the expanded slash prompt',()=>{
- assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'/summarize');
+ assert.equal(autoChatTitle([{role:'user',content:'Long prepared request text',display:'/summarize'}]),'Summarize this note');
 });
 
 test('chatRowDate matches the history groups: time today, Yesterday or weekday this week, date otherwise',()=>{
@@ -229,4 +235,45 @@ test('splitDisplayPath separates file name from shortened parent folder',()=>{
  assert.deepEqual(splitDisplayPath('School/2026/Physik/'),{name:'Physik',folder:'School/2026'});
  assert.deepEqual(splitDisplayPath('School\\2026\\Physik\\Kräfte.md'),{name:'Kräfte.md',folder:'School/2026/Physik'});
  assert.deepEqual(splitDisplayPath(''),{name:'',folder:''});
+});
+
+test('stream paces small replies and drains bursts by the deadline',()=>{
+ assert.equal(streamWordCount(5,16,934),0);
+ assert.equal(streamWordCount(5,32,918),1);
+ assert.equal(streamWordCount(600,16,934),10);
+ for(const deadline of [950,100]){
+  let left=600,last=0;
+  for(let now=16;now<deadline+16;now+=16){
+   const count=streamWordCount(left,now-last,deadline-now);
+   if(count)last=now;
+   left-=count;
+  }
+  assert.equal(left,0);
+ }
+});
+
+test('automatic titles clean the first request and ignore assistant introductions',()=>{
+ const bad='**OWLA Butler**: I am **OWLA Butler**…';
+ const title=(content:string)=>autoChatTitle([{role:'user',content},{role:'assistant',content:bad}]);
+ assert.equal(title('Hi! Could you please explain **solar** _panel_ costs?'),'Explain solar panel costs');
+ assert.equal(title('# Compare [[Notes|drafts]] with [published posts](https://example.org).'),'Compare drafts with published posts');
+ assert.equal(title('Sure! I am OWLA Butler. Review `weekly` sales!'),'Review weekly sales');
+ assert.equal(title('Plan the garden for next summer and fall'),'Plan the garden for next summer');
+ assert.equal(title('What is the budget and the colour palette in this note?'),'What is the budget');
+ assert.equal(title('Schreib eine kurze Mail an den und die'),'Schreib eine kurze mail');
+ assert.equal(suggestedChatTitle(bad,'Who are you?',bad),'');
+ assert.equal(suggestedChatTitle('“**Review Garden Plans**.”','Can you review my garden plans?',bad),'Review garden plans');
+ assert.equal(suggestedChatTitle('OWLA Butler setup','Install the plugin',bad),'');
+ assert.equal(suggestedChatTitle('OWLA Butler setup','Install OWLA Butler',bad),'OWLA Butler setup');
+ assert.equal(suggestedChatTitle('Here is your summary','Review my draft','Sure! Here is your summary.'),'');
+ for(const input of ['Hi','OK','Project plan','A long discussion about internationalization practices']){
+  const result=title(input);
+  assert.ok(result.length<=48&&result.split(' ').length>=3&&result.split(' ').length<=6);
+ }
+});
+
+test('a question title keeps its first sentence and first-person model answers are rejected',()=>{
+ assert.equal(autoChatTitle([{role:'user',content:'Who are you? Answer in about 60 words.'}]),'Who are you');
+ assert.equal(suggestedChatTitle('I am an AI trained by','Who are you?','I am OWLA Butler, an assistant.'),'');
+ assert.equal(suggestedChatTitle("I'm here to help with notes",'Help me','Sure'),'');
 });

@@ -1,3 +1,4 @@
+import {RouteCooldowns} from '../src/route-cooldowns';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {ChatStreamReader,chatTools,parseSiriHealth,parseSiriQuota,siriExhaustion,siriSocketPath,siriSupported,SIRI_MODELS,SiriBridge} from '../src/siri';
 import {disableAutomaticSelectionOutsideMac,migrateSettings,readSettings,writeSettings} from '../src/core';
@@ -101,6 +102,7 @@ async function fakeButler(prefs:Record<string,unknown>,exhausted:string[]){
  const butler=Object.create(Butler.prototype);
  butler.prefs={...migrateSettings({schemaVersion:3,codexConnected:true,opencodeConnected:true,claudeConnected:true,hermesConnected:true,siriConnected:true}),...prefs};
  butler.fallbackProvider=null;
+ butler.routeCooldowns=new RouteCooldowns();
  butler.exhaustion={};
  butler.recordExhaustion=(id:string)=>(butler.exhaustion[id]={provider:id,exhausted:exhausted.includes(id),resetsAt:null,reason:'',scope:'provider'});
  return butler as any;
@@ -178,6 +180,16 @@ test('the one-message override lists Siri AI when it is on and connected; Automa
  const supported=butler.availableProviders().includes('siri');
  assert.equal(butler.automaticCandidates().includes('siri'),false);
  assert.equal(butler.automaticCandidates(true).includes('siri'),supported);
+});
+
+test('Automatic selection skips a signed-out provider on later turns while another is left',async()=>{
+ const butler=await fakeButler({enabledProviders:{codex:true,opencode:false,claude:false,hermes:true,gemini:false,siri:false},hermesExecutable:'/opt/hermes'},[]);
+ assert.deepEqual(butler.automaticCandidates(),['codex','hermes']);
+ butler.routeCooldowns.recordFailure('hermes','kimi','401 Unauthorized');
+ assert.deepEqual(butler.automaticCandidates(),['codex']);
+ // With every provider out, they stay offered so the user sees the provider's own error.
+ butler.routeCooldowns.recordFailure('codex','gpt','Codex could not be started: spawn codex ENOENT');
+ assert.deepEqual(butler.automaticCandidates(),['codex','hermes']);
 });
 
 test('a context-size error is not a usage limit',()=>{

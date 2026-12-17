@@ -1,5 +1,175 @@
 # Changelog
 
+## 5.0.0
+
+A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. This entry is the detailed record of everything on `5.0.0-RC` compared with `main`, written from the code at RC commit `8a3ad64`. It is meant to be mined for marketing copy: every measured number is listed once, in "Measured figures", with its test conditions.
+
+**Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
+
+### Sidebar and composer
+
+- **Home screen.** An empty chat shows the OWLA bird, note suggestions, **Recent chats** (the three most recent) and **All chats**. Home rows are real buttons with an `Open chat: <title>` label. **All chats** also shows on an empty Home.
+- **Header.** The "OWLA" text and the connection dot are gone from the sidebar header; the bird sits in its tile with room around it.
+- **Minimum width.** The sidebar keeps OWLA at least 320 px wide.
+- **+ menu.** One **+** button in the composer opens a native menu: New chat, Chat history, Attach file…, Add note…, Add folder…, Add current selection and Commands…. New chat and Chat history are hidden from the menu once a chat has started. The extra separator before Commands was removed.
+- **Growing composer.** The input grows with the text up to 40% of the viewport height (minimum 60 px). Enter sends, Shift+Enter inserts a line break. Placeholder: "Ask about your note, or paste a screenshot…".
+- **Send and Stop.** One 30 px round button. While a reply runs it becomes a filled Stop button; its label switches between "Send message" and "Stop reply". Obsidian's squircle corner shape is undone so it stays round.
+- **Live timer.** While a reply runs, the status shows "Thinking · N s" and "Writing · N s".
+- **Scroll to latest.** A button appears when you scroll up during a reply; with Reduce motion on it jumps instead of scrolling smoothly. It no longer floats over the open history panel.
+- **Reply stays put.** Streamed replies no longer jump when the Markdown settles: the reply holds its height while the final render swaps in. A reply scroll anchor keeps your place, and the scroll follows only while you are near the bottom (within 120 px).
+- **Model picker.** The model button names the current model; the picker opens at once from the last reported models, marks the current model, lists Gemini and Hermes models again (the bridge used to clear its list when it rested, showing "No results found") and shows a shorter disabled tag. The real model name truncates with an ellipsis at narrow widths. Reasoning effort is a select sized to its labels, with a 56 px minimum.
+- **Automatic selection pill.** The pill shows the model's display name and omits the effort when it is the provider default. Apple's on-device model and Private Cloud Compute are named, never their internal ids.
+- **Edit and resend.** The pencil on a sent prompt puts it back in the composer in a visible editing state with a bar that can be cancelled (the bar is hidden unless a sent message is being edited). Sending replaces that message and the replies after it. It sends new attachments added while editing, keeps the images and context of the original turn, and a failed or stopped resend returns in edit mode so a second send replaces it instead of adding a duplicate turn. Editing the first exchange regenerates an automatic title.
+- **Retry** on a reply re-sends the prompt; Copy copies Markdown. Message actions appear on hover.
+- **@-mentions.** Typing `@` attaches notes or folders without leaving the draft. Queries can contain single spaces (up to 60 characters). The list shows up to 20 rows, fills with folders after notes, scrolls the active row into view with the arrow keys, and respects the excluded folders list (refreshed when it changes). A click on a row no longer loses to the blur. Chips and mention rows keep the file name visible for long paths, with the folder dimmed.
+- **Attachments.** Notes, folders, files, images and selections attach as chips with a Remove button.
+- **Tools and thinking.** Tool calls and thinking fold into a collapsible block. Tool groups show readable names and repeat counts ("Read note ×3") instead of "Used 3 tools" or raw names. The status line has a clickable Thinking dot that expands what OWLA is doing, a single "Reasoning" box and a reply jump. Successful replies without sources or activity show no empty "Sources & activity" box, and "Sources & activity" no longer shows empty after a Stop or an error.
+- **Quieter replies.** No OWLA eyebrow and no helper line under replies; one notice, not three, when a provider is exhausted; the status footer is quiet.
+- **Removed on purpose.** Follow-up suggestion chips and "Save and start new" are gone (chats save themselves); the bouncing OWLA speaker letters in the working heading were removed; the unbuilt Context ranking switch is hidden.
+- **Reply tables** have 4×8 px cell padding and row rules; wide tables scroll sideways.
+- **Focus.** New chat focuses the composer and asks first only when a reply is running or an unsent draft or attachment would be cleared, or when Keep chat history is off. The toolbar draws one focus ring (Obsidian's grey focus shadow was drawing inside OWLA's accent outline), and Home rows draw one ring instead of two.
+
+### Chat history
+
+- **Auto-save.** With **Keep chat history** (on by default), each finished chat saves itself under its first message (up to 60 characters). Chats you rename or save by hand are kept. Setting off: nothing saves automatically.
+- **20-chat cap.** At 20 saved chats the oldest auto-saved chat is dropped. Saving fails with a message if all 20 are protected.
+- **History panel.** Search (matches titles, text, typed slash commands and display text), rename, delete, **Delete all chats** (after a confirmation), grouped by date, ordered by the latest activity. The panel traps focus, closes with Escape, does not open when a chat cannot be switched to yet, is hidden from the Tab order and screen readers while closed, and closes when you start a new chat or send a message.
+- **Rename.** Selects the chat name on open; Enter or click saves; an empty name shows an inline error. The title field applies the shared 80-character chat title limit.
+- **Whole chats.** A reopened chat keeps up to 200 messages of up to 50,000 characters each (files up to 2 MB, with a parse cache), and says so when it drops older messages. Before 5.0 it kept the last 6 messages, each cut at 6,000 characters. A chat's context for the model is still the last six exchanges, announced once in a notice.
+- **Archived attachments and cards.** Saved chats store attachment references (notes, folders, images, PDFs, selections) and bounded read-only edit cards with up to 20 changed passages of up to 400 characters each. Attachments are saved as references only.
+- **Retention.** **General → Delete chats after** (Never, 7, 14, 30, 60, 90, 180 or 365 days; default Never) deletes saved chats whose last message is older than that. The open chat is never deleted.
+- Drafts survive opening a saved chat. Saves are no longer skipped when a chat exceeds 100 KB (long CJK or heavily escaped text used to make a chat vanish from history).
+
+### Edit cards, review and undo
+
+- **One card per edit**, named by its note, with a state-colour left border and a state pill: Pending, Applied, Declined, Failed, Out of date, Undone. Quieter states and spacing for chips and code blocks.
+- **Word diff.** Inline word-level differences with collapsed unchanged gaps (labelled buttons that keep keyboard focus), a 20,000-character diff limit and a 400-block cap.
+- **Accept all / Decline all** bar for pending edits, with a count notice. A batch another click is resolving is skipped, so single-card clicks and bulk buttons cannot interleave.
+- **Undo** is an icon button inside the accepted card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. They never splice text into a word you extended.
+- **Out of date** detection is faster; pending edits follow renamed notes and declining an edit to a deleted note works.
+- **Edit summaries.** A one-line Smart Assist summary below the buttons, grounded in the real before/after change; an answer that names things outside the change is dropped. It arrives below the buttons, so it never moves Accept and Decline.
+- **Risky edit warning.** Deterministic fixed rules, no model: empties the note, removes at least 400 characters and over 40%, removes or empties frontmatter or its properties, removes headings (renames excluded), removes links, rewrites the whole note (under 10% of lines kept in notes of 10 lines or more). At most four reasons per card. Skipped for Excalidraw.
+- **Live edit previews.** While a reply runs, proposed Markdown edits show as a preview in the editor (added and removed lines, staggered 60 ms), up to 200,000 characters. Nothing is written until you accept. One card per edit: the reply's row is hidden while the review card shows it.
+- **Editor diff alignment.** Added lines show as one even full-width block per change, aligned with the removed text; tables stay inside the block.
+- **Notes created by OWLA** drop an opening heading that only repeats the filename.
+- **Images in edits.** Image edits are deferred until accepted. After a restart, an image card whose download is gone cannot be accepted. Undo of an image edit marks the card undone even if the file cannot be trashed.
+
+### OWLA Quick Actions
+
+- **Right-click menu.** One expandable **OWLA Quick Actions** submenu in the editor's context menu, grouped:
+  - **Explain or define selection** (only with a selection): a single term gets a plain-language definition, code or a formula is explained step by step, other text is explained briefly.
+  - **Summarize**: This section, Whole note, TL;DR line (adds a `**TL;DR:**` line under the title), Quiz me (exactly three question and answer pairs).
+  - **Edit selection** (only with a selection, in a note you can edit): Rewrite clearly, Fix spelling & grammar, Tone (More formal, More casual), Translate, Bullet list, and List to table (only when the selection is a list). With nothing selected the menu offers Fix spelling & grammar in section instead.
+  - **Organize**: Suggest title, Suggest heading, Suggest tags (hidden when Tag suggestions is off), Suggest links (to existing notes), Frontmatter description, Extract to-dos, Dates & deadlines.
+- **Translate supports English and German only, in the code.** The selection is translated into English when a word-list check finds it German, and into German otherwise, so any non-German text (including a third language) is sent to German.
+- **Model-free parts.** List to table is built by code, not a model ("Key: value" items become two columns, other items one). Dates & deadlines keeps only model lines that mention a date, time or deadline.
+- **Independent mini windows.** Each action opens its own small movable window next to the cursor (drag by the header; Escape or × closes it). The header shows a live timer. Up to three windows can be open; a fourth closes the oldest. A window closes when its note changes, is renamed or deleted, or when you switch to another tab in its pane. The window no longer shows a model name footer (removed late in the RC).
+- **Review before writing.** Read-only results (Explain, Summarize section, Whole note) offer Copy and **Insert below selection** (**Insert after table** in a table). Everything that changes the note is staged as a normal review card inside the window, with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".
+- **Safety checks before staging.** Fix spelling & grammar is refused if it changed Markdown structure, links, code or checkboxes ("Try a smaller selection"). Bullet list and List to table refuse an answer that is not a list or table. An edit is refused with "The note changed; run the action again." when the selection moved. Suggest links wraps only whole, literal note names in prose (at most 5 links, from at most 40 candidate names that occur in the section; never inside code, links, embeds, URLs or HTML). Suggest tags adds only tags the note does not have, to its `tags:` list (inline or YAML list, tolerant of comments and CRLF).
+- **Respects exclusions**: a note in an excluded folder, and Excalidraw notes, get no Quick Actions. Without a Smart Assist provider on a Mac with the on-device model, Quick Actions (tags included) run on-device; text above the on-device limit is declined rather than cut. Where neither exists (no provider and no on-device model), every action is disabled and labelled "(needs a model)".
+
+### Smart Assist
+
+- **Settings tab** renamed from Automatic to **Smart Assist Features**. On by default: Smart Assist, TL;DR, Edit summaries, Quick actions, Chat titles, Note suggestions, Tag suggestions, Risky edit warning (Context ranking exists in settings, defaults on and is hidden because it is not built).
+- **TL;DR** expands above replies longer than 1,200 characters (summary in one or two sentences, up to 450 characters).
+- **Chat titles**: new auto-saved chats get a 3 to 6 word sentence-case title (at most 48 characters) that names the topic of the first request; it is first generated by rules from the typed text (greetings and Markdown stripped, "New chat discussion" when nothing is usable) and then replaced by a Smart Assist title when one arrives. A model title that answers the request in the first person, names OWLA Butler uninvited or repeats the reply is discarded. Automatic titles keep the chat evictable; a rename protects it.
+- **Note suggestions**: up to three short suggestions for the open note in an empty chat, based on the note's title and first 4,000 characters; they run only when the open note changes, not on every save, survive focusing OWLA, and click through (OWLA's own leaf no longer clears them on mousedown).
+- **Engine choice.** By default Smart Assist uses only Apple Intelligence's on-device model where available, including Tag suggestions and Quick Actions. If you choose a **Smart Assist provider** (none by default), with a model and effort in settings, it handles every Smart Assist model request, even on a supported Mac, and there is no silent retry on another engine. Without either, features do nothing. **Automatic** picks a low-cost, low-effort model among compatible connected providers. The risky-edit warning and context ranking never use the on-device model.
+- **Gemini and Siri AI cannot be the Smart Assist provider.** Antigravity can search the web before OWLA gets a permission request, and Siri AI's other model is Private Cloud Compute, which Smart Assist never uses (Apple refuses it to apps not launched from Terminal.app).
+- **Isolation.** Smart Assist has no vault tools and no web search, runs in private sessions independent of chat, uses one request at a time (single-flight; the queue releases 60 s after a request started if its work never settles), cancels on disconnect and on turning a feature off, rejects mismatched provider routes, and spawns nothing for a cancelled provider start. Text for the on-device model is bounded to 2,600 bytes; for providers, 16,000 characters. It never falls back to a paid provider on its own and adds nothing to chat history.
+- Turning the Smart Assist master switch off also hides the risky-edit warning on cards, although the warning itself uses no model.
+
+### Image search
+
+- Off by default; desktop only; enabling it shows a privacy notice (search terms and IP address reach Openverse and Wikimedia Commons). Settings: **Image search**, **Image folder** (empty = Obsidian's attachment folder; resolved case-insensitively to the real folder; refuses excluded folders) and **Include NonCommercial and NoDerivatives images** (off: public domain, CC0, CC BY, CC BY-SA only; on: "Also show images whose licences forbid commercial use or sharing edited versions", with a reminder to check the licence before selling or publishing).
+- New tools `search_images` and `propose_image`. Up to 12 results per search. The model sees titles, creators and licenses, never download addresses. Only `api.openverse.org`, `commons.wikimedia.org`, `upload.wikimedia.org` and `thumb.wikimedia.org` are contacted.
+- PNG, JPEG, WebP and GIF only, up to 10 MB, checked by content; SVG refused; search JSON is capped at 2 MB; 20 s request timeout.
+- The note gets an embed with an attribution line (title, creator, license, source) through a normal review card; nothing is saved until you accept; Undo moves the image to the trash. Targets other than Markdown are refused (Canvas, Base). Windows-reserved image names (COM0, LPT0) are handled. Staged image bytes are freed at the end of each turn unless a pending edit uses them.
+
+### Welcome dialog
+
+- Five pages: How OWLA works, Usage limits, Data and privacy, Smart Assist (with the Smart Assist model and the Enable, TL;DR and Edit summaries switches) and What's new in 5.0. Opens on first install and after major or minor updates (not patches); on an update it opens on the What's new page. **General → Show what's new after updates** turns it off for updates; command **Show welcome and what's new** reopens it. One fixed height on every page; the closing control row is one footer row.
+
+### Motion
+
+- **Word-by-word reveal.** Streamed text is revealed word by word, paced by animation frame, and a provider that sends its reply in large blocks (or not streamed at all) gets the same reveal; at the end the remaining words finish at about 25 ms a word and never more than 1.2 s after the reply ended, before the Markdown render takes over. With Reduce motion on, text appears at once.
+- **Ink settle**: streamed text comes into focus (0.5 s, 4 px blur to sharp), the "Thinking/Writing" label carries a light sweep (1.9 s loop), note suggestions rise in staggered, new user messages, edit cards and change rows rise once. The stream dot pulse is unchanged. **General → Reduce motion** turns every OWLA animation off for OWLA alone; the system setting is always respected, including the Home screen's rise and the stream label gradient.
+
+### Settings defaults
+
+- **Diff view** defaults to **Highlights in editor** on fresh installs; existing settings are kept (before 5.0 the default was None).
+- Word diff and note suggestion row no longer show a hover tooltip; the word diff exposes its summary to screen readers as a description.
+
+### Automatic selection: distilled task router (router v2)
+
+- **What it is.** A small local classifier (an Int8 MLP over hashed n-grams, 4,096 buckets, 15 hidden units) that decides the task type of a message before the regex fast path. It was trained on 7,488 synthetic English and German prompts: 11,296 were generated by Qwen2.5-7B-Instruct, 10,468 were labelled by Mistral-7B, and the 7,488 where the label matched the intended category were kept (about 71.5%). No vault or chat content was used. No model weights are downloaded; the weights are in the code (`src/distilled-router.ts`).
+- **When it is used.** When its confidence is at least 0.65 (checked in code, `DISTILLED_MIN_CONFIDENCE`), its task type replaces both the regex fast path and Apple's on-device classifier. Below that, macOS falls back to Apple's model as before. Where there is no on-device model (Windows, Linux), the distilled guess replaces the regex fallback even at low confidence. **Thorough** mode keeps the old path.
+- **Tools decision.** Its own tools output is not trusted (it says yes almost always); the existing calibration keeps tools only for vault-directed requests.
+- **Measured (router thread's scoring, 108 held-back English and German prompts, not used in training; relayed by the coordinator, not re-run here).**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Task type right, macOS | 65.7% | 82.4% |
+| Task type right, Windows and Linux | 50.0% | 80.6% |
+| German prompts right, macOS | 52.4% | 76.2% |
+| German prompts right, Windows and Linux | 38.1% | 76.2% |
+| Edit requests missed (of 26), macOS | 9 | 4 |
+| Edit requests missed (of 26), Windows and Linux | 20 | 4 |
+| Tool decision right, macOS | 83.3% | 88.0% |
+| Tool decision right, Windows and Linux | 78.7% | 88.9% |
+
+  It is used only when confident, about 80% of requests; `main.js` grows by about 90 KB. An earlier independent scoring of the first 108-prompt run (the 2026-12-16 assessment) put the baseline RC at 59.3% on macOS with Apple's model, and the 10,468-prompt Colab run's own held-out accuracy (91.0%) was measured on its own data, so quote only the table above and state it as a 108-prompt result. The earlier Colab claims (98% held-out, "100% adversarial") were training accuracy and are not to be used.
+
+### Chat context, routing and search
+
+- **German.** Short German (and English) imperative edits ("lösch den Absatz", "mach aus … ", "schreib … um") are treated as edits, not lookups, when a note is open. Vault search finds parts of compound words: a term of 6 or more characters inside a word at least 4 characters longer counts as a hit, always scoring below a whole-word match ("Diagramm" finds "Flussdiagramme"; "function" does not match "malfunction").
+- **Codex models.** A saved Codex model the live catalogue no longer lists maps to the newest listed version of its family, instead of falling back to the costliest default. Applies to manual choices and automatic selection.
+
+### Providers and stability
+
+- **OpenCode** waits (up to 16 × 250 ms) for the model catalogue a fresh 2.5 server answers empty, and a cancelled start writes nothing and spawns nothing.
+- **Hermes** stops a stale private gateway before connecting (the gateway can idle for up to 10 minutes and ignore the new endpoint), so its note tools survive a reconnect; a cancelled start writes nothing.
+- A disconnecting automatic or fallback provider no longer overwrites the primary provider or leaves a stale active provider; automatic retry and escalation keep Hermes models.
+- Pending edits survive reload; a failed save keeps staged images; accepting images with the same title no longer collides in the attachment folder.
+
+### Privacy and docs
+
+- PRIVACY.md (effective 14 December 2026) and README now describe Smart Assist's separate requests, image search destinations, the welcome dialog and the Smart Assist Features tab. The note that "nothing is sent until you press Send" no longer holds because Smart Assist can make separate requests.
+
+### Measured figures
+
+All numbers come from the stress and usability screening of 16 December 2026 (report: "OWLA 5.0 usability and stress screening"), unless noted. They were measured on macOS, in a throwaway vault of 5,005 generated notes (25 areas, 200 topics) plus notes of 200 KB, 1 MB, 5 MB and 20,000 lines, with a simulator replacing the provider (so no AI usage was spent). The test window stayed in the background; paint and compositing were not measured, so these figures cover the work OWLA does, not how smooth the screen looks.
+
+| Measure | 4.0 / main | 5.0 RC | Conditions |
+| --- | --- | --- | --- |
+| Messages kept when a chat is reopened | last 6, each cut at 6,000 characters | up to 200, each up to 50,000 characters | A 20-turn chat used to come back with its last 3 exchanges |
+| Longest pause while streaming a 20,000-character reply | 266 ms | 132 ms | **One run**, fresh chat, same machine; not repeated, do not generalize |
+| Longest stall, 20,000-character reply with 16,000 elements already in the chat | not measured | 23 to 63 ms | Two stalls of 0.7 s and 1.1 s in about 25 replies were not reproduced and occurred only while other jobs loaded the Mac |
+| Send, then Stop | 0 stuck, 0 errors | 0 stuck, 0 errors | 50 scripted plus 30 clicked cycles (80 total; the report text elsewhere says 75), both builds |
+| @-mention search | not in 4.0 | 1.2 ms per keystroke | 5,005 notes; composer 1.2 ms per key |
+| Word diff of a 5 MB note | not in 4.0 | 17 ms (one change), 132 ms (many changes) | |
+| Style and layout time per frame | 0.68 ms with the new `:has()` CSS rules | 0.49 ms after the fix | 16,000 chat elements; fix commit `21451ee` replaced the rules with child-only selectors and a sidebar class. The 0.49 figure is the report's comparison value; both are sub-millisecond, so do not present this as a user-visible speedup |
+| Compound-word search | 2 misses of 28 queries | 0 misses | 81 notes (57 real, 24 German school notes), 28 hand-judged queries; top-1 92.9% to 100%, all of the gain from 2 German compound queries |
+| Tests at RC `8a3ad64` | | 1,234 tests: 1,223 passed, 0 failed, 11 skipped | Linux, as root; skipped tests are macOS/Windows-only or need non-root. Not a release verification |
+
+Do not use: the "morning freeze" (1 to 3 s, test artifact: the harness raised the window), the "−53% broken edits" and "+8.7% strong matches" claims from the Colab experiment (not measured, dropped) or the Colab router's 98%/100% claims (training accuracy).
+
+### Fixed (from bug screening, 16 December)
+
+- Edit and resend entered a hidden replace mode that deleted a later message's turns (high). Renaming, moving or deleting a note with a pending edit left it stuck (also on `main`). Note suggestions could not be clicked. The Gemini and Hermes model picker showed "No results found" (also on `main`). New chat while a reply streamed left "Stopping previous turn…" forever. Saved chats over 100 KB vanished. With Keep chat history off, Save chat claimed to save new turns. A symlink to `node_modules` was committed into the RC (removed).
+- Minor: tag suggestions with an empty `tags:` line or CRLF lists, Copy Markdown with two code fences, no risky-edit warning on Excalidraw, mention list fixes, Excluded-folders refresh, reply timing reset on retry, per-note stale timers.
+- UI screening: the closed history panel was keyboard-reachable (now `visibility: hidden`); cramped reply tables; Reduce motion gaps (Home rise, tool-block chevron, Scroll to latest); the welcome dialog changed height on each page; toolbar double focus rings.
+- Chat title limit, history focus after rename, native button semantics for recent chats, New chat confirmation dismissed when the reply ends, preserved reasoning effort in the model picker.
+
+### Known limits
+
+- Everything above was checked in a throwaway vault on macOS with a simulated provider or Gemini, by screenshots and code review. Real Codex, OpenCode, Claude Code and Hermes tool turns, Windows behaviour (COM0 names, case folding, npm shims) and how native macOS menus and focus rings look on screen were not verified in this entry; TESTING.md holds the release checks.
+- One reply can stage edits in about 20 notes at most (40-tool-call cap), and a failed reply drops the edits it staged (same on `main`).
+- Each reply keeps a copy of the open note for Insert at cursor and Append to note: with a 5 MB note open, +5 MB heap per reply (10 replies: +50 MB, freed on New chat; same on `main`).
+- The risky-edit check runs synchronously when a card is drawn: 44 ms for a 1 MB note, 224 to 277 ms for 5 MB.
+- Case-alias paths skip live previews and stale checks on macOS and Windows.
+- A word count counts list markers; "@uni" does not match "Ünïcödé"; at 320 px in the Typewriter theme "Accept all" and "Decline all" wrap onto two lines.
+
 ## 4.0.0
 
 Adds Google Gemini through the Antigravity CLI and brings each provider in line with the provider terms review of 2026-12-12. Settings migrate automatically.

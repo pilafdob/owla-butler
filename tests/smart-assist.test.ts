@@ -23,21 +23,21 @@ for(const key of keys)test('routing matrix for '+key,()=>{
  for(const provider of ['',...PROVIDER_IDS,'automatic'] as const)
  for(const master of [true,false])
  for(const enabled of [true,false]){
-  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions'].includes(key);
+  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions','tagSuggestions'].includes(key);
   const remote=['','siri','gemini'].includes(provider)?null:provider;
   assert.equal(chooseSmartAssistEngine(key,platform,available,{...DEFAULTS,smartAssist:master,[key]:enabled,smartAssistProvider:provider}),
-   !master||!enabled?null:local?'system':remote);
+   !master||!enabled?null:provider?remote:local?'system':null);
  }
 });
 const request={instructions:'Summarize',text:'🌳'.repeat(10000),signal:new AbortController().signal,maxChars:4};
-test('health miss uses selected provider with no tools, images or web and caps both directions',async()=>{
+test('override skips device checks with no tools, images or web and caps both directions',async()=>{
  const calls:string[]=[];
  let options!:ProviderRunOptions;
  const bridge={id:'codex',run:(o:ProviderRunOptions)=>{options=o;return {text:' answer '};}} as unknown as ProviderBridge;
- const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>true,
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>assert.fail('device probe'),
   resolve:async engine=>{calls.push(engine);return engine==='system'?null:{bridge,model:'small',effort:'low',executable:'',cwd:''};}},'darwin');
  assert.equal(await assist.run('tldr',request),'answ');
- assert.deepEqual(calls,['system','codex']);
+ assert.deepEqual(calls,['codex']);
  assert.deepEqual([options.tools,options.images,options.web],[[],[],false]);
  await assert.rejects(options.tool('read_note',{}));
  assert.equal(options.text.length,16000);
@@ -49,6 +49,7 @@ test('refuse PCC substitution, skip disabled requests and cancel unresponsive wo
  const assist=new SmartAssist({settings:()=>({...DEFAULTS,tldr:false}),supported:()=>true,
   resolve:async()=>({bridge,model:'system',effort:'',executable:'',cwd:''})},'darwin');
  assert.equal(await assist.run('tldr',request),null);
+ assert.equal(await assist.run('tagSuggestions',request),null);
  assert.equal(runs,0);
  const cancel=new AbortController();
  const stalled=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:()=>new Promise(()=>cancel.abort())},'darwin');
@@ -73,6 +74,9 @@ test('suggested edits preserve properties, body and snapshot',()=>{
  assert.equal(suggestionEdit('title','A.md','Body',title).after,'# New\n\nBody');
  const tags=suggestion('tags','#a, #a #school/math #123 #münchen ![[unsafe]]');
  assert.equal(tags,'#a #school/math #münchen');
+ // A model that echoes the note gives no tags; a short unmarked line still counts.
+ assert.equal(suggestion('tags','# Harbour cleanup\n\n## Plan\nWe meet at the pier at 9:00.'),'');
+ assert.equal(suggestion('tags','harbour volunteering'),'#harbour #volunteering');
  assert.equal(suggestionEdit('tags','A.md',before,tags).after,before+'\n\n'+tags);
 });
 test('note suggestion prompt includes the title and at most 4000 Unicode characters',()=>{
@@ -99,7 +103,7 @@ test('deadlines stop both local and provider calls including queued work',async 
  for(const local of [true,false]){
   let count=0;
   let active!:AbortSignal;
-  const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>local,
+  const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:local?'':'codex'}),supported:()=>local,
    resolve:(_,signal)=>{active=signal;count++;return new Promise(()=>{});}},'darwin');
   const first=assist.run('tldr',request),queued=assist.run('tldr',request);
   await Promise.resolve();
@@ -204,33 +208,40 @@ test('note suggestion requests are aborted when the active note changes',async t
  assert.equal(signal.aborted,true);
 });
 
-test('quick action suggestions only stage deferred batches on click and skip excluded notes',async()=>{
- const {ButlerView}=await loadMain();
- const batches:any[]=[];
- const butler={prefs:{...DEFAULTS,smartAssistProvider:'codex'},allowedNote:(path:string)=>path==='A.md',assist:{run:async()=> '#math'},
-  applyProvisional:async(batch:unknown)=>batches.push(batch)};
- const view=new ButlerView({app:{}},butler);
- view.feed=new ElementStub();view.scrollToLatest=()=>{};view.renderPendingEdits=()=>{};view.showEditCard=()=>{};
- butler.prefs.smartAssistProvider='';
- view.quickAction('tags','A.md','Body','',0);
- butler.prefs.smartAssistProvider='codex';
- view.quickAction('tags','B.md','secret','',0);
- view.quickAction('tags','A.md','Body','',0);
- await Promise.resolve();
- assert.equal(view.feed.children.length,1);
- assert.equal(batches.length,0);
- view.feed.children[0].children.at(-1).children[0].onclick();
- await Promise.resolve();
- assert.equal(batches[0].deferred,true);
- assert.equal(batches[0].edit.after,'Body\n\n#math');
- assert.deepEqual(view.history,[]);
-});
-
 test('a provider mismatch cannot silently send text to another bridge',async()=>{
  let runs=0;
  const bridge={id:'claude',run:()=>{runs++;}} as unknown as ProviderBridge;
  const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>false,
   resolve:async()=>({bridge,model:'other',effort:'low',executable:'',cwd:''})});
  assert.equal(await assist.run('tagSuggestions',request),null);
+ assert.equal(await assist.run('tagSuggestions',request),null);
  assert.equal(runs,0);
+});
+
+test('tags and Quick Actions stop on a failed local check without trying a provider',async()=>{
+ const calls:string[]=[];
+ const assist=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:async engine=>{calls.push(engine);return null;}},'darwin');
+ for(const key of ['tagSuggestions','quickActions'] as const)assert.equal(await assist.run(key,request),null);
+ assert.deepEqual(calls,['system','system']);
+});
+test('a provider deselected during connection gets no input',async()=>{
+ const prefs={...DEFAULTS,smartAssistProvider:'codex' as const} as typeof DEFAULTS;
+ let sent=false;
+ const assist=new SmartAssist({settings:()=>prefs,supported:()=>false,resolve:async()=>{
+  prefs.smartAssistProvider='';
+  return {bridge:{id:'codex',run:()=>{sent=true;}} as never,model:'small',effort:'',executable:'',cwd:''};
+ }},'darwin');
+ assert.equal(await assist.run('tagSuggestions',request),null);
+ assert.equal(sent,false);
+});
+test('complete quick edits keep longer replies and refuse over-limit output instead of clipping it',async()=>{
+ const text='line '.repeat(250).trim();
+ const bridge={id:'codex',run:()=>({text})} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>({...DEFAULTS,smartAssistProvider:'codex'}),supported:()=>false,
+  resolve:async()=>({bridge,model:'small',effort:'low',executable:'',cwd:''})},'linux');
+ const limits:number[]=[];
+ const input={...request,text:'input',overflow:(size:number)=>limits.push(size)};
+ assert.equal(await assist.run('quickActions',{...input,maxChars:2000}),text);
+ assert.equal(await assist.run('quickActions',input),null);
+ assert.deepEqual(limits,[0]);
 });

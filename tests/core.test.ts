@@ -385,3 +385,12 @@ test('stripFence preserves separate fenced blocks',()=>{
  assert.equal(stripFence(reply),reply);
  assert.equal(stripFence(reply.replace(/\n/g,'\r\n')),reply.replace(/\n/g,'\r\n'));
 });
+
+test('only absent data starts with editor highlights',async()=>{
+ const {readSettings,migrateSettings}=await import('../src/core');
+ for(const read of [readSettings,migrateSettings]){
+  for(const absent of [null,undefined])assert.equal(read(absent).diffView,'highlights');
+  for(const existing of [{},{schemaVersion:3},{platforms:{mac:{}}}])assert.equal(read(existing).diffView,'none');
+  for(const diffView of ['none','split','highlights'])assert.equal(read({diffView}).diffView,diffView);
+ }
+});

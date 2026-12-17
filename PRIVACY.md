@@ -22,7 +22,7 @@ OWLA does not upload your whole vault. Smart Assist can make separate requests w
 
 ## Smart Assist
 
-Smart Assist is on by default. Disable it or individual features under **Settings → OWLA Butler → Smart Assist Features**. On supported Macs, light features use Apple Intelligence’s on-device system model when available. Elsewhere they require a separately selected Smart Assist provider. No provider is selected by default. Tag suggestions always require a provider.
+Smart Assist is on by default. Disable it or individual features under **Settings → OWLA Butler → Smart Assist Features**. By default, Smart Assist uses only the Apple on-device model where available, including for tag suggestions and Quick Actions. If you choose a Smart Assist provider, it handles all Smart Assist model requests, even on supported Macs.
 
 If you choose a provider, it can receive bounded reply text for follow-ups and summaries and edit reasons and diff excerpts when review cards appear, including restored pending changes. Note suggestions send the open note's title and first 4000 characters. Editor Quick Actions can send a section, selection or note text, including unsaved edits. **Automatic** chooses among compatible connected providers. Their terms and usage limits apply. Smart Assist has no vault tools or web search, never uses Private Cloud Compute and does not add requests to chat history.
 
