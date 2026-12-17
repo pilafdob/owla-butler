@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {quickEdit,quickMenu,quickPrompt,linkCandidates,addLinks,isGerman,changedNote,type QuickMenu} from '../src/quick-actions';
+import {checklist,quickEdit,quickMenu,quickPrompt,linkCandidates,addLinks,isGerman,changedNote,type QuickMenu} from '../src/quick-actions';
 import {quickActions,type QuickAction} from '../src/smart-assist';
 
 const yaml={parse:JSON.parse,stringify:JSON.stringify};
@@ -90,4 +90,16 @@ test('spelling correction retains Markdown and rejects stripped structure',()=>{
  const text='## Heading\n- **Ths** [[Note]]';
  assert.equal(edit('fix',text,text.replace('Ths','This')),text.replace('Ths','This'));
  assert.throws(()=>edit('fix',text,'Heading\nThis Note'),/changed Markdown/);
+});
+
+test('to-do extraction reads the checklist shapes small models write',()=>{
+ // Seen live from Siri AI: the task inside the brackets instead of after them.
+ assert.equal(checklist('- [ Book the skip. ]\n- [Email the photos]\n- [ ] Call Anna\n1. Plain numbered\n- [[Note]] read it'),
+  '- [ ] Book the skip.\n- [ ] Email the photos\n- [ ] Call Anna\n- [ ] Plain numbered\n- [ ] [[Note]] read it');
+ assert.equal(checklist('- [x] done\n- [ ]\n- NONE\nNONE\nprose line'),'');
+});
+test('spelling fix keeps each line ending instead of adding hard line breaks',()=>{
+ // Seen live from Siri AI: two trailing spaces added to every line of the section.
+ assert.equal(edit('fix','# A\nTeh cat\nis here\n','# A  \nThe cat  \nis here',undefined,5),'# A\nThe cat\nis here\n');
+ assert.equal(edit('fix','# A\nline one  \nline too\n','# A\nline one\nline two',undefined,5),'# A\nline one  \nline two\n');
 });

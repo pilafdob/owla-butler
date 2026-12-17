@@ -102,8 +102,11 @@ export function quizPairs(value:string){
 }
 export function checklist(value:string){
  return value.split(/\r?\n/).flatMap(line=>{
-  const task=line.trim().match(/^[-*] +\[ \] +(.+)$/)?.[1];
-  return task?['- [ ] '+task]:[];
+  const item=line.trim().match(/^(?:[-*+]|\d+[.)]) +(.+)$/)?.[1]?.trim();
+  if(!item||/^\[[xX]\]/.test(item))return [];
+  // Small models also write "- [Task]" or "- [ Task ]" instead of "- [ ] Task".
+  const task=(item.match(/^\[ ?\] +(.+)$/)?.[1]??item.match(/^\[\s*([^\][]+?)\s*\]$/)?.[1]??item).trim();
+  return /\p{L}/u.test(task)&&!/^\[\s*\]$|^none\.?$/i.test(task)?['- [ ] '+task]:[];
  }).join('\n');
 }
 
@@ -125,7 +128,12 @@ export function quickEdit(action:QuickAction,source:QuickInput,value:string,yaml
    (selected&&before.slice(start,to)!==selection))throw Error(changedNote);
   const old=before.slice(start,to);
   const wrapped=value.trim().match(/^```(?:markdown|md)?\r?\n([\s\S]*?)\r?\n```$/i);
-  const text=(wrapped&&!old.trim().startsWith('```')?wrapped[1]:value).trim().replace(/\r?\n/g,nl);
+  let text=(wrapped&&!old.trim().startsWith('```')?wrapped[1]:value).trim().replace(/\r?\n/g,nl);
+  if(action==='fix'){
+   // Keep each line's own line ending: a model that adds two trailing spaces adds hard line breaks.
+   const was=old.trim().split(/\r?\n/),now=text.split(nl);
+   if(was.length===now.length)text=now.map((line,i)=>line.replace(/[ \t]+$/,'')+was[i].match(/[ \t]*$/)![0]).join(nl);
+  }
   if(!text)throw Error('No replacement returned.');
   if(action==='fix'&&markdownShape(old.trim())!==markdownShape(text))throw Error('The correction changed Markdown. Try a smaller selection.');
   if(action==='table'&&(!isList(old)||tableAt(text,0)?.text!==text||text.split('\n').length<3))throw Error('Expected a Markdown table.');

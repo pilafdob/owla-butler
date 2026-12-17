@@ -68,6 +68,13 @@ test('German edit requests count as writes for routing',()=>{
  assert.ok(germanWriteIntent('korrigiere das bitte',true));
  assert.equal(germanWriteIntent('Was bedeutet amare?'),false);
  assert.equal(germanWriteIntent('korrigiere das bitte',false),false);
+ // Seen live: these reached a free lookup model without vault tools.
+ assert.ok(germanWriteIntent('Bitte formuliere den Abschnitt Open points als Aufgabenliste mit Checkboxen um.'));
+ assert.ok(germanWriteIntent('Mach aus dem Abschnitt eine Aufgabenliste.'));
+ assert.ok(germanWriteIntent('Wandle die Liste in eine Tabelle um.'));
+ assert.ok(germanWriteIntent('Kannst du den Absatz umformulieren?',true));
+ assert.equal(germanWriteIntent('Wie formuliert man eine Hypothese?',true),false);
+ assert.equal(germanWriteIntent('Wie füge ich eine Tabelle ein?',true),false);
  const task=calibrateTask({difficulty:3,kind:'synthesis',tools:false,effort:'medium'},'füge die Vokabeln zur Liste hinzu',{attachments:[],activeNote:true,selections:0,recentMessages:0,previousImages:0,previousPdfs:0,webSearch:false});
  assert.equal(task.writes,true);
 });

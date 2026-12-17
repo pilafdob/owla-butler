@@ -491,7 +491,7 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 #faq details:last-child { border-bottom: 1px solid var(--line); }
 #faq summary { cursor: pointer; font-weight: 600; padding: 16px 0 16px 26px; min-height: 44px; list-style: none; position: relative; }
 #faq summary::-webkit-details-marker { display: none; }
-#faq summary::before { content: ""; position: absolute; left: 4px; top: 1.45em; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); rotate: -45deg; translate: 0 -50%; }
+#faq summary::before { content: ""; position: absolute; left: 4px; top: 1.45em; top: calc(16px + .5lh); width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); rotate: -45deg; translate: 0 -50%; }
 #faq details[open] summary::before { rotate: 45deg; }
 :root[data-motion="full"] #faq summary::before { transition: rotate .15s; }
 #faq details p { color: var(--muted); }
