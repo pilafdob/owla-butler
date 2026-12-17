@@ -265,6 +265,10 @@ test('automatic titles clean the first request and ignore assistant introduction
  assert.equal(suggestedChatTitle('“**Review Garden Plans**.”','Can you review my garden plans?',bad),'Review garden plans');
  assert.equal(suggestedChatTitle('OWLA Butler setup','Install the plugin',bad),'');
  assert.equal(suggestedChatTitle('OWLA Butler setup','Install OWLA Butler',bad),'OWLA Butler setup');
+ // Seen live with Siri AI: an invented topic that shares no word with the chat is dropped.
+ assert.equal(suggestedChatTitle('Monthly subscription price','What does the plan cost in total?','The plan’s listed costs total 335 (currency not specified).'),'');
+ assert.equal(suggestedChatTitle('Garden plan total cost','What does the plan cost in total?','The plan’s listed costs total 335.'),'Garden plan total cost');
+ assert.equal(suggestedChatTitle('Budget table with totals','Turn the budget into a table','Changed the budget list to a table.'),'Budget table with totals');
  assert.equal(suggestedChatTitle('Here is your summary','Review my draft','Sure! Here is your summary.'),'');
  for(const input of ['Hi','OK','Project plan','A long discussion about internationalization practices']){
   const result=title(input);
