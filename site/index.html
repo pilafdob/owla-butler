@@ -743,12 +743,13 @@
 <section id="tour" class="section alt">
   <div class="wrap">
     <h2>Screenshots from a real vault</h2>
-    <p class="section-lede">Captured in Obsidian with a demo vault. The video is the same flow as the demo above, recorded for real.</p>
+    <p class="section-lede">Captured in Obsidian with a demo vault. The video is a short tour of 5.0, recorded for real.</p>
     <div class="tour">
       <div class="tour-tabs" role="tablist" aria-label="Features">
-        <button type="button" role="tab" id="tt-video" aria-selected="true" tabindex="0"><b>Watch it</b><span>Ask, see the change highlighted, Accept. 21 s.</span></button>
+        <button type="button" role="tab" id="tt-video" aria-selected="true" tabindex="0"><b>Watch it</b><span>Replies, reviewed edits, Quick Actions and Smart Assist. 34 s.</span></button>
         <button type="button" role="tab" id="tt-chat" aria-selected="false" tabindex="-1"><b>Chat with the open note</b><span>Unsaved text and your selection included.</span></button>
         <button type="button" role="tab" id="tt-review" aria-selected="false" tabindex="-1"><b>Review every edit</b><span>Removed lines red, added lines green.</span></button>
+        <button type="button" role="tab" id="tt-quick" aria-selected="false" tabindex="-1"><b>Quick Actions</b><span>Right-click for a small window of its own.</span></button>
         <button type="button" role="tab" id="tt-attach" aria-selected="false" tabindex="-1"><b>Attach files</b><span>Images, PDFs, Office and OpenDocument.</span></button>
         <button type="button" role="tab" id="tt-search" aria-selected="false" tabindex="-1"><b>Search the vault</b><span>Answers cite exact note paths.</span></button>
         <button type="button" role="tab" id="tt-model" aria-selected="false" tabindex="-1"><b>Model and effort</b><span>The list comes from your provider.</span></button>
@@ -760,7 +761,7 @@
           <figure>
             <div class="frame">
               <video class="demo-video" muted loop playsinline controls preload="none" poster="media/demo-poster.png" width="960" height="640"
-                     aria-label="Demo, 21 seconds, no sound: the user asks OWLA to change the open note, the proposed change is highlighted in the note, the user clicks Accept and the note keeps the new text.">
+                     aria-label="Demo, 34 seconds, no sound: Smart Assist suggests questions for the open note; OWLA answers a question about the note with automatic model selection; it stages a budget table, shown as a diff, and the user accepts it; a Fix spelling and grammar Quick Action opens in its own window and is accepted; Find dates and deadlines and Quiz me open as read-only windows.">
                 <source src="media/demo.mp4" type="video/mp4">
               </video>
             </div>
@@ -774,6 +775,10 @@
         <div role="tabpanel" aria-labelledby="tt-review" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/02-review.png" width="1200" height="800" loading="lazy" alt="A proposed note edit under review: the old budget lines struck through in red in the editor above the new table, with Accept, Decline and View diff in the chat"></div>
           <figcaption>Changes are applied provisionally and shown in the editor. <strong>Accept</strong> keeps them, <strong>Decline</strong> restores the snapshot, <strong>View diff</strong> shows the exact Markdown. Moves, renames and deletions go through the same review.</figcaption></figure>
+        </div>
+        <div role="tabpanel" aria-labelledby="tt-quick" class="tour-panel" hidden>
+          <figure><div class="frame"><img src="media/08-quick-actions.png" width="1200" height="800" loading="lazy" alt="A Fix spelling and grammar Quick Action window over a note: two typos in the selected paragraph struck through in red with the corrections in green, and Accept, Decline and View diff below"></div>
+          <figcaption>Right-click a selection or a note and open <strong>OWLA Quick Actions</strong>. Each action opens its own window next to the text. Answers can be copied or inserted; changes wait in a review card like any other edit.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-attach" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/03-attachments.png" width="1200" height="800" loading="lazy" alt="An attached garden sketch image in the OWLA Butler chat, with the answer comparing the sketch to the plan in the open note"></div>

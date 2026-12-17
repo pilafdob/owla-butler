@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="OWLA Butler proposing an edit to the open note in the Obsidian sidebar: the change is highlighted in the note, then accepted from the chat" width="720">
+  <img src="assets/demo.gif" alt="A tour of OWLA Butler 5.0 in Obsidian: Smart Assist question suggestions, an answer with automatic model selection, a staged budget table shown as a diff and accepted, and Quick Action windows for spelling, dates and a quiz" width="720">
 </p>
 
 OWLA Butler is a native Obsidian AI assistant sidebar (AI chat for your notes) that runs on an assistant CLI you already installed and signed in to — **Codex**, **Claude Code**, **Gemini** (through Google's Antigravity CLI), **OpenCode** or **Hermes Agent**. There are no chat modes to pick and no separate OWLA account: it reuses your existing login, models and plan limits. Every change it proposes is applied provisionally and waits for your **Accept** or **Decline**.
