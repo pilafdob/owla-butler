@@ -259,6 +259,8 @@ test('automatic titles clean the first request and ignore assistant introduction
  assert.equal(title('# Compare [[Notes|drafts]] with [published posts](https://example.org).'),'Compare drafts with published posts');
  assert.equal(title('Sure! I am OWLA Butler. Review `weekly` sales!'),'Review weekly sales');
  assert.equal(title('Plan the garden for next summer and fall'),'Plan the garden for next summer');
+ assert.equal(title('What is the budget and the colour palette in this note?'),'What is the budget');
+ assert.equal(title('Schreib eine kurze Mail an den und die'),'Schreib eine kurze mail');
  assert.equal(suggestedChatTitle(bad,'Who are you?',bad),'');
  assert.equal(suggestedChatTitle('“**Review Garden Plans**.”','Can you review my garden plans?',bad),'Review garden plans');
  assert.equal(suggestedChatTitle('OWLA Butler setup','Install the plugin',bad),'');

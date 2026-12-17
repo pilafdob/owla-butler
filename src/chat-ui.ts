@@ -80,9 +80,12 @@ function topic(value:string){
  return plainTitle(value).replace(/^(?:(?:hi|hello|hey|sure|of course|i am owla butler|i['’]m owla butler|please|(?:can|could|would) you)\b[\s,.!?:–—-]*)+/i,'')
   .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
 }
+const DANGLING_TITLE_WORD=/^(?:a|an|the|and|or|but|of|to|in|on|at|for|with|by|from|into|about|as|my|your|this|that|der|die|das|den|dem|des|ein|eine|einen|einem|einer|und|oder|aber|mit|von|zu|zum|zur|im|am|an|auf|für|aus|bei|mein|meine|dein|deine)$/i;
 function sentenceTitle(text:string){
  const words=text.split(' ').filter(word=>/[\p{L}\p{N}]/u.test(word)).slice(0,6);
  while(words.length>1&&words.join(' ').length>48)words.pop();
+ // A cut title must not end on a dangling article, conjunction or preposition ("…budget and the").
+ while(words.length>3&&DANGLING_TITLE_WORD.test(words.at(-1)!.replace(/[^\p{L}]+$/u,'')))words.pop();
  if(words.length<3)return '';
  const title=words.map((word,i)=>{
   if(/^owla$/i.test(word))return 'OWLA';

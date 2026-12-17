@@ -85,9 +85,15 @@ test('cleanup skips invalid names, mismatches, malformed files, other extensions
  const invalid=put(fields,now,'a'.repeat(36)),mismatch=put({...fields,id:randomUUID()}),broken=put({...fields,messages:[null]});
  const other=join(folder,randomUUID()+'.txt'),outside=join(root,'outside.json'),id=randomUUID(),link=join(folder,id+'.json');
  const data=JSON.stringify({...fields,id,title:'Outside',messages:[]});
- writeFileSync(other,data);writeFileSync(outside,data);symlinkSync(outside,link);
+ writeFileSync(other,data);writeFileSync(outside,data);
+ // File symlinks need Developer Mode or admin on Windows (EPERM otherwise); keep the rest of the check there.
+ let linked=true;
+ try{symlinkSync(outside,link);}catch(error){
+  if(process.platform!=='win32'||(error as NodeJS.ErrnoException).code!=='EPERM')throw error;
+  linked=false;t.diagnostic('file symlinks unavailable on this Windows host; symlink case not exercised');
+ }
  store.cleanup(7,null,now);
- for(const path of [invalid.path,mismatch.path,broken.path,other,outside,link])assert.ok(existsSync(path));
+ for(const path of [invalid.path,mismatch.path,broken.path,other,outside,...(linked?[link]:[])])assert.ok(existsSync(path));
 });
 
 test('plugin load and registered daily callback clean up using the current open chat',async t=>{
