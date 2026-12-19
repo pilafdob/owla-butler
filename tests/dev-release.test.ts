@@ -3,7 +3,7 @@
 // version fields here (main is bumped only in its release commit).
 import {test} from 'node:test';import assert from 'node:assert/strict';
 // @ts-expect-error -- plain ESM script without type declarations
-import {parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE,RC_BRANCH,CHANGELOG_RULE_FROM} from '../scripts/dev-release.mjs';
+import {devHistory,parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE,RC_BRANCH,CHANGELOG_RULE_FROM} from '../scripts/dev-release.mjs';
 
 const meta=(version:string)=>({base:version,manifest:{version,minAppVersion:'1.14.5'},pkg:{version},versions:{[version]:'1.14.5'}});
 
@@ -76,6 +76,20 @@ test('notes: a preview build says so truthfully and carries the release section'
  assert.throws(()=>devNotes({kind:'preview',tag:'3.9.0-dev',base:'3.9.0',stable:'3.7.2',repo:'o/r',releaseLog:log}),/no "# OWLA Butler 3\.9\.0" section/);
  const stable=devNotes({kind:'stable',tag:'3.7.2-dev.2',base:'3.7.2',stable:'3.7.2',repo:'o/r',releaseLog:log});
  assert.equal(stable.split('\n')[0],STABLE_LINE);
+});
+
+test('an identical dev merge wrapper exposes every inner commit to history checks',()=>{
+ const repo={
+  chain:(from:string,to:string)=>to==='head'?['head','previous']:['rcMerge','direct'],
+  parents:(sha:string)=>sha==='head'?['previous','rcMerge']:sha==='direct'?['previous']:['base'],
+  sameTree:()=>true,sourceOf:()=>null,
+ };
+ assert.deepEqual(devHistory('head','base',repo),['rcMerge','direct','previous']);
+ for(const overrides of [
+  {sameTree:()=>false},
+  {sourceOf:()=>'main'},
+  {parents:(sha:string)=>sha==='direct'?['foreign']:repo.parents(sha)},
+ ])assert.deepEqual(devHistory('head','base',{...repo,...overrides}),['head','previous']);
 });
 
 test('only the exact Updates registration may change main.ts on the dev line',()=>{

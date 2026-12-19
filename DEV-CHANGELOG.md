@@ -6,9 +6,11 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
-### Unreleased
+### 5.0.0-dev.4
 
 - Switch between published developer builds from Settings → Updates. OWLA checks GitHub when the tab opens, verifies the three release assets and reloads after confirmation. Active work blocks installation.
+- Install this first updater build manually if your current version has no Updates tab. Rolling back to an earlier build removes the tab.
+- The release checker now audits each inner commit when GitHub wraps a developer merge with an identical tree.
 
 ### 5.0.0-dev.3
 
