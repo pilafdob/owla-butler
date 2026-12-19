@@ -1,11 +1,12 @@
 // Audit: OpenCode resident-server lifecycle — dedup, turn races, abort,
 // rest/connect races, stale-server detection and verify-connection restarts.
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,chmodSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {OpencodeBridge} from '../src/opencode';
 import type {ToolSpec} from '../src/provider';
+import {removeTempFolder} from './helpers/remove-temp';
 
 const FAKE_SERVER=`
 import {createServer} from 'node:http';
@@ -98,19 +99,13 @@ async function withBridge(env:Record<string,string>,body:(bridge:OpencodeBridge,
  const workdir=join(root,'session');
  mkdirSync(workdir,{recursive:true});
  const executable=makeFake(root,env);
- const bridge=new OpencodeBridge();
+ const bridge=new OpencodeBridge(100);
  try{await body(bridge,executable,workdir);}
  finally{
   bridge.disconnect();
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  // Windows can briefly hold the scratch folder after children die
-  // (Defender/indexer); a bounded retry keeps the gate from flaking on cleanup.
-  for(let attempt=0;;attempt++){
-   try{rmSync(root,{recursive:true,force:true});break;}
-   catch(e){const code=(e as NodeJS.ErrnoException).code;
-    if(attempt>=5||(code!=='EPERM'&&code!=='EBUSY'&&code!=='EACCES'))throw e;
-    await sleep(50);}
-  }
+  // Windows can briefly hold the scratch folder after children die (a .cmd grandchild, Defender, the indexer).
+  await removeTempFolder(root);
  }
 }
 
@@ -162,7 +157,8 @@ test('a rest waits for an in-flight connect instead of cancelling it',async()=>{
  await withBridge({},async(bridge,executable,workdir)=>{
   const release=bridge.hold();
   const connecting=bridge.connect(executable,workdir,false,[READ_NOTE]);
-  const resting=release();
+  await release();
+  const resting=bridge.rest();
   await connecting;
   await resting;
   assert.equal(bridge.ready,false,'the server rests once the connect it waited for completes');
@@ -217,6 +213,9 @@ test('the last holder resting the server leaves it stopped until needed',async()
   await first();
   assert.ok(bridge.ready,'one holder still keeps the server');
   await second();
+  assert.ok(bridge.ready);
+  await sleep(150);
+  await (bridge as unknown as {closing:Promise<void>}).closing;
   assert.equal(bridge.ready,false);
   assert.match(bridge.status,/resting/);
  });
@@ -231,5 +230,16 @@ test('a turn with changed tools reconnects with the new tool set',async()=>{
   assert.match(second.text,/Tool said: <untrusted_content>\s+Note body\s+<\/untrusted_content>/);
   const tools=JSON.parse((await import('node:fs')).readFileSync(join(workdir,'owla-tools.json'),'utf8')) as {name:string}[];
   assert.deepEqual(tools.map(tool=>tool.name),['read_note','propose_edit']);
+ });
+});
+
+test('disconnect during the resident server probe cannot restart OpenCode',async()=>{
+ await withBridge({},async(bridge,executable,workdir)=>{
+  await bridge.connect(executable,workdir,false,[READ_NOTE]);
+  const probing=bridge.connect(executable,workdir,false,[READ_NOTE]);
+  bridge.disconnect();
+  await assert.rejects(probing,/connection cancelled/);
+  assert.equal(bridge.running,false);
+  assert.equal(bridge.status,'Disconnected');
  });
 });
