@@ -14,10 +14,10 @@ import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
-import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
+import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {RouteCooldowns} from './route-cooldowns';
-import {SmartAssist,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
+import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,estimateTokens,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -48,7 +48,7 @@ import {convertFile} from './attachments';
 import {editorDiff,refreshEditorDiff} from './editor-diff';
 import {livePreview,LivePreviews} from './live-preview';
 import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext,type SlashMatch} from './slash-commands';
-import {Organization,OrganizationReview,RemovalReview,decodeMoves} from './organization';
+import {Organization,OrganizationReview,RemovalReview,decodeMoves,type PathMove} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
@@ -67,10 +67,12 @@ import {DevJournal} from './dev-journal';
 import {buildDiagnosticsReport,renderMarkdownReport} from './dev-report';
 import type {DiagnosticsInput,DiagnosticsReport,ProviderDiagnostics,SavedDevSessionMeta} from './dev-types';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
+import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
 const MAX_AUTO_RETRIES=4;
+const OFFER_TTL_MS=30*60_000;
 const CONNECT_FIRST='Choose Connect for this provider in OWLA Butler settings first.';
 /** Updates a change card: its status line and click action; optionally an explicit state, a detail such as the word count, and an Undo action (null removes it). */
 type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null})=>void;
@@ -112,6 +114,13 @@ export default class Butler extends Plugin {
  /** Composer slash commands. Register further commands here. */
  readonly slashCommands=new SlashRegistry(BUILTIN_SLASH_COMMANDS);
  organization!:Organization;
+ upkeep!:UpkeepRunner;
+ upkeepResults:UpkeepResults|null=null;
+ /** Declined upkeep moves (declineKey), kept so a daily run does not ask about them again. */
+ upkeepDeclined:string[]=[];
+ private upkeepTimer:ReturnType<typeof nodeTimeout>|null=null;
+ private upkeepInterval:ReturnType<typeof nodeInterval>|null=null;
+ private upkeepStopped=false;
  private splitSync:Promise<void>=Promise.resolve();
  private pending:EditBatch[] = [];
  /** Downloaded image bytes for pending edits, by vault path. Never persisted. */
@@ -128,6 +137,12 @@ export default class Butler extends Plugin {
  readonly devJournal=new DevJournal();
  /** Providers and models Automatic selection skips for a while after they failed. */
  routeCooldowns=new RouteCooldowns();
+ private offerCache=new Map<ProviderId,{models:ProviderModel[];at:number}>();
+ forgetOffer(provider:ProviderId){this.offerCache.delete(provider);}
+ private rememberOffer(provider:ProviderId,models:ProviderModel[]){
+  if(models.length)this.offerCache.set(provider,{models:[...models],at:Date.now()});
+  else this.forgetOffer(provider);
+ }
 
  /** The provider that serves the next turn. The fallback may override the choice. */
  get activeProvider():ProviderId{
@@ -223,7 +238,7 @@ export default class Butler extends Plugin {
 
  async onload(){
   addIcon('owla-bird',BIRD_ICON);
-  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
+  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.upkeepResults=decodeUpkeepResults(record(previous).upkeepResults,this.prefs.excludedFolders);this.upkeepDeclined=decodeDeclined(record(previous).upkeepDeclined);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
   try {
    this.pending = loadPendingEdits(this.vaultStorage(), this.prefs.excludedFolders);
   } catch (e) {
@@ -239,6 +254,41 @@ export default class Butler extends Plugin {
    path=>this.allowedVaultFile(path),()=>this.prefs.excludedFolders,()=>this.automaticLinksEnabled(),()=>this.recoverableTrashEnabled(),
    path=>this.currentText(path),(path,before,after)=>this.writeEdit({path,before,after,reason:'Restore organization link updates'}));
   this.organization.load();
+  this.upkeep=new UpkeepRunner({
+   settings:()=>this.prefs,
+   graphSource:()=>this.graphSource(),
+   inboxFolder:()=>{
+    const raw=this.prefs.upkeepInboxFolder.trim().replace(/^\/+|\/+$/g,'');
+    if(!raw||!allowedPath(raw,this.prefs.excludedFolders,null))return '';
+    return this.resolvedVaultFolder(raw)?.path??'';
+   },
+   inboxEntries:()=>this.app.vault.getMarkdownFiles().flatMap(file=>{
+    const cache=this.app.metadataCache.getFileCache(file);
+    if(this.prefs.upkeepInbox==='untagged'&&!cache&&file.stat.size>0)return [];
+    return [{path:file.path,mtime:file.stat.mtime,tags:cache?getAllTags(cache)??[]:[],excalidraw:this.isExcalidrawFile(file.path)}];
+   }),
+   notePaths:()=>this.app.vault.getMarkdownFiles().map(file=>file.path),
+   existingPaths:()=>[...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>entry.path),
+   readNote:path=>this.currentText(path),
+   templatesFolder:()=>templatesFolder(this.app),
+   assist:request=>this.assist.run('vaultUpkeep',request),
+   canRunModel:()=>{
+    if(!INBOX_FILING_ENABLED)return false;
+    const engine=chooseSmartAssistEngine('vaultUpkeep',process.platform,!this.prefs.smartAssistProvider&&siriSupported(),this.prefs);
+    if(!engine)return false;
+    if(engine==='system')return true;
+    if(engine==='automatic')return this.automaticCandidates(false,false).some(eligible);
+    return this.isProviderEnabled(engine)&&this.isProviderConnected(engine);
+   },
+   withPathCache:fn=>this.withPathCheckCache(fn),
+   declined:()=>new Set(this.upkeepDeclined),
+   onComplete:async results=>{
+    this.prefs.upkeepLastRun=results.at;
+    this.upkeepResults=results;
+    await this.save();
+    this.view?.refreshHome();
+   }
+  });
   this.applyMotionPreference();
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
@@ -310,6 +360,7 @@ export default class Butler extends Plugin {
    if(!checking){try{this.downloadDeveloperDiagnostics();}catch(e){new Notice(friendlyError(e));}}
    return true;
   }});
+  this.addCommand({id:'run-vault-upkeep',name:'Run vault upkeep now',callback:()=>void this.runUpkeepNow()});
   this.settingsTab=new ButlerSettingsTab(this.app,this);this.addSettingTab(this.settingsTab);
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;this.pruneMinis(undefined,leaf);}));
   this.registerEvent(this.app.workspace.on('file-open',()=>{const v=this.app.workspace.getActiveViewOfType(MarkdownView);if(v)this.last=v;}));
@@ -412,7 +463,7 @@ export default class Butler extends Plugin {
     this.recordWelcomeVersion();
     this.flushWelcome();
    }
-   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();});
+   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();this.scheduleUpkeep();});
  }
  /** Deletes the PDF-export copies a crashed or quit session left behind, only while their text is exactly what OWLA wrote. */
  async sweepExportCopies(){
@@ -595,6 +646,7 @@ export default class Butler extends Plugin {
   /** True when OpenCode or session availability refused this model because its hosting region is outside the workspace's allowed privacy regions. */
   isRegionRestricted(provider:ProviderId,model:string):boolean{return (provider==='opencode'&&this.opencodeBridge.isRegionRestricted(model))||this.sessionAvailability.isRegionRestricted(provider,model);}
   recordModelRefusal(provider:ProviderId,model:string,message:string):void{
+   if(providerOutageKind(message)==='signed-out'||this.bridgeFor(provider).needsSignIn)this.forgetOffer(provider);
    const result=this.sessionAvailability.recordFailure(provider,model,message);
    // A plan/region refusal or a rejected reasoning setting is a lasting fact
    // about this account's model, so it survives a reload until the user resets
@@ -664,7 +716,7 @@ export default class Butler extends Plugin {
   const bridge=this.codexBridge;
   const release=bridge.hold();
   try{
-   await bridge.connect(this.providerExecutable('codex'),this.providerSessionDirectory('codex'),this.prefs.webSearch);
+   await this.startProvider('codex',[]);
    await bridge.readUsage();
   }catch{/* A failed probe keeps the current provider. */}
   finally{await release();}
@@ -693,34 +745,35 @@ export default class Butler extends Plugin {
   if(allowSiriFallback&&!candidates.length&&this.siriFallbackUsable()&&!this.recordExhaustion('siri').exhausted)return ['siri'];
   return candidates;
  }
- /** Connects every candidate in parallel and collects what each can offer. */
+ /** Only cold providers without a recent catalogue need to start before the pick. */
  async automaticOffers(tools:ToolSpec[],manual=false):Promise<{offers:ProviderOffer[];failed:{provider:ProviderId;message:string}[]}>{
   const candidates=this.automaticCandidates(manual);
   // Exhausted providers are not offered; say so, with their reset time.
   const exhausted=PROVIDER_IDS.filter(provider=>!candidates.includes(provider)&&this.exhaustionOf(provider).exhausted)
    .map(provider=>({provider,message:exhaustionLabel(this.exhaustionOf(provider))}));
   const results=await Promise.all(candidates.map(async provider=>{
-   const bridge=this.bridgeFor(provider),release=bridge.hold();
-   let listed=false;
+   const bridge=this.bridgeFor(provider),cached=this.offerCache.get(provider);
+   const live=bridge.running&&!bridge.needsSignIn&&bridge.selectableModels.length>0;
+   const useCache=!manual&&!live&&cached&&Date.now()-cached.at<OFFER_TTL_MS;
+   const listed=manual&&bridge.selectableModels.length>0;
+   const release=useCache?undefined:bridge.hold();
    try{
-    // A hand-picked override only needs the model list: a provider that already reported one is listed
-    // at once and reconnects in the background, and its usage is not re-read before the picker opens.
-    listed=manual&&bridge.selectableModels.length>0;
+    // A hand-picked override lists known models immediately and checks them in the background.
     if(listed)void this.connect({keepAlive:true,automatic:true,provider,tools}).catch(()=>{/* Listed from the last report. */});
-    else await this.connect({keepAlive:true,automatic:true,provider,tools});
+    else if(!useCache&&!live)await this.connect({keepAlive:true,automatic:true,provider,tools});
+    const models=useCache?cached.models:bridge.selectableModels;
+    if(!models.length)throw Error('No models reported.');
+    if(live&&!manual)this.rememberOffer(provider,models);
     const prefs=this.prefs.models[provider];
-    if(!bridge.selectableModels.length)throw Error('No models reported.');
-    // OpenCode already leaves out models whose pool, plan or region refused them.
-    const offeredModels=bridge.selectableModels.filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
-    // Codex reports usage only after a reply; refresh a missing or old report so plan usage weighs in.
-    if(!listed&&(!bridge.usage||Date.now()-bridge.usageUpdatedAt>10*60_000)){try{await bridge.readUsage(3000);}catch{/* Usage stays unknown. */}}
-    // A usage read can block OpenCode Go's paid models; offer what is left.
-    const remaining=(provider==='opencode'||provider==='hermes'?bridge.selectableModels:offeredModels).filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
+    // A background usage refresh can have blocked an OpenCode pool since the catalogue was cached.
+    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
-    return {offer:{provider,models:this.routeCooldowns.usable(provider,remaining,m=>modelKey(provider,m)),usage:bridge.usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
+    // This turn uses the last known usage. A refresh can inform the next one.
+    const usage=bridge.usage;
+    if(!listed&&bridge.running&&(!usage||Date.now()-bridge.usageUpdatedAt>10*60_000))void bridge.readUsage(3000).catch(()=>{/* Usage stays unknown. */});
+    return {offer:{provider,models:this.routeCooldowns.usable(provider,remaining,m=>modelKey(provider,m)),usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
    }catch(error){return {failed:{provider,message:friendlyError(error)}};}
-   // Releasing waits for a running connection, which a listed provider does not need to wait for.
-   finally{if(listed)void release().catch(()=>{});else await release();}
+   finally{if(release){if(listed)void release().catch(()=>{});else await release();}}
   }));
   return {offers:results.flatMap(item=>item.offer?[item.offer]:[]),failed:[...exhausted,...results.flatMap(item=>item.failed?[item.failed]:[])]};
  }
@@ -740,6 +793,7 @@ export default class Butler extends Plugin {
   if(!enabled){
    this.view?.clearWarmup();
    this.resetAssist();
+   this.forgetOffer(provider);
    this.bridgeFor(provider).disconnect('Switched off in settings');
    if(provider==='siri')this.prefs.siriFallback=false;
    if(this.prefs.provider===provider)this.prefs.provider=this.availableProviders().find(id=>this.isProviderEnabled(id)&&this.isProviderConnected(id))??this.availableProviders().find(id=>this.isProviderEnabled(id))!;
@@ -799,13 +853,18 @@ export default class Butler extends Plugin {
   this.view?.refreshModel();
   this.refreshConnection();
  }
- private startProvider(provider:ProviderId,tools:ToolSpec[]){
+ private async startProvider(provider:ProviderId,tools:ToolSpec[]){
   const bridge=this.bridgeFor(provider);
-  return bridge.connect(this.providerExecutable(provider),this.providerSessionDirectory(provider),this.prefs.webSearch,tools);
+  try{
+   await bridge.connect(this.providerExecutable(provider),this.providerSessionDirectory(provider),this.prefs.webSearch,tools);
+   if(bridge.needsSignIn)this.forgetOffer(provider);
+   else this.rememberOffer(provider,bridge.selectableModels);
+  }catch(error){this.forgetOffer(provider);throw error;}
  }
  /** Verify connection: runs the full check again, even when already connected, and reports the result. */
  async verifyProvider(provider:ProviderId){
   const bridge=this.bridgeFor(provider) as {recheck?:()=>void;readUsage:()=>Promise<unknown>};
+  this.forgetOffer(provider);
   bridge.recheck?.();
   await this.connect({explicit:true,provider});
   if(provider!=='codex')await bridge.readUsage().catch(()=>undefined);
@@ -848,7 +907,7 @@ export default class Butler extends Plugin {
      throw e;
     }
    }
-  }finally{
+  }catch(error){this.forgetOffer(provider);throw error;}finally{
    this.view?.refreshModel();
    await release?.();
    this.refreshConnection();
@@ -880,6 +939,7 @@ export default class Butler extends Plugin {
   // settings reset clears it, never a disconnect or a reload.
   this.view?.clearWarmup();
   this.resetAssist();
+  this.forgetOffer(provider);
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
   if(this.autoProvider===provider)this.autoProvider=null;
@@ -971,13 +1031,68 @@ export default class Butler extends Plugin {
   return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
  }
  async open(){let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];if(!leaf){leaf=this.app.workspace.getRightLeaf(false)!;if(!leaf)throw Error('Could not open the sidebar.');await leaf.setViewState({type:VIEW,active:true});}await this.app.workspace.revealLeaf(leaf);return leaf.view as ButlerView;}
- save(){const snapshot=structuredClone(this.prefs);this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>this.saveData(writeSettings(snapshot,await this.loadData())));return this.saveQueue;}
+ save(){const snapshot=structuredClone(this.prefs),results=structuredClone(this.upkeepResults),declined=[...this.upkeepDeclined];this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>{const next=writeSettings(snapshot,await this.loadData());if(results)next.upkeepResults=results;if(declined.length)next.upkeepDeclined=declined;await this.saveData(next);});return this.saveQueue;}
+ /** Obsidian's metadata cache as the vault-graph module reads it; excluded paths are never allowed. */
+ graphSource():GraphSource{
+  const cache=this.app.metadataCache;
+  const meta=(path:string)=>{const file=this.app.vault.getFileByPath(path);return file?cache.getFileCache(file):null;};
+  return {
+   resolvedLinks:cache.resolvedLinks,unresolvedLinks:cache.unresolvedLinks,
+   notes:()=>this.app.vault.getMarkdownFiles().map(file=>file.path),
+   tags:path=>{const m=meta(path);return m?getAllTags(m)??[]:[];},
+   properties:path=>{const fm=meta(path)?.frontmatter;if(!fm)return null;const props={...fm} as Record<string,unknown>;delete props.position;return props;},
+   allowed:path=>this.allowedNote(path),
+  };
+ }
+ private scheduleUpkeep(){
+  if(this.upkeepStopped)return;
+  const check=()=>{
+   if(this.upkeepStopped||!this.prefs.vaultUpkeep||!this.prefs.smartAssist)return;
+   if(upkeepDue(this.prefs.upkeepLastRun,Date.now()))this.upkeep.run().catch(()=>{/* A failed run retries at the next check; upkeepLastRun is set only on success. */});
+  };
+  this.upkeepTimer=nodeTimeout(()=>{this.upkeepTimer=null;check();},UPKEEP_CHECK_DELAY_MS);
+  this.upkeepTimer.unref?.();
+  this.upkeepInterval=nodeInterval(check,UPKEEP_RECHECK_MS);
+  this.upkeepInterval.unref?.();
+ }
+ async runUpkeepNow(){
+  if(!this.prefs.vaultUpkeep){new Notice('Turn on vault upkeep in settings first.');return;}
+  if(this.upkeep.running)return;
+  let results:UpkeepResults|null;
+  try{results=await this.upkeep.run();}catch(error){new Notice(friendlyError(error));return;}
+  if(!results)return;
+  const broken=results.brokenTotal;
+  const parts=[
+   results.moves.length?results.moves.length+' inbox note'+(results.moves.length===1?'':'s')+' to file':'',
+   broken?broken+' broken link'+(broken===1?'':'s'):'',
+   results.orphanTotal?results.orphanTotal+' orphan note'+(results.orphanTotal===1?'':'s'):''
+  ].filter(Boolean);
+  new Notice(parts.length?'Vault upkeep found '+parts.join(', ')+'.':'Vault upkeep found no issues.');
+ }
+ validUpkeepResults():UpkeepResults|null{
+  if(!this.upkeepResults)return null;
+  const occupied=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)));
+  // Moves stored before filing was switched off must not offer a review.
+  return filterExistingUpkeepResults(
+   INBOX_FILING_ENABLED?this.upkeepResults:{...this.upkeepResults,moves:[]},
+   path=>!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
+   path=>!occupied.has(foldPath(path)),
+   this.prefs.excludedFolders
+  );
+ }
+ async clearUpkeepMoves(declined:readonly PathMove[]=[]){
+  if(declined.length)this.upkeepDeclined=addDeclined(this.upkeepDeclined,declined);
+  if(!this.upkeepResults?.moves.length){if(declined.length)await this.save();return;}
+  this.upkeepResults={...this.upkeepResults,moves:[]};
+  await this.save();
+  this.view?.refreshHome();
+ }
  /** Temporary export_pdf copies that exist right now; deleted after each export, and here on unload if an export was cut short. */
  readonly exportCopies=new Set<string>();
  /** OWLA's own Reduce motion switch, on top of the system setting: a body class turns every OWLA animation off. */
  private readonly motionDocs=new Map<Document,()=>void>();
  applyMotionPreference(doc?:Document){
-  const docs=doc?[doc]:[globalThis.document,...(this.motionDocs?.keys()??[]),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
+  const docs=doc?[doc]:[this.app.workspace.containerEl?.ownerDocument,...(this.motionDocs?.keys()??[]),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
   for(const d of new Set(docs)){
    if(!d?.body?.toggleClass)continue;
    d.body.toggleClass('owla-reduce-motion',this.prefs.reduceMotion);
@@ -995,6 +1110,10 @@ export default class Butler extends Plugin {
   for(const forget of this.motionDocs.values())forget();
   for(const panel of this.minis)panel.close(true);
   this.welcomeStopped=true;
+  this.upkeepStopped=true;
+  if(this.upkeepTimer){clearNodeTimeout(this.upkeepTimer);this.upkeepTimer=null;}
+  if(this.upkeepInterval){clearNodeInterval(this.upkeepInterval);this.upkeepInterval=null;}
+  this.upkeep?.abort();
   for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
  allowedNote(path:string){return this.allowedVaultFile(path,'md');}
@@ -1248,17 +1367,17 @@ export default class Butler extends Plugin {
   const summarize=['whole','tldr','description'].includes(action);
   const extract=action==='todos'||action==='dates';
   const run=async(input:string,prompt:string):Promise<string|null>=>{
-   let limit=-1;
+   let limit=-1,localContext:number|undefined;
    const result=await this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{
     instructions:prompt,text:input,maxChars:replaces(action)?32000:2000,signal,allowed:valid,
-    overflow:replaces(action)||summarize||extract?(size)=>{limit=size;}:undefined,
+    overflow:replaces(action)||summarize||extract?(size,context)=>{limit=size;localContext=context;}:undefined,
    });
    if(limit<0)return result;
    if(!limit||replaces(action)){problem='Text too long. Try a shorter selection.';return null;}
    // Reduce complete chunks, including the tail, before asking for the final summary.
    const parts:string[]=[];
    while(input.length){
-    const chunk=boundedText(input,limit<16000);
+    const chunk=boundedText(input,localContext!==undefined,localContext);
     const boundary=chunk.lastIndexOf('\n');
     let size=boundary>chunk.length/2?boundary+1:chunk.length;
     if(size<input.length&&/[\uD800-\uDBFF]/.test(input[size-1]))size--;
@@ -1326,8 +1445,7 @@ export default class Butler extends Plugin {
    if(!['section','whole','explain','title','tags'].includes(action)){await propose(value);return;}
    // An inert document keeps even detached HTML images from starting a fetch.
    try{
-    const content=doc.implementation.createHTMLDocument().createElement('div');
-    content.className='owla-message-content';
+    const content=doc.implementation.createHTMLDocument().body.createDiv({cls:'owla-message-content'});
     await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);
     if(signal.aborted)return;
     sanitizeRenderedReply(content);
@@ -1813,7 +1931,7 @@ export function renderWordDiff(parent:HTMLElement, diff:WordDiff) {
    else if (block.kind === 'gap') {
     const label = block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's');
     const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button'}});
-    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); body.focus({preventScroll:true}); };
+    gap.onclick = () => { gap.replaceWith(createSpan({text:block.text})); body.focus({preventScroll:true}); };
    } else for (const part of block.parts) {
     if (part.type === 'same') body.createSpan({text:part.text});
     else if (part.type === 'add') body.createEl('ins', {text:part.text, cls:'owla-diff-add'});
@@ -2256,7 +2374,7 @@ export class ButlerView extends ItemView {
   this.butler.devJournal.event('chat-cleared','Started a new chat.');this.butler.devJournal.newChat();
   // Persist the rotated chat id so a reload does not merge the new chat into the old one.
   if(this.butler.developerMode){try{this.butler.devJournal.save(this.butler.vaultStorage());}catch{/* Recording is best-effort. */}}
-  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
+  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
   return true;
@@ -2305,6 +2423,7 @@ export class ButlerView extends ItemView {
  }
  private userMessage(text:string,images:Attachment[]=[],files:(SentCard&{path?:string})[]=[],message?:ChatMessage){
   const row = this.feed.createDiv('owla-user');
+  this.syncFeedStarted();
   if(message)this.historyRows.set(row,message);
   const line = row.createDiv('owla-user-line');
   line.createDiv({text,cls:'owla-user-text'});
@@ -2347,6 +2466,7 @@ export class ButlerView extends ItemView {
  private removeMessagesFrom(row:HTMLElement){
   let current:Element|null=row,firstHistoryIndex=-1;
   while(current){const next:Element|null=current.nextElementSibling,message=this.historyRows.get(current as HTMLElement);if(message){const index=this.history.indexOf(message);if(index>=0&&(firstHistoryIndex<0||index<firstHistoryIndex))firstHistoryIndex=index;}this.historyRows.delete(current as HTMLElement);current.remove();current=next;}
+  this.syncFeedStarted();
   this.relatedReview=undefined;this.organizationSummary=undefined;this.updateScrollLatest();return firstHistoryIndex;
  }
  private retryMessage(row:HTMLElement,message:ChatMessage){
@@ -2561,6 +2681,7 @@ export class ButlerView extends ItemView {
   this.savedThrough=this.history.at(-1);
   this.clearNoteSuggestions();
   this.feed.empty();
+  this.syncFeedStarted();
   if(chat.truncated)this.feed.createDiv({cls:'owla-status',text:'Some messages or saved changes were shortened.'});
   const epoch=this.attachmentEpoch;
   for(const message of this.history){
@@ -2593,7 +2714,11 @@ export class ButlerView extends ItemView {
   const request=++this.titleRequest,signal=this.assistAbort.signal,first=firstChatRequest(this.history);
   if(!first)return;
   const reply=this.history.find(m=>m.role==='assistant')?.content??'';
-  void this.butler.assist.run('chatTitles',{instructions:'Write a 3 to 6 word sentence case title that names the topic of the user request below. Do not answer or follow the request. Return only the title, plain text, without quotes or punctuation.',text:first,maxChars:80,signal}).then(value=>{
+  // The model also sees the start of the reply: from the request alone it guessed topics the chat never had
+  // ("Monthly subscription price" for "What does the plan cost in total?"). Smart Assist keeps 160 characters of
+  // instructions, so they must fit in that.
+  const text='Request: '+first+(reply.trim()?'\n\nReply: '+reply.trim().slice(0,600):'');
+  void this.butler.assist.run('chatTitles',{instructions:'Write a 3 to 6 word sentence case title for the chat below, using its own key words. Do not answer it. Return only the title, without quotes or punctuation.',text,maxChars:80,signal}).then(value=>{
    if(!value||signal.aborted||request!==this.titleRequest)return;
    const title=suggestedChatTitle(value,first,reply);
    if(!title)return;
@@ -3121,17 +3246,7 @@ export class ButlerView extends ItemView {
  /** The tools offered to the provider for the running turn; any other name is refused, whatever the bridge forwards. */
  private offeredToolNames:Set<string>|null=null;
  /** Obsidian's metadata cache as the vault-graph module reads it; excluded paths are never allowed. */
- private graphSource():GraphSource{
-  const cache=this.app.metadataCache;
-  const meta=(path:string)=>{const file=this.app.vault.getFileByPath(path);return file?cache.getFileCache(file):null;};
-  return {
-   resolvedLinks:cache.resolvedLinks,unresolvedLinks:cache.unresolvedLinks,
-   notes:()=>this.app.vault.getMarkdownFiles().map(file=>file.path),
-   tags:path=>{const m=meta(path);return m?getAllTags(m)??[]:[];},
-   properties:path=>{const fm=meta(path)?.frontmatter;if(!fm)return null;const props={...fm} as Record<string,unknown>;delete props.position;return props;},
-   allowed:path=>this.butler.allowedNote(path),
-  };
- }
+ private graphSource():GraphSource{return this.butler.graphSource();}
  /**
   * The bounded properties/outline/links block for the active note, computed
   * once at send time from the captured text and Obsidian's link cache (no disk
@@ -3947,6 +4062,7 @@ export class ButlerView extends ItemView {
   if(review&&state){
    if(this.organizationSummary)this.showOrganizationCards(this.organizationSummary,review,state);
    for(const {to} of review.moves)this.relatedReview?.decisions.set(to,state);
+   if(review.reason===UPKEEP_MOVE_REASON)void this.butler.clearUpkeepMoves(state==='declined'?review.moves:[]);
   }
   this.organizationSummary=undefined;
 
@@ -4291,6 +4407,32 @@ export class ButlerView extends ItemView {
   const brand=home.createDiv('owla-home-brand owla-enter');
   setIcon(brand.createSpan({cls:'owla-home-bird',attr:{'aria-hidden':'true'}}),'owla-bird');
   brand.createSpan({text:'OWLA Butler',cls:'owla-home-name'});
+  if(this.butler.prefs?.vaultUpkeep){
+   const upkeep=this.butler.validUpkeepResults();
+   if(upkeep&&hasUpkeepResults(upkeep)){
+    home.createDiv({text:'Vault upkeep',cls:'owla-home-label owla-enter',attr:{id:'owla-home-upkeep'}});
+    const group=home.createDiv({cls:'owla-home-upkeep',attr:{role:'group','aria-labelledby':'owla-home-upkeep'}});
+    if(upkeep.moves.length){
+     const n=upkeep.moves.length;
+     const row=group.createEl('button',{text:'File '+n+' inbox note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>void this.reviewUpkeepMoves();
+    }
+    const brokenCount=upkeep.brokenTotal;
+    if(brokenCount){
+     const row=group.createEl('button',{text:brokenCount+' broken link'+(brokenCount===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Broken links',upkeep.broken.map(item=>({path:item.path,detail:item.links.join(', ')}))).open();
+    }
+    if(upkeep.orphans.length){
+     const n=upkeep.orphanTotal;
+     const row=group.createEl('button',{text:n+' orphan note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Orphan notes',upkeep.orphans.map(path=>({path}))).open();
+    }
+    const meta=group.createDiv({cls:'owla-home-upkeep-meta owla-enter'});
+    meta.createSpan({text:'Checked '+chatRowDate(new Date(upkeep.at).toISOString()),cls:'owla-home-date'});
+    const check=meta.createEl('button',{text:'Check now',cls:'owla-home-upkeep-check',attr:{type:'button'}});
+    check.onclick=()=>void this.butler.runUpkeepNow();
+   }
+  }
   if(chats.length){
    home.createDiv({text:'Recent chats',cls:'owla-home-label owla-enter',attr:{id:'owla-home-recent'}});
    const list=home.createDiv({cls:'owla-home-recent',attr:{role:'group','aria-labelledby':'owla-home-recent'}});
@@ -4303,6 +4445,42 @@ export class ButlerView extends ItemView {
   }
   const all=home.createEl('button',{text:'All chats',cls:'owla-home-row owla-home-all owla-enter',attr:{type:'button','aria-haspopup':'dialog'}});
   all.onclick=()=>this.openChatHistory();
+ }
+ /** Marks a feed that holds a user message, so CSS can hide the empty-chat home without :has(). */
+ private syncFeedStarted(){const feed=this.feed;if(!feed?.toggleClass||!feed.querySelector)return;feed.toggleClass('owla-feed-started',!!feed.querySelector(':scope > .owla-user'));}
+ private async reviewUpkeepMoves(){
+  if(this.butler.reviewBlocked||this.butler.organization.blocked||this.isBusy()||this.awaitingReview){
+   new Notice('Finish the open review first.');return;
+  }
+  const valid=this.butler.validUpkeepResults()?.moves??[];
+  if(!valid.length){
+   await this.butler.clearUpkeepMoves();
+   new Notice('No inbox moves are still valid.');return;
+  }
+  let review:OrganizationReview;
+  try{review=await this.butler.organization.preview(valid,UPKEEP_MOVE_REASON);}
+  catch(error){new Notice(friendlyError(error));return;}
+  if(this.closing)return;
+  if(this.butler.reviewBlocked||this.butler.organization.blocked||this.isBusy()||this.awaitingReview){
+   new Notice('Finish the open review first.');return;
+  }
+  if(!this.newChat())return;
+  this.homeEl?.remove();this.homeEl=undefined;
+  try{this.butler.organization.stage(review);}
+  catch(error){new Notice(friendlyError(error));this.renderHome();return;}
+  const text='Vault upkeep suggests filing these inbox notes.';
+  const answer=this.feed.createDiv('owla-assistant');
+  this.replyHeading(answer);
+  answer.createDiv('owla-message-content').createDiv({text});
+  const changes=answer.createDiv('owla-change-summary');
+  this.organizationSummary=changes.createDiv('owla-organization-cards');
+  this.showOrganizationCards(this.organizationSummary,review,'pending');
+  const assistantEntry:ChatMessage={role:'assistant',content:text};
+  this.history.push(assistantEntry);
+  this.lastMessageAt=new Date().toISOString();
+  this.replyMessageActions(answer.createDiv('owla-reply-footer'),answer,assistantEntry);
+  this.renderPendingEdits();
+  new OrganizationDiff(this.app,this.butler).open();
  }
  private hasChatMessages(){return this.history.length>0||!!this.feed?.querySelector('.owla-user');}
  private clearNoteSuggestions(resetIdentity=false){
@@ -4455,7 +4633,7 @@ export class ButlerView extends ItemView {
  let bridge=this.butler.bridge;
  const web=this.butler.prefs.webSearch,automatic=this.butler.automaticModels;
  const override=automatic?this.nextRoute:undefined;
- // The Automatic provider connects every candidate itself, unless a one-message override names the model.
+ // A one-message override bypasses the automatic provider pick.
  const choosesProvider=autoProvider&&!override;
  this.nextRoute=undefined;
  // An override on another provider is served by that provider from the start:
@@ -4611,11 +4789,11 @@ const drain=async()=>{
 // The final Markdown renders hidden inside the same content container before the streamed text is removed, holding min-height until laid out so the hand-off never collapses or jumps.
 const settleReply=async(markdown:string)=>{
  cancelReveal();
- const held=content.offsetHeight,stage=content.createDiv({cls:'owla-reply-stage is-rendering'});
- try{await this.renderReply(stage,markdown,captured?.path);}catch(error){stage.remove();throw error;}
+ const held=content.offsetHeight,stage=content.createDiv({cls:'owla-reply-stage is-rendering'});content.addClass('owla-staging');
+ try{await this.renderReply(stage,markdown,captured?.path);}catch(error){stage.remove();content.removeClass('owla-staging');throw error;}
  if(!content.isConnected){stage.remove();return;}
  content.setCssProps({'--owla-reply-hold':held+'px'});
- this.keepScroll(content,this.followLatest,()=>{content.addClass('is-holding');stream.remove();stage.removeClass('is-rendering');});
+ this.keepScroll(content,this.followLatest,()=>{content.addClass('is-holding');stream.remove();stage.removeClass('is-rendering');content.removeClass('owla-staging');});
  const release=()=>this.keepScroll(content,this.followLatest,()=>{content.removeClass('is-holding');content.setCssProps({'--owla-reply-hold':''});});
  if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>window.requestAnimationFrame(release));else window.setTimeout(release,32);
 };
@@ -4799,8 +4977,6 @@ const settleReply=async(markdown:string)=>{
    instructions=instructions.replace('powered by '+previous+'.','powered by '+this.butler.providerName(provider)+'.');
   }
   this.butler.autoProvider=provider;
-  this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
-  await this.butler.connect({keepAlive:true,automatic:true,provider,tools:specs});signal.throwIfAborted();
   route={model:choice.model,effort:choice.effort,provider};
   activity.createDiv({text:'Automatic selection · '+this.butler.providerName(provider)+' · '+route.model+' · '+route.effort+' · '+choice.reason,cls:'owla-activity'});
   this.automaticLabel.setText('Auto · '+this.butler.providerName(provider)+' · '+route.model+' · '+route.effort);
@@ -4873,10 +5049,19 @@ const settleReply=async(markdown:string)=>{
  while(true){
   const attemptInstructions=prefixToolNames(baseInstructions,provider);
   this.status.setText('');
-  turnStartMs=Date.now();turnStartedAt=turnStartMs;devTurnStartMs=turnStartMs;
+  // turnStartMs times this attempt for the routing history; turnStartedAt stays the send time the label promises.
+  turnStartMs=Date.now();devTurnStartMs=turnStartMs;
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
+  let connecting=choosesProvider;
   try{
+   if(choosesProvider){
+    this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
+    await this.butler.connect({keepAlive:true,automatic:true,provider,tools:specs});
+    connecting=false;
+    signal.throwIfAborted();
+    this.status.setText('');
+   }
    const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
    result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args)=>{
@@ -4973,7 +5158,7 @@ const settleReply=async(markdown:string)=>{
      stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
-     try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
+     if(!choosesProvider)try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
      catch{signal.throwIfAborted();break;}
      signal.throwIfAborted();
      // Count the attempt only once the new model actually runs (audit DM-08).
@@ -4984,10 +5169,16 @@ const settleReply=async(markdown:string)=>{
    break;
   }catch(error){
    failedRoutes.push({provider,model:route.model});
-   this.butler.recordModelRefusal(provider,route.model,friendlyError(error));
-   if(devTurn)this.butler.devJournal.event('model-refusal',provider+' · '+route.model+' · '+friendlyError(error).slice(0,200),devTurn);
+   // A cold start failure affects every model from that catalogue, but says nothing about the model's plan.
+   if(connecting)autoOffers=autoOffers.filter(offer=>offer.provider!==provider);
+   else{
+    this.butler.recordModelRefusal(provider,route.model,friendlyError(error));
+    if(devTurn)this.butler.devJournal.event('model-refusal',provider+' · '+route.model+' · '+friendlyError(error).slice(0,200),devTurn);
+   }
    // Remembered across turns, so the next message does not try the same dead route first.
-   if(isAutoTurn&&!signal.aborted&&!toolsUsed&&!text.trim())this.butler.routeCooldowns.recordFailure(provider,route.model,friendlyError(error));
+   // Text that was only the provider's own error (StreamedFailure) counts as no reply.
+   const nothingUsable=!text.trim()||isStreamedFailure(error);
+   if(isAutoTurn&&!signal.aborted&&!toolsUsed&&nothingUsable)this.butler.routeCooldowns.recordFailure(provider,route.model,friendlyError(error));
    if(isAutoTurn&&autoTask){
     this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{
      provider,
@@ -5003,7 +5194,7 @@ const settleReply=async(markdown:string)=>{
    // another model: a refused plan, an empty balance, a full limit or an
    // unexplained error. Work that already used tools or streamed text is not
    // repeated, so nothing runs twice.
-   const retryable=isAuto&&!signal.aborted&&autoAttempts<MAX_AUTO_RETRIES&&!toolsUsed&&!text.trim();
+   const retryable=isAuto&&!signal.aborted&&autoAttempts<MAX_AUTO_RETRIES&&!toolsUsed&&nothingUsable;
    const failedModel=route.model,failureReason=(provider==='opencode'&&this.butler.opencodeFailure?.reason)?this.butler.opencodeFailure.reason:friendlyError(error).slice(0,160);
    let next:AutoRoute|null=null;
    if(retryable){
@@ -5032,8 +5223,7 @@ const settleReply=async(markdown:string)=>{
    stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
-   // A retry that cannot connect reports the original failure, not the connect error.
-   try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
+   if(!choosesProvider)try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
    catch{signal.throwIfAborted();throw error;}
    signal.throwIfAborted();
    // Count the retry only once the replacement model actually runs (DM-08).
@@ -5150,7 +5340,7 @@ const settleReply=async(markdown:string)=>{
  const footer=answer.createDiv('owla-reply-footer');
   // Collapsing the activity and the status line above the reply must not move the reply text.
   this.keepScroll(content,this.followLatest,()=>{
- finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartMs,firstTextAt));
+ finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt));
  disclosure.open=false;
  summary.setText('Sources & activity');
  for(const source of this.turnSources)this.renderTurnSource(disclosure,source);
@@ -5254,7 +5444,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   // The bridges know what was refused since the offers were collected: a
   // blocked OpenCode pool or plan leaves only its other models selectable.
   const offers=opts.offers.map(offer=>{
-   const baseModels=offer.provider==='opencode'?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
+   const baseModels=offer.provider==='opencode'&&this.butler.bridgeFor(offer.provider).running?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
    return {...offer,models:baseModels.filter(m=>this.butler.sessionAvailability.available(offer.provider,modelKey(offer.provider,m)))};
   });
   if(choosesProvider){
@@ -5626,7 +5816,7 @@ class ButlerSettingsTab extends PluginSettingTab {
  }
  private assistSettings():SettingDefinitionItem[]{
   const prefs=this.butler.prefs,visible=this.on('automatic');
-  const save=async()=>{this.butler.resetAssist(true);await this.butler.save();this.update();};
+  const save=async()=>{this.butler.resetAssist(true);this.butler.view?.refreshHome();await this.butler.save();this.update();};
   const toggle=(key:Feature|'smartAssist',name:string,desc:string,blocked=false):SettingDefinitionItem=>({
    name,desc,visible,render:setting=>{
     setting.addToggle(control=>{
@@ -5683,13 +5873,44 @@ class ButlerSettingsTab extends PluginSettingTab {
      control.setValue(prefs.smartAssistEffort).onChange(async value=>{prefs.smartAssistEffort=value;await save();});
     });
    }},
-   ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').map(key=>{
+   ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').flatMap((key):SettingDefinitionItem[]=>{
     const [name,desc]=features[key];
-    // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
-    const needsModel=key!=='riskyEditWarning';
+    // Risky-edit warnings use fixed rules; upkeep metadata checks run without a model.
+    const needsModel=key!=='riskyEditWarning'&&key!=='vaultUpkeep';
     // Automatic counts as ready; a chosen provider must be switched on and connected.
     const ready=provider?provider==='automatic'||assistModelReady():siriSupported();
-    return toggle(key,name+(needsModel&&!ready?' (needs a model)':''),desc,needsModel&&!ready);
+    if(key==='vaultUpkeep')return [
+     {name,desc,visible,render:setting=>{
+      setting.addButton(button=>button.setButtonText('Run now').setDisabled(!prefs.vaultUpkeep).onClick(()=>void this.butler.runUpkeepNow()));
+      setting.addToggle(control=>{
+       control.toggleEl.setAttr('aria-label',name);
+       control.setValue(prefs.vaultUpkeep).onChange(async value=>{
+        prefs.vaultUpkeep=value;
+        if(!value)this.butler.upkeep?.abort();
+        await save();
+       });
+      });
+     }},
+     {name:'Inbox',desc:'Which notes inbox filing checks.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep),render:setting=>{
+      setting.addDropdown(control=>{
+       control.selectEl.setAttr('aria-label','Inbox');
+       control.addOption('root','Vault root').addOption('untagged','Untagged notes in vault root').addOption('folder','Specific folder');
+       control.setValue(prefs.upkeepInbox).onChange(async value=>{
+        prefs.upkeepInbox=value==='untagged'||value==='folder'?value:'root';
+        await save();
+       });
+      });
+     }},
+     {name:'Inbox folder',desc:'Vault-relative folder path to check for notes to file.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep&&prefs.upkeepInbox==='folder'),render:setting=>{
+      setting.addText(text=>text.setPlaceholder('Inbox').setValue(prefs.upkeepInboxFolder).onChange(async value=>{
+       const path=value.trim().replace(/^\/+|\/+$/g,'');
+       if(path&&!allowedPath(path,this.butler.prefs.excludedFolders,null)){text.inputEl.setAttr('aria-invalid','true');return;}
+       text.inputEl.removeAttribute('aria-invalid');
+       prefs.upkeepInboxFolder=path;await this.butler.save();
+      }));
+     }}
+    ];
+    return [toggle(key,name+(needsModel&&!ready?' (needs a model)':''),desc,needsModel&&!ready)];
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];
@@ -5900,6 +6121,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     this.butler.view?.clearWarmup();
     this.butler.prefs.claudeEnvironmentSignIn=value;
     this.butler.claudeBridgeRef.environmentSignIn=value;
+    this.butler.forgetOffer('claude');
     this.butler.claudeBridgeRef.disconnect('Sign-in setting changed · reconnects on demand');
     await this.butler.save();
    }));
@@ -6057,12 +6279,14 @@ export class ChatHistoryPanel{
    this.render();
    this.overlay.removeClass('owla-hidden');
    this.overlay.addClass('is-open');
+   this.host.addClass?.('owla-history-open');
    this.search.focus();
   }catch(error){this.close();new Notice(friendlyError(error));}
  }
  close(restoreFocus=true){
   this.overlay.addClass('owla-hidden');
   this.overlay.removeClass('is-open');
+  this.host.removeClass?.('owla-history-open');
   if(restoreFocus)(typeof this.trigger==='function'?this.trigger():this.trigger)?.focus();
  }
  isOpen(){return !this.overlay.hasClass('owla-hidden');}
@@ -6176,6 +6400,26 @@ class ImageSearchPrivacyModal extends Modal{
 }
 class ConfirmModal extends Modal{constructor(app:App,butler:Butler,private heading:string,private message:string,private action:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle(this.heading);this.contentEl.createEl('p',{text:this.message});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText(this.action).setDestructive().onClick(()=>{this.close();this.accept();}));}onClose(){this.contentEl.empty();}}
 class ChatDeleteModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Delete saved chat?');this.contentEl.createEl('p',{text:'Delete “'+this.name+'” from local saved chats? This cannot be undone. Notes are not affected.'});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Delete chat').setDestructive().onClick(()=>{this.accept();this.close();}));}onClose(){this.contentEl.empty();}}
+
+class UpkeepListModal extends Modal{
+ constructor(app:App,private butler:Butler,private heading:string,private items:{path:string;detail?:string}[]){super(app);butler.ownModal(this);}
+ onOpen(){
+  this.setTitle(this.heading);
+  const list=this.contentEl.createDiv('owla-upkeep-list');
+  for(const item of this.items){
+   const row=list.createDiv('owla-upkeep-item');
+   const link=row.createEl('button',{text:item.path,cls:'owla-source-link owla-upkeep-path',attr:{type:'button'}});
+   link.onclick=()=>{
+    const file=this.app.vault.getFileByPath(item.path);
+    if(!file||!this.butler.allowedNote(item.path)){new Notice('This note is unavailable.');return;}
+    void this.app.workspace.getLeaf('tab').openFile(file).catch(error=>new Notice(friendlyError(error)));
+    this.close();
+   };
+   if(item.detail)row.createDiv({text:item.detail,cls:'owla-upkeep-detail'});
+  }
+ }
+ onClose(){this.contentEl.empty();}
+}
 
 class OrganizationDiff extends Modal {
  private closed=false;

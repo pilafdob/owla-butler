@@ -1,8 +1,9 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,chmodSync,readFileSync,existsSync,rmSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,chmodSync,readFileSync,existsSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {OpencodeBridge} from '../src/opencode';
+import {removeTempFolder} from './helpers/remove-temp';
 
 const FAKE_SERVER=`
 import {createServer} from 'node:http';
@@ -86,6 +87,9 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   assert.equal(tools[0].name,'read_note');
   const skills=JSON.parse(readFileSync(join(workdir,'owla-skills.json'),'utf8'));
   assert.ok(skills.some((skill:{id:string})=>skill.id==='owla-formatting'));
+  const read=bridge.readUsage.bind(bridge);
+  let refresh!:()=>void;
+  bridge.readUsage=async timeout=>{await new Promise<void>(done=>{refresh=done;});return read(timeout);};
   const result=await bridge.run({
    executable,cwd:workdir,model:'opencode/free-model',effort:'low',instructions:'Read the note.',text:'Read Note.md',
    images:[],tools:[{type:'function',name:'read_note',description:'Read a note',inputSchema:{type:'object',properties:{path:{type:'string'}},required:['path']}}],
@@ -102,13 +106,17 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,'read_note');
   assert.deepEqual(calls[0].args,{path:'Note.md'});
+  assert.equal(bridge.running,true);
+  refresh();
+  for(const until=Date.now()+5000;!bridge.usage&&Date.now()<until;)await new Promise(done=>setTimeout(done,20));
   assert.ok(bridge.usage);
   assert.equal(bridge.usage?.rateLimitsByLimitId?.['opencode-go-rolling']?.primary?.usedPercent,12);
-  assert.equal((bridge as unknown as {child: unknown}).child,null);
+  bridge.disconnect();
+  assert.equal(bridge.running,false);
  }finally{
   bridge.disconnect();
    await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true});
+  await removeTempFolder(root);
  }
 });
 
@@ -200,7 +208,7 @@ test('a model refused for its hosting region is explained once and dropped from 
  }finally{
   bridge.disconnect();
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true});
+  await removeTempFolder(root);
  }
 });
 
@@ -220,8 +228,8 @@ test('connect waits briefly while OpenCode 2.5 still answers with an empty model
   assert.deepEqual(bridge.models.map(model=>model.id),['opencode/free-model']);
  }finally{
   bridge.disconnect();
-  // On Windows the fake server, started through a .cmd shim, holds its session folder until it exits.
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});
+  // On Windows the fake server, started through a .cmd shim, can hold its session folder after cmd.exe exits.
+  await removeTempFolder(root);
  }
 });

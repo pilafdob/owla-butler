@@ -153,7 +153,7 @@ function fakeAgy(scenario:Record<string,unknown>){
  if(process.platform==='win32'){file=join(folder,'agy.cmd');writeFileSync(file,'@echo off\r\n"'+process.execPath+'" "'+fixture+'" "'+folder+'" %*\r\n');}
  else{file=join(folder,'agy');writeFileSync(file,'#!/bin/sh\nexec "'+process.execPath+'" "'+fixture+'" "'+folder+'" "$@"\n',{mode:0o700});}
  const lines=(name:string)=>existsSync(join(folder,name))?readFileSync(join(folder,name),'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];
- const bridge=new GeminiBridge();
+ const bridge=new GeminiBridge(100);
  const cwd=join(folder,'gemini-session');
  const settle=async()=>{const inner=bridge as unknown as {closing:Promise<void>|null;cleaning:Promise<void>};await inner.closing;await inner.cleaning;};
  const cleanup=async()=>{bridge.disconnect();await settle();rmSync(folder,{recursive:true,force:true});};
@@ -181,6 +181,9 @@ test('Gemini bridge: runs agy acp in Default mode, serves OWLA tools over MCP an
   assert.match(fake.lines('tool.jsonl')[0],/tool says hi/);
   assert.deepEqual(fake.lines('permissions.jsonl')[0],[{outcome:'selected',optionId:'once'},{outcome:'selected',optionId:'no'},{outcome:'selected',optionId:'no'}]);
   assert.ok(run.activity.some(line=>line.startsWith('Declined: Antigravity terminal commands')));
+  assert.equal(fake.bridge.running,true);
+  assert.deepEqual(fake.lines('cleaned.jsonl'),[]);
+  await new Promise(done=>setTimeout(done,150));
   await fake.settle();
   const spawns=fake.lines('spawns.jsonl') as string[][];
   assert.deepEqual(spawns.slice(0,2).map(argv=>argv[0]),['--version','acp']);
@@ -209,7 +212,7 @@ test('Gemini bridge: runs agy acp in Default mode, serves OWLA tools over MCP an
   assert.match(created.mcpServers[0].url,/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
   const prompt=requests.find(item=>item.method==='session/prompt')!.params as {prompt:{type:string;text:string}[]};
   assert.ok(prompt.prompt[0].text.startsWith('OWLA INSTRUCTIONS'));
-  assert.equal(fake.bridge.running,false,'the bridge rests after the reply');
+  assert.equal(fake.bridge.running,false,'the bridge rests after the warm window');
  }finally{await fake.cleanup();}
 });
 
@@ -325,4 +328,29 @@ test('Gemini: saved per-level model IDs migrate, and only OWLA\'s own transcript
   assert.equal(removeAgyTranscripts(id,home),false);
   assert.equal(existsSync(join(outside,'f')),true);
  }finally{rmSync(home,{recursive:true,force:true});}
+});
+
+test('warm Gemini turns have separate conversations and disconnect cleans up immediately',{skip:process.platform==='win32'},async()=>{
+ const fake=fakeAgy({mode:'default'});
+ try{
+  for(let i=0;i<2;i++)await fake.bridge.run(runOptions(fake).options as never);
+  assert.equal(fake.lines('requests.jsonl').filter(item=>item.method==='initialize').length,1);
+  assert.equal(fake.lines('requests.jsonl').filter(item=>item.method==='session/new').length,2);
+  fake.bridge.disconnect();
+  assert.equal(fake.bridge.running,false);
+  await fake.settle();
+  assert.equal(fake.lines('cleaned.jsonl').length,1);
+ }finally{await fake.cleanup();}
+});
+
+test('an explicit Gemini disconnect cancels a warm restart waiting for the old process',async()=>{
+ const bridge=new GeminiBridge();
+ let finish!:()=>void,starts=0;
+ Object.assign(bridge,{closing:new Promise<void>(done=>{finish=done;}),start:async()=>{starts++;}});
+ const connecting=bridge.connect('/fake/agy');
+ bridge.disconnect();
+ finish();
+ await assert.rejects(connecting,/connection cancelled/);
+ assert.equal(starts,0);
+ assert.equal(bridge.status,'Disconnected');
 });

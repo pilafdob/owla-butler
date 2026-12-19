@@ -17,7 +17,10 @@ The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG
 - **German notes:** short German edit requests are handled as edits, and vault search finds parts of compound words (Diagramm finds Flussdiagramme).
 - **Welcome dialog:** a short guide explains how OWLA works, usage limits, privacy and Smart Assist. It opens on first install and after major or minor updates.
 - **Highlights in editor** is the default diff view for new installs. Existing settings are kept.
-- **Fixes:** OpenCode connects reliably right after it starts, and Hermes keeps its note tools after a reconnect.
+- **Faster replies:** Automatic mode starts only the provider it picks instead of every provider on every message, so a follow-up's model is chosen in well under a second. Codex, Gemini, Hermes and OpenCode stay running for 90 seconds after a reply, so the next message needs no startup, and usage counts are read after the reply instead of before it ends. On supported Macs the on-device model gets an 8,192-token context.
+- **Vault upkeep** (off by default): once a day, or on demand, OWLA checks the vault for broken links and orphan notes and lists them on the empty chat. It uses Obsidian's own link data and no model, and changes nothing.
+- **Chat titles** from Smart Assist are kept only when they match what the chat is about; otherwise the chat keeps its first message as its title.
+- **Fixes:** OpenCode connects reliably right after it starts, and Hermes keeps its note tools after a reconnect. Automatic mode retries on another model when a provider fails after it has started answering. "Reply started after N s" counts from the moment you send. Starting Hermes from OWLA no longer rewrites your own `hermes` launchers.
 
 Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.
 

@@ -8,7 +8,7 @@ const keys=Object.keys(features) as Feature[];
 test('Smart Assist switches migrate on, persist across devices and isolate provider preferences',()=>{
  const prefs=readSettings({});
  for(const key of ['smartAssist' as const,...keys]){
-  assert.equal(prefs[key],true);
+  assert.equal(prefs[key],key!=='vaultUpkeep');
   prefs[key]=false;
  }
  assert.equal(readSettings({smartAssistProvider:'unknown'}).smartAssistProvider,'');
@@ -23,7 +23,7 @@ for(const key of keys)test('routing matrix for '+key,()=>{
  for(const provider of ['',...PROVIDER_IDS,'automatic'] as const)
  for(const master of [true,false])
  for(const enabled of [true,false]){
-  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions','tagSuggestions'].includes(key);
+  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions','tagSuggestions','vaultUpkeep'].includes(key);
   const remote=['','siri','gemini'].includes(provider)?null:provider;
   assert.equal(chooseSmartAssistEngine(key,platform,available,{...DEFAULTS,smartAssist:master,[key]:enabled,smartAssistProvider:provider}),
    !master||!enabled?null:provider?remote:local?'system':null);
@@ -41,6 +41,8 @@ test('override skips device checks with no tools, images or web and caps both di
  assert.deepEqual([options.tools,options.images,options.web],[[],[],false]);
  await assert.rejects(options.tool('read_note',{}));
  assert.equal(options.text.length,16000);
+ assert.equal(options.maxOutputTokens,66);
+ assert.equal(Buffer.byteLength(boundedText(request.text,true,8192)),5200);
  assert.equal(Buffer.byteLength(boundedText(request.text,true)),2600);
 });
 test('refuse PCC substitution, skip disabled requests and cancel unresponsive work',async()=>{
@@ -244,4 +246,17 @@ test('complete quick edits keep longer replies and refuse over-limit output inst
  assert.equal(await assist.run('quickActions',{...input,maxChars:2000}),text);
  assert.equal(await assist.run('quickActions',input),null);
  assert.deepEqual(limits,[0]);
+});
+
+test('every Smart Assist instruction fits the 160 characters the runner keeps',async()=>{
+ const {readdirSync,readFileSync}=await import('node:fs');
+ const found:string[]=[];
+ for(const file of readdirSync('src').filter(name=>name.endsWith('.ts'))){
+  const source=readFileSync('src/'+file,'utf8');
+  for(const match of source.matchAll(/instructions:'((?:[^'\\]|\\.)*)'|_INSTRUCTIONS='((?:[^'\\]|\\.)*)'/g)){
+   const text=match[1]??match[2];found.push(text);
+   assert.ok(text.length<=160,file+': '+text.length+' characters would be cut: '+text);
+  }
+ }
+ assert.ok(found.some(text=>text.startsWith('Write a 3 to 6 word')),'the chat title instruction is checked');
 });

@@ -5,6 +5,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,chmodSync,rmSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {OpencodeBridge,isolatedOpencodeEnv} from '../src/opencode';
+import {removeTempFolder} from './helpers/remove-temp';
 
 test('inherited OPENCODE_* behaviour variables are stripped; OWLA’s own isolation stays',{timeout:10000},async()=>{
  const directory=mkdtempSync(join(tmpdir(),'owla-audit-oc-env-'));
@@ -80,7 +81,7 @@ function setup(mode:string){
  const executable=join(root,process.platform==='win32'?'opencode.cmd':'opencode');
  if(process.platform==='win32')writeFileSync(executable,'@echo off\r\n"'+process.execPath+'" "'+serverFile+'" '+mode+' %*\r\n');
  else{writeFileSync(executable,'#!/bin/sh\nexec "'+process.execPath+'" "'+serverFile+'" '+mode+' "$@"\n',{mode:0o700});chmodSync(executable,0o700);}
- return {root,workdir,executable,cleanup:()=>rmSync(root,{recursive:true,force:true})};
+ return {root,workdir,executable,cleanup:()=>removeTempFolder(root)};
 }
 const tools=[{type:'function' as const,name:'read_note',description:'',inputSchema:{type:'object'}}];
 
@@ -91,17 +92,17 @@ test('a startup crash surfaces the stderr cause promptly, not "cancelled" after 
   const started=Date.now();
   await assert.rejects(bridge.connect(executable,workdir,false,tools),/Last error: opencode boom: port conflict/);
   assert.ok(Date.now()-started<10000,'the dead child must not be polled for the full startup budget');
- }finally{cleanup();}
+ }finally{await cleanup();}
 });
 
 test('foreign and unscoped session events cannot stream text or settle the turn',{timeout:30000},async()=>{
  const {workdir,executable,cleanup}=setup('gate');
+ const bridge=new OpencodeBridge();
  try{
-  const bridge=new OpencodeBridge();
   const seen:string[]=[];
   const result=await bridge.run({executable,cwd:workdir,model:'opencode/m',effort:'default',instructions:'',text:'hi',images:[],web:false,
    signal:new AbortController().signal,onText:(delta)=>seen.push(delta),onActivity:()=>{},tools,tool:async()=>'x'});
   assert.equal(result.text,'mine','only this session’s deltas may reach the answer');
   assert.deepEqual(seen,['mine']);
- }finally{cleanup();}
+ }finally{bridge.disconnect();await (bridge as unknown as {closing:Promise<void>}).closing;await cleanup();}
 });

@@ -7,6 +7,7 @@ import {sanitizeModelUnavailability,type ModelUnavailabilityEntry} from './openc
 import {pdfSelectionChipLabel,type SelectionItem} from './pdf-selection';
 export const CHAT_RETENTION_DAYS:readonly number[]=[0,7,14,30,60,90,180,365];
 export type DiffView='highlights'|'none'|'split';
+export type UpkeepInboxMode='root'|'untagged'|'folder';
 export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
 export interface ButlerSettings {
@@ -22,6 +23,10 @@ export interface ButlerSettings {
  noteSuggestions:boolean;
  tagSuggestions:boolean;
  riskyEditWarning:boolean;
+ vaultUpkeep:boolean;
+ upkeepInbox:UpkeepInboxMode;
+ upkeepInboxFolder:string;
+ upkeepLastRun:number;
  contextRanking:boolean;
  smartAssistProvider:ProviderId|'automatic'|'';
  smartAssistModel:string;
@@ -87,6 +92,10 @@ export const DEFAULTS:ButlerSettings={
  noteSuggestions:true,
  tagSuggestions:true,
  riskyEditWarning:true,
+ vaultUpkeep:false,
+ upkeepInbox:'root',
+ upkeepInboxFolder:'',
+ upkeepLastRun:0,
  contextRanking:true,
  smartAssistProvider:'',smartAssistModel:'',smartAssistEffort:'',
  provider:'codex',
@@ -162,6 +171,10 @@ export function migrateSettings(value:unknown):ButlerSettings{
   noteSuggestions:data.noteSuggestions!==false,
   tagSuggestions:data.tagSuggestions!==false,
   riskyEditWarning:data.riskyEditWarning!==false,
+  vaultUpkeep:data.vaultUpkeep===true,
+  upkeepInbox:data.upkeepInbox==='untagged'||data.upkeepInbox==='folder'?data.upkeepInbox:'root',
+  upkeepInboxFolder:string('upkeepInboxFolder').trim().replace(/^\/+|\/+$/g,''),
+  upkeepLastRun:typeof data.upkeepLastRun==='number'&&Number.isFinite(data.upkeepLastRun)&&data.upkeepLastRun>0?data.upkeepLastRun:0,
   contextRanking:data.contextRanking!==false,
   smartAssistProvider:data.smartAssistProvider==='automatic'?'automatic':providers.find(id=>id===data.smartAssistProvider)??'',
   smartAssistModel:string('smartAssistModel'),

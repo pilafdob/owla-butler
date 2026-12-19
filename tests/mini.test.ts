@@ -76,7 +76,7 @@ async function fixture(){
  const {Butler}=await loadMain();
  const body=new El(),feed=new El();
  const observers=new Set<()=>void>(),hide=new Set<()=>void>();
- const doc={body,implementation:{createHTMLDocument:()=>({createElement:()=>new El()})},defaultView:{
+ const doc={body,implementation:{createHTMLDocument:()=>({body:{createDiv:()=>new El()}})},defaultView:{
   MutationObserver:class{
    constructor(private callback:()=>void){}
    observe(){observers.add(this.callback);}

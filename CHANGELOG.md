@@ -6,6 +6,21 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev (5.0.0-dev.2)
+
+Pull requests #63 to #68 on `5.0.0-RC`.
+
+- **Automatic mode starts only the picked provider** (#64). It reuses each provider's last model list for 30 minutes instead of starting all of them on every message. Measured in Obsidian on a Mac (M2, macOS 27.4, hidden app copy, throwaway vault; Codex, Gemini and Siri on): time from send to model picked on follow-ups went from 2.0 to 2.6 s to 0.02 to 0.06 s; with Hermes on, from 8.7 to 36.8 s to 0.05 to 0.2 s. Follow-up first text 3.8 to 4.6 s → 2.0 to 3.7 s; finished follow-up replies 5.1 to 8.3 s → 3.2 to 4.3 s.
+- **Warm providers** (#64). Codex, Gemini, Hermes and OpenCode keep their process for 90 s after the last use; Gemini and Hermes start a fresh session per reply. Hermes prepares its next session in the background.
+- **Usage reads in the background** (#64). Codex's end-of-reply wait for usage dropped from 0.6 to 1.0 s to 42 to 59 ms (bridge measurement on the Mac).
+- **On-device context 8,192 tokens** (#64), read once from `SystemLanguageModel.default.contextSize` with a 4,096 fallback; Smart Assist input and tool-result caps scale with it.
+- **Hermes launchers left alone** (#64): `HERMES_DISABLE_LAZY_INSTALLS=1` stops Hermes 0.23.3 from republishing the user's `hermes` and `hermes-acp` into OWLA's storage.
+- **Automatic mode retries a streamed provider failure** (#64), such as a refused key or a 429 that arrives as reply text; "Reply started after N s" counts from sending.
+- **Vault upkeep** (#65, off by default): a daily or on-demand check for broken links and orphan notes from Obsidian's metadata, shown on the empty chat. Inbox filing is built but switched off (`INBOX_FILING_ENABLED=false`) because it scored 8 to 14 of 60 on real notes.
+- **Chat titles** (#63): a suggested title is kept only when its numbers occur in the chat and most of its content words match the request or reply after light stemming; the title model also sees the first 600 characters of the reply. Smart Assist instructions are kept within their 160-character limit (the title and note-suggestion instructions were being cut off).
+- **Community review warnings** (#66, #67): no global `fetch` fallback in image search, Obsidian's `createEl` helpers instead of `createElement`, no `globalThis`, and no `:has()` in `styles.css` (class toggles instead). CI's lint now runs those rules.
+- **Tests** (#63): the Windows OpenCode test cleanup retries the whole temp tree (EBUSY flake), and `TESTING.md` records the macOS `npm test` run.
+
 ### Sidebar and composer
 
 - **Home screen.** An empty chat shows the OWLA bird, note suggestions, **Recent chats** (the three most recent) and **All chats**. Home rows are real buttons with an `Open chat: <title>` label. **All chats** also shows on an empty Home.
