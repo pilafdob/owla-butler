@@ -721,6 +721,7 @@ export class HermesBridge implements ProviderBridge{
   const calls=new Set<AbortController>();
   response.once('close',()=>{if(!response.writableEnded)for(const call of calls)call.abort();});
   for(const msg of messages){
+   if(response.destroyed)return;
    const reply=await this.dispatchMcp(msg,calls);
    if(reply!==null)replies.push(reply);
   }
@@ -753,8 +754,23 @@ export class HermesBridge implements ProviderBridge{
    const call=new AbortController();
    calls.add(call);
    if(id!==undefined)this.openCalls.set(id,call);
+   // Hermes has one transport timeout for the whole server. Keep the old
+   // five-minute execution limit for ordinary tools. End the affected turn
+   // on timeout so a late proposal cannot race a subsequent tool.
+   const active=this.active;
+   let timer:ReturnType<typeof setTimeout>|undefined;
    try{
-    const output=await handler(name,args,call.signal);
+    const work=handler(name,args,call.signal);
+    const output=name==='ask_user_questions'?await work:await Promise.race([
+     work,
+     new Promise<never>((_,reject)=>{
+      timer=setTimeout(()=>{
+       reject(Error('Hermes tool timed out.'));
+       call.abort();
+       active?.controller.abort();
+      },300_000);
+     }),
+    ]);
     // A disconnect while the tool ran must not deliver its result afterwards.
     if(generation!==this.generation)return {jsonrpc:'2.0',id,error:{code:-32000,message:'Hermes disconnected.'}};
     const text=typeof output==='string'?output:output.text;
@@ -765,6 +781,7 @@ export class HermesBridge implements ProviderBridge{
    }catch(error){
     return {jsonrpc:'2.0',id,result:{content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true}};
    }finally{
+    clearTimeout(timer);
     if(this.openCalls.get(id)===call)this.openCalls.delete(id);
    }
   }

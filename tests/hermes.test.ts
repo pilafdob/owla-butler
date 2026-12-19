@@ -764,3 +764,31 @@ test('Hermes: a user config whose default provider is Anthropic stops the connec
  assert.equal(hermesBlockedProvider(hermesDefaultModel(config).provider),true);
  assert.equal(hermesBlockedProvider(hermesDefaultModel('model:\n  default: anthropic/claude-sonnet-5\n  provider: nous\n').provider),false);
 });
+
+test('Hermes times out ordinary tools at five minutes but leaves a question open',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const bridge=new HermesBridge();
+ const mcp=bridge as unknown as {
+  toolNames:Set<string>;
+  toolHandler:(name:string,args:unknown,signal:AbortSignal)=>Promise<string>;
+  dispatchMcp:(msg:unknown)=>Promise<{result:{isError:boolean}}>;
+ };
+ mcp.toolNames=new Set(['read_note','ask_user_questions']);
+ const signals=new Map<string,AbortSignal>();
+ let answer=()=>{};
+ mcp.toolHandler=(name,_,signal)=>new Promise(resolve=>{
+  signals.set(name,signal);
+  if(name==='ask_user_questions')answer=()=>resolve('answered');
+  signal.addEventListener('abort',()=>resolve('cancelled'),{once:true});
+ });
+ const call=(name:string)=>mcp.dispatchMcp({id:name,method:'tools/call',params:{name}});
+ const read=call('read_note'),question=call('ask_user_questions');
+ t.mock.timers.tick(299999);
+ assert.equal(signals.get('read_note')?.aborted,false);
+ t.mock.timers.tick(1);
+ assert.equal((await read).result.isError,true);
+ assert.equal(signals.get('read_note')?.aborted,true);
+ assert.equal(signals.get('ask_user_questions')?.aborted,false);
+ answer();
+ assert.equal((await question).result.isError,false);
+});

@@ -1065,6 +1065,7 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
    let command:(()=>Promise<void>)|undefined;
    const loader=Object.create(Butler.prototype);
    Object.assign(loader,{
+    devJournal:{enabled:false,load:()=>{}},
     app:{vault:{adapter:{},getName:()=>'test'},workspace:{}},
     loadData:async()=>({}),saveData:async()=>{},save:async()=>{},
     vaultStorage:()=>'/tmp/owla-upkeep-tab-test',

@@ -36,6 +36,7 @@ test('one current preset per provider, with profile fallback and input checks',(
   assert.equal(preset?.key,key);
   assert.equal(preset?.effort,'medium');
  }
+ assert.equal(upkeepPreset('gemini',offer('gemini','claude-opus-5-5','gemini-4-carbon').models)?.key,'gemini-4-carbon');
  assert.equal(upkeepPreset('siri',codex.models),null);
  // A provider with nothing proven still answers /upkeep, but never ahead of one that has a preset.
  assert.equal(upkeepPreset('hermes',[model('free/mini')])?.key,'free/mini');
@@ -90,6 +91,8 @@ async function chat(across=true){
    }};
  };
  const butler={
+  // The developer build also records turns and rotates its journal on new chat.
+  devJournal:{startTurn:()=>null,event:noop,newChat:noop},
   upkeep:{run:async():Promise<UpkeepResults|null>=>stored={at:Date.now(),broken:[],brokenTotal:0,orphans:['Scan'+(++scans)+'.md'],orphanTotal:1,moves:[],scans:{}}},
   validUpkeepResults:()=>stored,
   prefs:{vaultUpkeep:true,automaticProvider:across,provider:'codex',routingMode:'balance',routingThorough:true},automaticModels:true,
@@ -137,6 +140,15 @@ test('upkeep skips classification and scoring on follow-ups, resets on new and s
  await send('/upkeep');
  await view.openChat({id:'other',messages:[]});
  assert.equal(view.upkeepRoute,undefined);
+});
+
+test('a short factual follow-up stays on the same upkeep model',async()=>{
+ const {send,offers,outcomes,runs}=await chat();
+ await send('/upkeep');
+ offers.push(claude);
+ outcomes.push('Chloroplast');
+ await send('What spelling did I choose? Just answer the spelling.');
+ assert.deepEqual(runs,['gpt-6.1-sol medium','gpt-6.1-sol medium']);
 });
 
 test('failures and thin answers switch to another preset for the rest of the chat',async()=>{
@@ -365,4 +377,82 @@ test('turning upkeep off during the scan sends nothing, and Siri refuses /upkeep
  await view.send('/upkeep');
  assert.equal(requests.length,0);
  assert.ok(activity.some(text=>text.includes('Choose a provider that supports vault upkeep')),activity.join(' | '));
+});
+
+function deferredVoid(){
+ let resolve:()=>void=noop;
+ const promise=new Promise<void>(done=>{resolve=done;});
+ return {promise,resolve};
+}
+
+test('the usage probe keeps a new draft and its attachments out of the submitted message',async()=>{
+ const {view,butler,requests}=await chat(false);
+ const gate=deferredVoid();
+ Object.assign(butler,{fallbackActive:true,probePrimaryQuota:()=>gate.promise});
+ view.composer.value='first';
+ view.notes.add('First.md');
+ const reply=view.send();
+ view.composer.value='second';
+ view.notes.add('Second.md');
+ await view.send();
+ gate.resolve();
+ await reply;
+ assert.equal(requests.length,1);
+ assert.match(requests[0].text,/First.md/);
+ assert.doesNotMatch(requests[0].text,/Second.md/);
+ assert.equal(view.composer.value,'second');
+ assert.deepEqual([...view.notes],['Second.md']);
+});
+
+test('Stop releases a turn during usage, model discovery or connection',async()=>{
+ for(const phase of ['usage','offers','connect']){
+  const {view,butler,runs}=await chat(phase==='offers');
+  const gate=deferredVoid();
+  const started=deferredVoid();
+  const wait=()=>{started.resolve();return gate.promise;};
+  Object.assign(butler,phase==='usage'?{fallbackActive:true,probePrimaryQuota:wait}:phase==='offers'?{automaticOffers:wait}:{connect:wait});
+  const reply=view.send('hello');
+  await started.promise;
+  view.stop();
+  try{
+   await Promise.race([reply,new Promise((_,reject)=>setTimeout(()=>reject(Error(phase)),500).unref())]);
+   assert.equal(view.controller,null);
+   assert.deepEqual(runs,[]);
+  }finally{gate.resolve();}
+ }
+});
+
+test('a stopped Retry or edit restores the original attachment context exactly once',async()=>{
+ for(const edit of [false,true]){
+  const {view,butler,requests}=await chat(false);
+  const turn={role:'user',content:'first',context:'ATTACHED NOTES: ["Original.md"]',images:['data:image/png;base64,QQ==']};
+  const replacement={turn,row:{querySelector:()=>null}};
+  view.feed.isConnected=true;
+  view.removeMessagesFrom=()=>0;
+  view.canRestoreDraft=()=>true;
+  view.setMessageEdit=(value:unknown)=>{view.pendingEdit=value;};
+  if(edit){view.pendingEdit=replacement;view.composer.value='edited';view.notes.add('New.md');}
+  const gate=deferredVoid();
+  butler.connect=()=>gate.promise;
+  const reply=edit?view.send():view.send('first',replacement);
+  view.stop();
+  await reply;
+  gate.resolve();
+  assert.equal(view.pendingEdit.turn,turn);
+  assert.equal(view.composer.value,edit?'edited':'first');
+  await view.send();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].text.split('Original.md').length,2);
+  assert.equal(requests[0].text.includes('New.md'),edit);
+  assert.deepEqual(requests[0].images,turn.images);
+ }
+});
+
+test('Retry accounts for replayed attachment text before choosing a model',async()=>{
+ const {view,butler,runs}=await chat(false);
+ butler.automaticModels=false;
+ butler.bridge.models=[model('gpt-6-luna',{context:8192})];
+ view.removeMessagesFrom=()=>0;
+ await view.send('first',{row:{querySelector:()=>null},turn:{role:'user',content:'first',context:'x'.repeat(32000)}});
+ assert.deepEqual(runs,[]);
 });

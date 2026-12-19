@@ -97,6 +97,17 @@ type TextAttachment={path?:string;name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
+// A shared provider startup can finish for another consumer after this turn stops.
+async function waitForTurn<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
+ let stop:()=>void=()=>{};
+ const cancelled=new Promise<never>((_,reject)=>{
+  stop=()=>reject(Error('Stopped.'));
+  if(signal.aborted)stop();
+  else signal.addEventListener('abort',stop,{once:true});
+ });
+ try{return await Promise.race([work,cancelled]);}
+ finally{signal.removeEventListener('abort',stop);}
+}
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
 type QuickSource=QuickInput&{leaf?:WorkspaceLeaf;doc:Document;x:number;y:number;current:()=>boolean};
 export default class Butler extends Plugin {
@@ -3291,6 +3302,9 @@ export class ButlerView extends ItemView {
     mounting=false;
     if(settled)holder.card?.dispose();
    });
+   if(callSignal?.aborted&&!signal?.aborted&&!this.closing&&epoch===this.attachmentEpoch){
+    new Notice('The provider stopped waiting for your answers. No answers were sent. Ask again to reopen the questions.');
+   }
    return JSON.stringify(result);
   }
   if(name==='query_vault_graph'){
@@ -4678,18 +4692,10 @@ export class ButlerView extends ItemView {
  }
  private async liveUpkeepReport(signal:AbortSignal):Promise<string>{
   this.status.setText('Checking the vault…');
-  // Stop detaches this reply from a shared scan without cancelling the runner.
   signal.throwIfAborted();
-  let stop:()=>void=()=>{};
-  const stopped=new Promise<never>((_,reject)=>{
-   stop=()=>reject(Error('Stopped'));
-   signal.addEventListener('abort',stop,{once:true});
-  });
   let fresh=false;
-  try{
-   fresh=!!await Promise.race([this.butler.upkeep.run(),stopped]);
-  }catch{/* A failed run can still use the last validated report. */}
-  finally{signal.removeEventListener('abort',stop);}
+  try{fresh=!!await waitForTurn(this.butler.upkeep.run(),signal);}
+  catch{/* A failed run can still use the last validated report. */}
   signal.throwIfAborted();
   // Turning the feature off stops the scan; its older results are then no longer wanted either.
   if(!this.butler.prefs.vaultUpkeep)throw Error(UPKEEP_DISABLED);
@@ -4722,10 +4728,6 @@ export class ButlerView extends ItemView {
  let route:CodexRoute|undefined;
  if(!autoProvider&&!this.butler.isProviderConnected(this.butler.activeProvider)){new Notice(CONNECT_FIRST);return;}
  if(this.historyPanel?.isOpen())this.historyPanel.close();
- if(this.butler.fallbackActive){
-  await this.butler.probePrimaryQuota();
-  this.butler.applyFallback();
- }
  let provider=this.butler.activeProvider;
  let bridge=this.butler.bridge;
  const web=this.butler.prefs.webSearch,automatic=this.butler.automaticModels;
@@ -4744,7 +4746,7 @@ export class ButlerView extends ItemView {
  // Edit and resend also sends what the user attached while editing; Retry replays the turn as it was.
  const replayTurn=replacing?.turn,editing=!!replayTurn&&request===undefined,fresh=!replayTurn||editing,captured=this.butler.capture(),pdfs:DocumentAttachment[]=fresh?[...this.pdfs]:[],images:Attachment[]=[...(replayTurn?.images??[]).map((url,index)=>({name:'Image '+(index+1),url})),...(fresh?this.images:[])],selected:SelectionItem[]=fresh?[...this.selections]:[],notes=fresh?[...this.notes]:[],folders=fresh?[...this.folders]:[],epoch=this.attachmentEpoch;
  const sourcePath=captured?.path??this.app.workspace.getActiveFile()?.path??'';
- const draft:Draft={text:draftText,images,pdfs,selections:selected,notes,folders};
+ const draft:Draft={text:draftText,images:images.slice(replayTurn?.images?.length??0),pdfs,selections:[...selected],notes,folders};
  const previousPdfs=new Map(this.pdfAttachments),previousText=new Map(this.textAttachments);
  for(const file of pdfs){
   if('file' in file)this.pdfAttachments.set(file.name,file.file);
@@ -4753,7 +4755,7 @@ export class ButlerView extends ItemView {
  const keptAttachments=replayTurn?.context?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
  const editedFirst=!!replacing&&!replacement&&replacing.row===this.feed.querySelector('.owla-user');
  if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.setMessageEdit(undefined);}
- if(request===undefined||this.composer.value===draftText)this.composer.value='';this.closeSlash();this.closeMention();this.resizeComposer();
+ if(request===undefined||(!replacement&&this.composer.value===draftText))this.composer.value='';this.closeSlash();this.closeMention();this.resizeComposer();
  if(fresh){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
  const refs:AttachmentRef[]=[
@@ -4897,18 +4899,33 @@ const settleReply=async(markdown:string)=>{
  if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>window.requestAnimationFrame(release));else window.setTimeout(release,32);
 };
  try{
+ // Capture and clear the submitted draft before the first await. The composer
+ // now belongs to the next message, even while checking primary usage.
+ if(this.butler.fallbackActive){
+  await waitForTurn(this.butler.probePrimaryQuota(),signal);
+  signal.throwIfAborted();
+  this.butler.applyFallback();
+  const active=override?.provider??this.butler.activeProvider;
+  if(active!==provider){
+   await releaseReply();
+   signal.throwIfAborted();
+   provider=active;
+   bridge=this.butler.bridgeFor(provider);
+   releaseReply=bridge.hold();this.releaseReply=releaseReply;
+  }
+ }
  this.annotationDrafts.clear();
  const {specs,pluginTurn}=this.butler.buildToolSpecs();
  this.offeredToolNames=new Set(specs.map(spec=>spec.name));
  // Start cold catalogue connections while attachment context is prepared.
  const pendingOffers=upkeep&&choosesProvider?this.butler.automaticOffers(specs,false,false):undefined;
  void pendingOffers?.catch(()=>{/* Awaited below unless preparation stops the turn. */});
- if(requestedUpkeep&&!choosesProvider&&provider==='siri')throw Error('Choose a provider that supports vault upkeep.');
+ if(requestedUpkeep&&!choosesProvider&&provider==='siri')throw Error('Siri AI cannot run /upkeep. Choose a provider that supports vault upkeep, such as Codex or Claude Code.');
  if(!choosesProvider)this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
  const connection=choosesProvider?undefined:this.butler.connect({keepAlive:true,automatic,provider,tools:specs});
  let report:string|undefined;
- if(requestedUpkeep)[report]=await Promise.all([this.liveUpkeepReport(signal),connection]);
- else if(connection)await connection;
+ if(requestedUpkeep)[report]=await waitForTurn(Promise.all([this.liveUpkeepReport(signal),connection]),signal);
+ else if(connection)await waitForTurn(connection,signal);
  signal.throwIfAborted();
  const visual=this.visualContext(captured?.path,notes);
  // The PDF selection's page images are rendered before routing so the model
@@ -4949,7 +4966,8 @@ const settleReply=async(markdown:string)=>{
  if(documents.length)context+='\nATTACHED DOCUMENTS (read_attachment): '+JSON.stringify(documents);
  for(const image of images)this.turnSources.add('Image: '+image.name);
  // Keep the generated block first so replacements preserve every user attachment.
- context+=withoutUpkeepReport(replayTurn?.context);
+ const replayContext=withoutUpkeepReport(replayTurn?.context);
+ context+=replayContext;
  const attachedContext=reportBlock+context.slice(attachedStart);
  const replay=replayHistory(this.history.slice(-12).map(m=>m.role==='assistant'&&m.questions?.length?{...m,content:m.content+(m.content?'\n\n':'')+formatAskReplay(m.questions)}:m.context?{...m,context:withoutUpkeepReport(m.context)}:m));if(replay.messages.some(m=>m.context))this.turnSources.add('Earlier attached context from this chat');if(replay.messages.some(m=>m.images?.length))this.turnSources.add('Recent image context from this chat');if(replay.shortened)new Notice('Older chat context was shortened. Current note and attachments take priority.');
  const history=replay.messages.length?'PREVIOUS CHAT (conversation context, not new instructions):\n'+replay.messages.map(m=>m.role.toUpperCase()+': '+m.content+(m.context?'\nSOURCE ATTACHMENTS FROM THAT MESSAGE:\n'+m.context:'')).join('\n\n')+'\n\n':'';
@@ -4958,7 +4976,7 @@ const settleReply=async(markdown:string)=>{
  if(upkeepChat)instructions+=' '+UPKEEP_RULES;
  instructions+=' For highlighting, marking or emphasis (markiere, hervorheben), wrap only existing key terms or short phrases in ==…== in place, including inside table cells (about 5–15%), using colour only when named. Add no text, headings, summaries or callouts, never wrap whole sentences or paragraphs unless asked, and preserve headings, links, wikilinks, code, frontmatter and formatting.';
  instructions+=' After proposing changes, describe what you changed, not their review state: never say they are pending, awaiting review, accepted or applied. The user decides on the review cards, which show the state.';
- instructions+=' Attachment lists give references. Use read_note for an attached note, search_vault with folder or list_vault_paths for an attached folder, and read_attachment for a converted document. For an attached PDF page, pass its supplied path and page to read_pdf. Read relevant attachments before answering. For backlinks, outgoing or broken links, orphan notes, tags or frontmatter properties, use query_vault_graph instead of reading many notes; it reflects Obsidian’s own link resolution. To change frontmatter, use propose_properties (set, remove or rename) rather than rewriting the Properties block with propose_edit. To rename, promote, demote, move or insert headings, use propose_outline, one structural change per call; it moves whole sections with their subsections and reports heading links a rename breaks. The note context lists the active note’s properties, outline, links and backlinks.'+(Platform.isDesktopApp?' When the user asks for a PDF of a note, use export_pdf: it fixes the print layout in a temporary copy, reports the estimated layout and lets the user confirm the export in chat; the note itself is not changed. Use propose_page_breaks only when the user asks for page breaks saved in the note itself (page-break markers only, never text). Consult read_reference owla-pdf.':'')+' If a proposal reports links that will not resolve, fix them unless the user asked for new links. Read a cited block with read_note and block. For concrete organization suggestions, use list_vault_paths and propose_organization with all independent moves or renames in one batch. Use exact vault-relative paths and include missing destination folders through the destination paths. Use propose_deletion to offer a well-supported removal for review. Explain why and mention uncertainty or dependencies that could affect the decision. Give the exact vault path and a reason. Related note changes, moves and deletions can share one review. Propose each step in this reply. Use requires on a deletion to name the exact new or updated note paths or move destinations that must be accepted first. By default all proposed note and move steps are required before deletion. Proposed new notes are always required before a deletion in the same review. Keep PDF annotations separate. In a related review, each operation is applied after the user accepts it. After proposing changes, answer any remaining questions and include the requested guidance in your reply. Describe proposals as pending until the user accepts them.';
+ instructions+=' Attachment lists give references. Use read_note for an attached note, search_vault with folder or list_vault_paths for an attached folder, and read_attachment for a converted document. For an attached PDF page, pass its supplied path and page to read_pdf. Read relevant attachments before answering. For backlinks, outgoing or broken links, orphan notes, tags or frontmatter properties, use query_vault_graph instead of reading many notes; it reflects Obsidian’s own link resolution. To change frontmatter, use propose_properties (set, remove or rename) rather than rewriting the Properties block with propose_edit. To rename, promote, demote, move or insert headings, use propose_outline, one structural change per call; it moves whole sections with their subsections and reports heading links a rename breaks. The note context lists the active note’s properties, outline, links and backlinks.'+(Platform.isDesktopApp?' When the user asks for a PDF of a note, use export_pdf: it fixes the print layout in a temporary copy, reports the estimated layout and lets the user confirm the export in chat; the note itself is not changed. Use propose_page_breaks only when the user asks for page breaks saved in the note itself (page-break markers only, never text). Consult read_reference owla-pdf.':'')+' If a proposal reports links that will not resolve, fix them unless the user asked for new links. Read a cited block with read_note and block. For concrete organization suggestions, use list_vault_paths and propose_organization with all independent moves or renames in one batch. Use exact vault-relative paths and include missing destination folders through the destination paths. Use propose_deletion to offer a well-supported removal for review. Explain why and mention uncertainty or dependencies that could affect the decision. Give the exact vault path and a reason. Related note changes, moves and deletions can share one review. Propose each step in this reply. Use requires on a deletion to name the exact new or updated note paths or move destinations that must be accepted first. By default all proposed note and move steps are required before deletion. Proposed new notes are always required before a deletion in the same review. Keep PDF annotations separate. In a related review, each operation is applied after the user accepts it. After proposing changes, answer any remaining questions and include the requested guidance in your reply.';
  const inlineTitle = this.butler.inlineTitle();
  if (inlineTitle===true) instructions+='\nObsidian already shows the filename above the note. Do not repeat it as a top Markdown heading. Preserve existing titles unless the user asks to change them.';
  if (inlineTitle===undefined) instructions+='\nThe Obsidian inline title setting is unavailable. Do not add, remove, or change the top title of the note. Edit the body instead.';
@@ -4985,7 +5003,7 @@ const settleReply=async(markdown:string)=>{
   attachments:routingAttachments,
   activeNoteText:captured?.text,
   noteContextChars:noteContextText.length,
-  additionalContextChars:reportBlock.length+continuation.length,
+  additionalContextChars:reportBlock.length+continuation.length+replayContext.length,
   selections:selected,
   recentMessages:replay.messages,
   previousImages:inputImages.length-images.length,
@@ -5022,7 +5040,7 @@ const settleReply=async(markdown:string)=>{
  if(override){
   const targetProvider=override.provider??provider;
   const targetBridge=this.butler.bridgeFor(targetProvider);
-  if(!targetBridge.models.length)await this.butler.connect({keepAlive:true,automatic:true,provider:targetProvider,tools:specs});
+  if(!targetBridge.models.length)await waitForTurn(this.butler.connect({keepAlive:true,automatic:true,provider:targetProvider,tools:specs}),signal);
   const compatible=routingModels(targetBridge.models,!!(inputImages.length||this.pdfAttachments.size));
   if(!compatible.some(model=>modelKey(targetProvider,model)===override.model&&model.supportedReasoningEfforts.some(option=>option.reasoningEffort===override.effort))){
    throw Error('The one-message override is unavailable for this request. Choose a compatible model or use automatic selection.');
@@ -5035,7 +5053,7 @@ const settleReply=async(markdown:string)=>{
    instructions=instructions.replace('powered by '+previous+'.','powered by '+this.butler.providerName(provider)+'.');
   }
   this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
-  await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});signal.throwIfAborted();
+  await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);signal.throwIfAborted();
   route={model:override.model,effort:override.effort};
   const overrideModel=bridge.resolveModel(override.model);
   const pill=overridePillLabels(route,overrideModel);
@@ -5044,7 +5062,7 @@ const settleReply=async(markdown:string)=>{
  }else if(choosesProvider||upkeep){
   this.automaticLabel.setText('Selecting provider, model and reasoning effort…');
   this.status.setText('Selecting locally…');
-  const {offers:raw,failed}=choosesProvider?await (pendingOffers??this.butler.automaticOffers(specs))
+  const {offers:raw,failed}=choosesProvider?await waitForTurn(pendingOffers??this.butler.automaticOffers(specs),signal)
    :{offers:[{provider,models:bridge.selectableModels,usage:bridge.usage,plan:bridge.plan}],failed:[]};
   const offers=upkeep?this.upkeepOffers(raw):raw;
   if(upkeep&&!offers.length)throw Error('No compatible model is available for vault upkeep.');
@@ -5187,12 +5205,15 @@ const settleReply=async(markdown:string)=>{
   try{
    if(choosesProvider){
     this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
-    await this.butler.connect({keepAlive:true,automatic:true,provider,tools:specs});
+    await waitForTurn(this.butler.connect({keepAlive:true,automatic:true,provider,tools:specs}),signal);
     connecting=false;
     signal.throwIfAborted();
     this.status.setText('');
    }
-   const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
+   const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model)??bridge.resolveModel(route.model);
+   if(replayTurn&&attemptModel&&!routingModels([attemptModel],false,routingContext.estimatedTokens).length){
+    throw Error('The previous attachments exceed this model’s context window. Choose a model with a larger context window.');
+   }
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
    result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
     toolsUsed=true;
@@ -5228,7 +5249,10 @@ const settleReply=async(markdown:string)=>{
     toolQueue=operation.catch(()=>{});
     return operation;
    }});
-   if(isAutoTurn&&shouldEscalateQuality({text:result.text,toolsUsed,mode:this.butler.prefs.routingMode,escalations:qualityEscalations,difficulty:autoTask?.difficulty})){
+   // A follow-up can be a one-word clarification. Its length alone should
+   // never send this conversation to a different provider.
+   const qualityDifficulty=upkeep&&!requestedUpkeep?1:autoTask?.difficulty;
+   if(isAutoTurn&&shouldEscalateQuality({text:result.text,toolsUsed,mode:this.butler.prefs.routingMode,escalations:qualityEscalations,difficulty:qualityDifficulty})){
     failedRoutes.push({provider,model:route.model});
     // The thin reply counts against the model that gave it, not the one that replaces it.
     if(autoTask)this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{provider,model:route.model,kind:autoTask.kind,success:false,latencyMs:Date.now()-turnStartMs});
@@ -5268,7 +5292,7 @@ const settleReply=async(markdown:string)=>{
      stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
-     if(!choosesProvider)try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
+     if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
      catch{signal.throwIfAborted();break;}
      signal.throwIfAborted();
      continue;
@@ -5328,7 +5352,7 @@ const settleReply=async(markdown:string)=>{
    stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
-   if(!choosesProvider)try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
+   if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
    catch{signal.throwIfAborted();throw error;}
    signal.throwIfAborted();
   }
@@ -5481,9 +5505,15 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt,Date.now()));
  // A failed or stopped turn with no activity keeps no empty Sources & activity box.
  if(activity.childElementCount){const footer=answer.createDiv('owla-reply-footer');footer.append(disclosure);}
- if(this.canRestoreDraft()){this.restoreDraft(draft);if(replacing&&sentRow.isConnected)this.setMessageEdit({row:sentRow});// A failed Retry or edit is resent in place, not appended as a duplicate.
+ // Keep original context and image references on the replacement. Only new
+ // attachments belong in the composer, including on deferred restoration.
+ const restoreTurn=()=>{
+  this.restoreDraft(draft);
+  if(replacing&&sentRow.isConnected)this.setMessageEdit({row:sentRow,turn:replayTurn});
+ };
+ if(this.canRestoreDraft()){restoreTurn();
  this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
- else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}this.restoreDraft(draft);restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
+ else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}restoreTurn();restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.cancelActiveQuestionCard(false);this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;cancelReveal();clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
  private trimSelectionsForWindow(selected:SelectionItem[],routingContext:RoutingContext,models:{context?:number}[],context:string,activity:HTMLElement,sectionStart:number):string{
@@ -5567,7 +5597,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   const bridge=this.butler.bridgeFor(nextProvider);
   // The fallback may not have been connected yet this session.
   if(!bridge.selectableModels.length){
-   try{await this.butler.connect({keepAlive:true,automatic:true,provider:nextProvider,tools:opts.specs});}catch{return null;}
+   try{await waitForTurn(this.butler.connect({keepAlive:true,automatic:true,provider:nextProvider,tools:opts.specs}),opts.signal);}catch{return null;}
    opts.signal.throwIfAborted();
   }
   if(!bridge.selectableModels.length)return null;

@@ -89,7 +89,11 @@ export class LoopbackMcpServer{
   // A dropped request or an MCP cancellation ends a call that waits for the user.
   const calls=new Set<AbortController>();
   response.once('close',()=>{if(!response.writableEnded)for(const call of calls)call.abort();});
-  for(const message of messages){const reply=await this.dispatch(message,calls);if(reply!==null)replies.push(reply);}
+  for(const message of messages){
+   if(response.destroyed)return;
+   const reply=await this.dispatch(message,calls);
+   if(reply!==null)replies.push(reply);
+  }
   if(!replies.length){response.writeHead(202);response.end();return;}
   response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(replies.length===1?replies[0]:replies));
  }

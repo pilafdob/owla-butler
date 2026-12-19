@@ -12,7 +12,9 @@ export const UPKEEP_PRESETS:Record<ProviderId,{families:RegExp[];effort:string}|
  claude:{families:[/sonnet/i,/opus/i],effort:'medium'},
  opencode:{families:shared,effort:'medium'},
  hermes:{families:shared,effort:'medium'},
- gemini:{families:[],effort:'medium'},
+ // Antigravity also lists Claude models, whose separate third-party quota
+ // can be exhausted even when native Gemini requests still succeed.
+ gemini:{families:[/gemini-/i],effort:'medium'},
  siri:null,
 };
 
