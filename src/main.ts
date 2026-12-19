@@ -17,7 +17,7 @@ import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {RouteCooldowns} from './route-cooldowns';
-import {SmartAssist,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
@@ -48,7 +48,7 @@ import {convertFile} from './attachments';
 import {editorDiff,refreshEditorDiff} from './editor-diff';
 import {livePreview,LivePreviews} from './live-preview';
 import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext,type SlashMatch} from './slash-commands';
-import {Organization,OrganizationReview,RemovalReview,decodeMoves} from './organization';
+import {Organization,OrganizationReview,RemovalReview,decodeMoves,type PathMove} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
@@ -64,6 +64,7 @@ import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalid
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
+import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -99,6 +100,13 @@ export default class Butler extends Plugin {
  /** Composer slash commands. Register further commands here. */
  readonly slashCommands=new SlashRegistry(BUILTIN_SLASH_COMMANDS);
  organization!:Organization;
+ upkeep!:UpkeepRunner;
+ upkeepResults:UpkeepResults|null=null;
+ /** Declined upkeep moves (declineKey), kept so a daily run does not ask about them again. */
+ upkeepDeclined:string[]=[];
+ private upkeepTimer:ReturnType<typeof nodeTimeout>|null=null;
+ private upkeepInterval:ReturnType<typeof nodeInterval>|null=null;
+ private upkeepStopped=false;
  private splitSync:Promise<void>=Promise.resolve();
  private pending:EditBatch[] = [];
  /** Downloaded image bytes for pending edits, by vault path. Never persisted. */
@@ -208,7 +216,7 @@ export default class Butler extends Plugin {
 
  async onload(){
   addIcon('owla-bird',BIRD_ICON);
-  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
+  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.upkeepResults=decodeUpkeepResults(record(previous).upkeepResults,this.prefs.excludedFolders);this.upkeepDeclined=decodeDeclined(record(previous).upkeepDeclined);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
   try {
    this.pending = loadPendingEdits(this.vaultStorage(), this.prefs.excludedFolders);
   } catch (e) {
@@ -222,6 +230,41 @@ export default class Butler extends Plugin {
    path=>this.allowedVaultFile(path),()=>this.prefs.excludedFolders,()=>this.automaticLinksEnabled(),()=>this.recoverableTrashEnabled(),
    path=>this.currentText(path),(path,before,after)=>this.writeEdit({path,before,after,reason:'Restore organization link updates'}));
   this.organization.load();
+  this.upkeep=new UpkeepRunner({
+   settings:()=>this.prefs,
+   graphSource:()=>this.graphSource(),
+   inboxFolder:()=>{
+    const raw=this.prefs.upkeepInboxFolder.trim().replace(/^\/+|\/+$/g,'');
+    if(!raw||!allowedPath(raw,this.prefs.excludedFolders,null))return '';
+    return this.resolvedVaultFolder(raw)?.path??'';
+   },
+   inboxEntries:()=>this.app.vault.getMarkdownFiles().flatMap(file=>{
+    const cache=this.app.metadataCache.getFileCache(file);
+    if(this.prefs.upkeepInbox==='untagged'&&!cache&&file.stat.size>0)return [];
+    return [{path:file.path,mtime:file.stat.mtime,tags:cache?getAllTags(cache)??[]:[],excalidraw:this.isExcalidrawFile(file.path)}];
+   }),
+   notePaths:()=>this.app.vault.getMarkdownFiles().map(file=>file.path),
+   existingPaths:()=>[...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>entry.path),
+   readNote:path=>this.currentText(path),
+   templatesFolder:()=>templatesFolder(this.app),
+   assist:request=>this.assist.run('vaultUpkeep',request),
+   canRunModel:()=>{
+    if(!INBOX_FILING_ENABLED)return false;
+    const engine=chooseSmartAssistEngine('vaultUpkeep',process.platform,!this.prefs.smartAssistProvider&&siriSupported(),this.prefs);
+    if(!engine)return false;
+    if(engine==='system')return true;
+    if(engine==='automatic')return this.automaticCandidates(false,false).some(eligible);
+    return this.isProviderEnabled(engine)&&this.isProviderConnected(engine);
+   },
+   withPathCache:fn=>this.withPathCheckCache(fn),
+   declined:()=>new Set(this.upkeepDeclined),
+   onComplete:async results=>{
+    this.prefs.upkeepLastRun=results.at;
+    this.upkeepResults=results;
+    await this.save();
+    this.view?.refreshHome();
+   }
+  });
   this.applyMotionPreference();
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
@@ -283,6 +326,7 @@ export default class Butler extends Plugin {
    new Notice(existsSync(path)?'Reloaded automatic selection calibration from '+path+'.':'No calibration file at '+path+'. Using the built-in calibration.');
   }});
   this.addCommand({id:'show-welcome',name:"Show welcome and what's new",callback:()=>this.requestWelcome(false)});
+  this.addCommand({id:'run-vault-upkeep',name:'Run vault upkeep now',callback:()=>void this.runUpkeepNow()});
   this.settingsTab=new ButlerSettingsTab(this.app,this);this.addSettingTab(this.settingsTab);
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;this.pruneMinis(undefined,leaf);}));
   this.registerEvent(this.app.workspace.on('file-open',()=>{const v=this.app.workspace.getActiveViewOfType(MarkdownView);if(v)this.last=v;}));
@@ -385,7 +429,7 @@ export default class Butler extends Plugin {
     this.recordWelcomeVersion();
     this.flushWelcome();
    }
-   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();});
+   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();this.scheduleUpkeep();});
  }
  /** Deletes the PDF-export copies a crashed or quit session left behind, only while their text is exactly what OWLA wrote. */
  async sweepExportCopies(){
@@ -861,7 +905,62 @@ export default class Butler extends Plugin {
   return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
  }
  async open(){let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];if(!leaf){leaf=this.app.workspace.getRightLeaf(false)!;if(!leaf)throw Error('Could not open the sidebar.');await leaf.setViewState({type:VIEW,active:true});}await this.app.workspace.revealLeaf(leaf);return leaf.view as ButlerView;}
- save(){const snapshot=structuredClone(this.prefs);this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>this.saveData(writeSettings(snapshot,await this.loadData())));return this.saveQueue;}
+ save(){const snapshot=structuredClone(this.prefs),results=structuredClone(this.upkeepResults),declined=[...this.upkeepDeclined];this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>{const next=writeSettings(snapshot,await this.loadData());if(results)next.upkeepResults=results;if(declined.length)next.upkeepDeclined=declined;await this.saveData(next);});return this.saveQueue;}
+ /** Obsidian's metadata cache as the vault-graph module reads it; excluded paths are never allowed. */
+ graphSource():GraphSource{
+  const cache=this.app.metadataCache;
+  const meta=(path:string)=>{const file=this.app.vault.getFileByPath(path);return file?cache.getFileCache(file):null;};
+  return {
+   resolvedLinks:cache.resolvedLinks,unresolvedLinks:cache.unresolvedLinks,
+   notes:()=>this.app.vault.getMarkdownFiles().map(file=>file.path),
+   tags:path=>{const m=meta(path);return m?getAllTags(m)??[]:[];},
+   properties:path=>{const fm=meta(path)?.frontmatter;if(!fm)return null;const props={...fm} as Record<string,unknown>;delete props.position;return props;},
+   allowed:path=>this.allowedNote(path),
+  };
+ }
+ private scheduleUpkeep(){
+  if(this.upkeepStopped)return;
+  const check=()=>{
+   if(this.upkeepStopped||!this.prefs.vaultUpkeep||!this.prefs.smartAssist)return;
+   if(upkeepDue(this.prefs.upkeepLastRun,Date.now()))this.upkeep.run().catch(()=>{/* A failed run retries at the next check; upkeepLastRun is set only on success. */});
+  };
+  this.upkeepTimer=nodeTimeout(()=>{this.upkeepTimer=null;check();},UPKEEP_CHECK_DELAY_MS);
+  this.upkeepTimer.unref?.();
+  this.upkeepInterval=nodeInterval(check,UPKEEP_RECHECK_MS);
+  this.upkeepInterval.unref?.();
+ }
+ async runUpkeepNow(){
+  if(!this.prefs.vaultUpkeep){new Notice('Turn on vault upkeep in settings first.');return;}
+  if(this.upkeep.running)return;
+  let results:UpkeepResults|null;
+  try{results=await this.upkeep.run();}catch(error){new Notice(friendlyError(error));return;}
+  if(!results)return;
+  const broken=results.brokenTotal;
+  const parts=[
+   results.moves.length?results.moves.length+' inbox note'+(results.moves.length===1?'':'s')+' to file':'',
+   broken?broken+' broken link'+(broken===1?'':'s'):'',
+   results.orphanTotal?results.orphanTotal+' orphan note'+(results.orphanTotal===1?'':'s'):''
+  ].filter(Boolean);
+  new Notice(parts.length?'Vault upkeep found '+parts.join(', ')+'.':'Vault upkeep found no issues.');
+ }
+ validUpkeepResults():UpkeepResults|null{
+  if(!this.upkeepResults)return null;
+  const occupied=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)));
+  // Moves stored before filing was switched off must not offer a review.
+  return filterExistingUpkeepResults(
+   INBOX_FILING_ENABLED?this.upkeepResults:{...this.upkeepResults,moves:[]},
+   path=>!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
+   path=>!occupied.has(foldPath(path)),
+   this.prefs.excludedFolders
+  );
+ }
+ async clearUpkeepMoves(declined:readonly PathMove[]=[]){
+  if(declined.length)this.upkeepDeclined=addDeclined(this.upkeepDeclined,declined);
+  if(!this.upkeepResults?.moves.length){if(declined.length)await this.save();return;}
+  this.upkeepResults={...this.upkeepResults,moves:[]};
+  await this.save();
+  this.view?.refreshHome();
+ }
  /** Temporary export_pdf copies that exist right now; deleted after each export, and here on unload if an export was cut short. */
  readonly exportCopies=new Set<string>();
  /** OWLA's own Reduce motion switch, on top of the system setting: a body class turns every OWLA animation off. */
@@ -885,6 +984,10 @@ export default class Butler extends Plugin {
   for(const forget of this.motionDocs.values())forget();
   for(const panel of this.minis)panel.close(true);
   this.welcomeStopped=true;
+  this.upkeepStopped=true;
+  if(this.upkeepTimer){clearNodeTimeout(this.upkeepTimer);this.upkeepTimer=null;}
+  if(this.upkeepInterval){clearNodeInterval(this.upkeepInterval);this.upkeepInterval=null;}
+  this.upkeep?.abort();
   for(const path of this.exportCopies){const copy=this.app.vault.getAbstractFileByPath(path);if(copy instanceof TFile)void this.app.vault.adapter.remove(copy.path).then(()=>forgetExportCopy(this.vaultStorage(),path)).catch(()=>{/* The next load sweeps it. */});}this.exportCopies.clear();for(const modal of [...this.ownedModals])modal.close();this.view?.resetAssist();this.view?.clearWarmup();this.view?.stop();for(const provider of PROVIDER_IDS)this.bridgeFor(provider).disconnect();}
  private vaultBasePath(){const adapter=this.app.vault.adapter;return adapter instanceof FileSystemAdapter?adapter.getBasePath():null;}
  allowedNote(path:string){return this.allowedVaultFile(path,'md');}
@@ -3006,17 +3109,7 @@ export class ButlerView extends ItemView {
  /** The tools offered to the provider for the running turn; any other name is refused, whatever the bridge forwards. */
  private offeredToolNames:Set<string>|null=null;
  /** Obsidian's metadata cache as the vault-graph module reads it; excluded paths are never allowed. */
- private graphSource():GraphSource{
-  const cache=this.app.metadataCache;
-  const meta=(path:string)=>{const file=this.app.vault.getFileByPath(path);return file?cache.getFileCache(file):null;};
-  return {
-   resolvedLinks:cache.resolvedLinks,unresolvedLinks:cache.unresolvedLinks,
-   notes:()=>this.app.vault.getMarkdownFiles().map(file=>file.path),
-   tags:path=>{const m=meta(path);return m?getAllTags(m)??[]:[];},
-   properties:path=>{const fm=meta(path)?.frontmatter;if(!fm)return null;const props={...fm} as Record<string,unknown>;delete props.position;return props;},
-   allowed:path=>this.butler.allowedNote(path),
-  };
- }
+ private graphSource():GraphSource{return this.butler.graphSource();}
  /**
   * The bounded properties/outline/links block for the active note, computed
   * once at send time from the captured text and Obsidian's link cache (no disk
@@ -3832,6 +3925,7 @@ export class ButlerView extends ItemView {
   if(review&&state){
    if(this.organizationSummary)this.showOrganizationCards(this.organizationSummary,review,state);
    for(const {to} of review.moves)this.relatedReview?.decisions.set(to,state);
+   if(review.reason===UPKEEP_MOVE_REASON)void this.butler.clearUpkeepMoves(state==='declined'?review.moves:[]);
   }
   this.organizationSummary=undefined;
 
@@ -4176,6 +4270,32 @@ export class ButlerView extends ItemView {
   const brand=home.createDiv('owla-home-brand owla-enter');
   setIcon(brand.createSpan({cls:'owla-home-bird',attr:{'aria-hidden':'true'}}),'owla-bird');
   brand.createSpan({text:'OWLA Butler',cls:'owla-home-name'});
+  if(this.butler.prefs?.vaultUpkeep){
+   const upkeep=this.butler.validUpkeepResults();
+   if(upkeep&&hasUpkeepResults(upkeep)){
+    home.createDiv({text:'Vault upkeep',cls:'owla-home-label owla-enter',attr:{id:'owla-home-upkeep'}});
+    const group=home.createDiv({cls:'owla-home-upkeep',attr:{role:'group','aria-labelledby':'owla-home-upkeep'}});
+    if(upkeep.moves.length){
+     const n=upkeep.moves.length;
+     const row=group.createEl('button',{text:'File '+n+' inbox note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>void this.reviewUpkeepMoves();
+    }
+    const brokenCount=upkeep.brokenTotal;
+    if(brokenCount){
+     const row=group.createEl('button',{text:brokenCount+' broken link'+(brokenCount===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Broken links',upkeep.broken.map(item=>({path:item.path,detail:item.links.join(', ')}))).open();
+    }
+    if(upkeep.orphans.length){
+     const n=upkeep.orphanTotal;
+     const row=group.createEl('button',{text:n+' orphan note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Orphan notes',upkeep.orphans.map(path=>({path}))).open();
+    }
+    const meta=group.createDiv({cls:'owla-home-upkeep-meta owla-enter'});
+    meta.createSpan({text:'Checked '+chatRowDate(new Date(upkeep.at).toISOString()),cls:'owla-home-date'});
+    const check=meta.createEl('button',{text:'Check now',cls:'owla-home-upkeep-check',attr:{type:'button'}});
+    check.onclick=()=>void this.butler.runUpkeepNow();
+   }
+  }
   if(chats.length){
    home.createDiv({text:'Recent chats',cls:'owla-home-label owla-enter',attr:{id:'owla-home-recent'}});
    const list=home.createDiv({cls:'owla-home-recent',attr:{role:'group','aria-labelledby':'owla-home-recent'}});
@@ -4188,6 +4308,40 @@ export class ButlerView extends ItemView {
   }
   const all=home.createEl('button',{text:'All chats',cls:'owla-home-row owla-home-all owla-enter',attr:{type:'button','aria-haspopup':'dialog'}});
   all.onclick=()=>this.openChatHistory();
+ }
+ private async reviewUpkeepMoves(){
+  if(this.butler.reviewBlocked||this.butler.organization.blocked||this.isBusy()||this.awaitingReview){
+   new Notice('Finish the open review first.');return;
+  }
+  const valid=this.butler.validUpkeepResults()?.moves??[];
+  if(!valid.length){
+   await this.butler.clearUpkeepMoves();
+   new Notice('No inbox moves are still valid.');return;
+  }
+  let review:OrganizationReview;
+  try{review=await this.butler.organization.preview(valid,UPKEEP_MOVE_REASON);}
+  catch(error){new Notice(friendlyError(error));return;}
+  if(this.closing)return;
+  if(this.butler.reviewBlocked||this.butler.organization.blocked||this.isBusy()||this.awaitingReview){
+   new Notice('Finish the open review first.');return;
+  }
+  if(!this.newChat())return;
+  this.homeEl?.remove();this.homeEl=undefined;
+  try{this.butler.organization.stage(review);}
+  catch(error){new Notice(friendlyError(error));this.renderHome();return;}
+  const text='Vault upkeep suggests filing these inbox notes.';
+  const answer=this.feed.createDiv('owla-assistant');
+  this.replyHeading(answer);
+  answer.createDiv('owla-message-content').createDiv({text});
+  const changes=answer.createDiv('owla-change-summary');
+  this.organizationSummary=changes.createDiv('owla-organization-cards');
+  this.showOrganizationCards(this.organizationSummary,review,'pending');
+  const assistantEntry:ChatMessage={role:'assistant',content:text};
+  this.history.push(assistantEntry);
+  this.lastMessageAt=new Date().toISOString();
+  this.replyMessageActions(answer.createDiv('owla-reply-footer'),answer,assistantEntry);
+  this.renderPendingEdits();
+  new OrganizationDiff(this.app,this.butler).open();
  }
  private hasChatMessages(){return this.history.length>0||!!this.feed?.querySelector('.owla-user');}
  private clearNoteSuggestions(resetIdentity=false){
@@ -5451,7 +5605,7 @@ class ButlerSettingsTab extends PluginSettingTab {
  }
  private assistSettings():SettingDefinitionItem[]{
   const prefs=this.butler.prefs,visible=this.on('automatic');
-  const save=async()=>{this.butler.resetAssist(true);await this.butler.save();this.update();};
+  const save=async()=>{this.butler.resetAssist(true);this.butler.view?.refreshHome();await this.butler.save();this.update();};
   const toggle=(key:Feature|'smartAssist',name:string,desc:string,blocked=false):SettingDefinitionItem=>({
    name,desc,visible,render:setting=>{
     setting.addToggle(control=>{
@@ -5508,13 +5662,44 @@ class ButlerSettingsTab extends PluginSettingTab {
      control.setValue(prefs.smartAssistEffort).onChange(async value=>{prefs.smartAssistEffort=value;await save();});
     });
    }},
-   ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').map(key=>{
+   ...(Object.keys(features) as Feature[]).filter(key=>key!=='contextRanking').flatMap((key):SettingDefinitionItem[]=>{
     const [name,desc]=features[key];
-    // The risky-edit warning runs fixed rules (risky-edit.ts) and never calls a model.
-    const needsModel=key!=='riskyEditWarning';
+    // Risky-edit warnings use fixed rules; upkeep metadata checks run without a model.
+    const needsModel=key!=='riskyEditWarning'&&key!=='vaultUpkeep';
     // Automatic counts as ready; a chosen provider must be switched on and connected.
     const ready=provider?provider==='automatic'||assistModelReady():siriSupported();
-    return toggle(key,name+(needsModel&&!ready?' (needs a model)':''),desc,needsModel&&!ready);
+    if(key==='vaultUpkeep')return [
+     {name,desc,visible,render:setting=>{
+      setting.addButton(button=>button.setButtonText('Run now').setDisabled(!prefs.vaultUpkeep).onClick(()=>void this.butler.runUpkeepNow()));
+      setting.addToggle(control=>{
+       control.toggleEl.setAttr('aria-label',name);
+       control.setValue(prefs.vaultUpkeep).onChange(async value=>{
+        prefs.vaultUpkeep=value;
+        if(!value)this.butler.upkeep?.abort();
+        await save();
+       });
+      });
+     }},
+     {name:'Inbox',desc:'Which notes inbox filing checks.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep),render:setting=>{
+      setting.addDropdown(control=>{
+       control.selectEl.setAttr('aria-label','Inbox');
+       control.addOption('root','Vault root').addOption('untagged','Untagged notes in vault root').addOption('folder','Specific folder');
+       control.setValue(prefs.upkeepInbox).onChange(async value=>{
+        prefs.upkeepInbox=value==='untagged'||value==='folder'?value:'root';
+        await save();
+       });
+      });
+     }},
+     {name:'Inbox folder',desc:'Vault-relative folder path to check for notes to file.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep&&prefs.upkeepInbox==='folder'),render:setting=>{
+      setting.addText(text=>text.setPlaceholder('Inbox').setValue(prefs.upkeepInboxFolder).onChange(async value=>{
+       const path=value.trim().replace(/^\/+|\/+$/g,'');
+       if(path&&!allowedPath(path,this.butler.prefs.excludedFolders,null)){text.inputEl.setAttr('aria-invalid','true');return;}
+       text.inputEl.removeAttribute('aria-invalid');
+       prefs.upkeepInboxFolder=path;await this.butler.save();
+      }));
+     }}
+    ];
+    return [toggle(key,name+(needsModel&&!ready?' (needs a model)':''),desc,needsModel&&!ready)];
    }),
    {name:'Automatic model selection',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{setting.setHeading();}}
   ];
@@ -5963,6 +6148,26 @@ class ImageSearchPrivacyModal extends Modal{
 }
 class ConfirmModal extends Modal{constructor(app:App,butler:Butler,private heading:string,private message:string,private action:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle(this.heading);this.contentEl.createEl('p',{text:this.message});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText(this.action).setDestructive().onClick(()=>{this.close();this.accept();}));}onClose(){this.contentEl.empty();}}
 class ChatDeleteModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Delete saved chat?');this.contentEl.createEl('p',{text:'Delete “'+this.name+'” from local saved chats? This cannot be undone. Notes are not affected.'});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Delete chat').setDestructive().onClick(()=>{this.accept();this.close();}));}onClose(){this.contentEl.empty();}}
+
+class UpkeepListModal extends Modal{
+ constructor(app:App,private butler:Butler,private heading:string,private items:{path:string;detail?:string}[]){super(app);butler.ownModal(this);}
+ onOpen(){
+  this.setTitle(this.heading);
+  const list=this.contentEl.createDiv('owla-upkeep-list');
+  for(const item of this.items){
+   const row=list.createDiv('owla-upkeep-item');
+   const link=row.createEl('button',{text:item.path,cls:'owla-source-link owla-upkeep-path',attr:{type:'button'}});
+   link.onclick=()=>{
+    const file=this.app.vault.getFileByPath(item.path);
+    if(!file||!this.butler.allowedNote(item.path)){new Notice('This note is unavailable.');return;}
+    void this.app.workspace.getLeaf('tab').openFile(file).catch(error=>new Notice(friendlyError(error)));
+    this.close();
+   };
+   if(item.detail)row.createDiv({text:item.detail,cls:'owla-upkeep-detail'});
+  }
+ }
+ onClose(){this.contentEl.empty();}
+}
 
 class OrganizationDiff extends Modal {
  private closed=false;

@@ -12,6 +12,7 @@ export const features={
  noteSuggestions:['Note suggestions','Suggest actions for the open note in an empty chat.'],
  tagSuggestions:['Tag suggestions','Suggest tags for the open note.'],
  riskyEditWarning:['Risky edit warning','Marks an edit card when the edit empties or rewrites a note, or removes much of it, headings, links or properties. Uses fixed rules, not a model.'],
+ vaultUpkeep:['Vault upkeep','Once a day, check for broken links and orphan notes. Nothing changes in your vault.'],
  contextRanking:['Context ranking','Prioritize relevant note excerpts.'],
 } as const;
 export type Feature=keyof typeof features;

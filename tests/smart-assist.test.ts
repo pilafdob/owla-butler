@@ -8,7 +8,7 @@ const keys=Object.keys(features) as Feature[];
 test('Smart Assist switches migrate on, persist across devices and isolate provider preferences',()=>{
  const prefs=readSettings({});
  for(const key of ['smartAssist' as const,...keys]){
-  assert.equal(prefs[key],true);
+  assert.equal(prefs[key],key!=='vaultUpkeep');
   prefs[key]=false;
  }
  assert.equal(readSettings({smartAssistProvider:'unknown'}).smartAssistProvider,'');
@@ -23,7 +23,7 @@ for(const key of keys)test('routing matrix for '+key,()=>{
  for(const provider of ['',...PROVIDER_IDS,'automatic'] as const)
  for(const master of [true,false])
  for(const enabled of [true,false]){
-  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions','tagSuggestions'].includes(key);
+  const local=platform==='darwin'&&available&&['tldr','editSummaries','quickActions','chatTitles','noteSuggestions','tagSuggestions','vaultUpkeep'].includes(key);
   const remote=['','siri','gemini'].includes(provider)?null:provider;
   assert.equal(chooseSmartAssistEngine(key,platform,available,{...DEFAULTS,smartAssist:master,[key]:enabled,smartAssistProvider:provider}),
    !master||!enabled?null:provider?remote:local?'system':null);
