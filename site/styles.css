@@ -6,10 +6,10 @@
    Violet is Obsidian's own accent and is kept for things you can press.
    Red and green mean removed and added, nothing else. The drawing in #anatomy is black on white paper by design. */
 /* Dark is the default: the HTML ships with <meta name="color-scheme" content="dark">,
-   and the theme button switches it to light. Every colour below is a light-dark() pair. */
+   and the theme button switches it, and data-theme on <html>, to light. Every colour below is a light-dark() pair. */
 :root {
   color-scheme: dark;
-  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &[data-theme="light"] { color-scheme: light; }
   --bg: light-dark(#ffffff, #1b1b1b);
   --bg-alt: light-dark(#f6f6f6, #222222);
   --surface: light-dark(#ffffff, #262626);
@@ -77,9 +77,9 @@ p { margin: 0 0 1em; }
 .bar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
 .icon-btn:hover { color: var(--text); background: var(--bg-alt); }
-/* Which theme button face shows follows the meta element, so it is right before any script runs. */
+/* Which theme button face shows follows data-theme, set by the head script before the page renders. */
 .theme-btn .i-moon, .theme-btn .t-dark { display: none; }
-:root:has(meta[name="color-scheme"][content="light"]) .theme-btn {
+:root[data-theme="light"] .theme-btn {
   .i-sun, .t-light { display: none; }
   .i-moon { display: block; }
   .t-dark { display: inline; }
@@ -154,9 +154,9 @@ p { margin: 0 0 1em; }
   .note .n-opt, .note .crumbs { display: none; }
   .n-title { font-size: 19px; margin-bottom: 2px; }
   .n-h { margin: 8px 0 4px; font-size: 15px; }
-  .note [data-block="questions"], .note .n-h:has(+ [data-block="questions"]) { display: none; }
-  .demo[data-focus="questions"] .note [data-block="budget"], .demo[data-focus="questions"] .note .n-h:has(+ [data-block="budget"]) { display: none; }
-  .demo[data-focus="questions"] .note [data-block="questions"], .demo[data-focus="questions"] .note .n-h:has(+ [data-block="questions"]) { display: block; }
+  .note [data-block="questions"], .note [data-heading="questions"] { display: none; }
+  .demo[data-focus="questions"] .note [data-block="budget"], .demo[data-focus="questions"] .note [data-heading="budget"] { display: none; }
+  .demo[data-focus="questions"] .note [data-block="questions"], .demo[data-focus="questions"] .note [data-heading="questions"] { display: block; }
   .demo[data-focus="path"] .note .crumbs { display: block; }
 }
 .crumbs { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
@@ -180,7 +180,7 @@ p { margin: 0 0 1em; }
 [data-state="accepted"] .b-before { display: none; }
 .n-title[data-state="staged"] .b-before, .n-title[data-state="staged"] .b-after { display: block; }
 
-[data-state="staged"] .b-before { background: var(--del-bg); color: var(--del-text); text-decoration: line-through; text-decoration-thickness: 1.5px; box-shadow: inset 3px 0 0 var(--del-text); padding: 4px 10px; border-radius: 4px; margin: 2px 0; }
+[data-state="staged"] .b-before { background: var(--del-bg); color: var(--del-text); text-decoration: line-through; box-shadow: inset 3px 0 0 var(--del-text); padding: 4px 10px; border-radius: 4px; margin: 2px 0; }
 [data-state="staged"] .b-after { background: var(--ins-bg); color: var(--ins-text); box-shadow: inset 3px 0 0 var(--ins-text); padding: 4px 10px; border-radius: 4px; margin: 2px 0; }
 .crumbs[data-state="staged"] .b-before, .crumbs[data-state="staged"] .b-after { padding: 1px 6px; margin: 0 2px; box-shadow: none; }
 [data-state="staged"] .n-table th, [data-state="staged"] .n-table td { border-color: color-mix(in srgb, var(--ins-text) 35%, transparent); }
@@ -222,7 +222,7 @@ p { margin: 0 0 1em; }
 @keyframes lift { from { opacity: 0; translate: 0 8px; scale: .985; } }
 
 /* The empty chat: OWLA's name and the latest chats. */
-.thread:has(> .home:not([hidden])) { justify-content: flex-start; }
+.thread.is-home { justify-content: flex-start; }
 .home { display: grid; gap: 4px; }
 .home-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
 .home-bird { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--bg-alt); color: var(--accent); }
@@ -491,7 +491,7 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 #faq details:last-child { border-bottom: 1px solid var(--line); }
 #faq summary { cursor: pointer; font-weight: 600; padding: 16px 0 16px 26px; min-height: 44px; list-style: none; position: relative; }
 #faq summary::-webkit-details-marker { display: none; }
-#faq summary::before { content: ""; position: absolute; left: 4px; top: 1.45em; top: calc(16px + .5lh); width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); rotate: -45deg; translate: 0 -50%; }
+#faq summary::before { content: ""; position: absolute; left: 4px; top: calc(16px + .5lh); width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); rotate: -45deg; translate: 0 -50%; }
 #faq details[open] summary::before { rotate: 45deg; }
 :root[data-motion="full"] #faq summary::before { transition: rotate .15s; }
 #faq details p { color: var(--muted); }
@@ -546,7 +546,7 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
 .walk-step p.small { margin-top: -.4em; }
 @media (min-width: 1100px) {
   .walk { padding: 0 0 40px; }
-  .walk-grid { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 48px; }
+  .walk-grid { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 48px; }
   .walk-intro, .walk-title, .walk-steps { grid-column: 1; }
   .walk-intro { padding-top: 40px; }
   .walk-title { margin: 72px 0 0; font-size: 1.6rem; }
@@ -557,7 +557,7 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
   .walk-step .cap { position: static; padding: 0; background: none; }
   .walk-step:last-child { min-height: 84svh; }
 }
-@media (min-width: 1240px) { .walk-grid { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); column-gap: 56px; } }
+@media (min-width: 1240px) { .walk-grid { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 0 56px; } }
 /* Without the script the window is a still of the staged edit and the steps read as a list. */
 html:not([data-walk]) .walk-step { min-height: 0; padding-bottom: 8px; }
 html:not([data-walk]) .walk-step:not(.is-active) :is(h3, p) { color: inherit; }
@@ -635,9 +635,6 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
   .qa-mini-head { cursor: grab; touch-action: none; user-select: none; }
   .qa-mini.is-dragging .qa-mini-head { cursor: grabbing; }
 }
-@media (max-width: 699px) {
-  .qa-mini { left: auto !important; top: auto !important; }
-}
 :root[data-motion="full"] .qa-mini.is-entering { animation: lift .28s cubic-bezier(.2,.7,.2,1) both; }
 .qa-mini-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; background: var(--bg-alt); border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .qa-mini-title { font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -659,7 +656,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .qa-confirm-acts { display: flex; gap: 6px; }
 .qa-note-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: .9rem; margin: 12px 0 0; color: var(--muted); }
 .qa-facts { margin-top: 40px; }
-@media (min-width: 820px) { .qa-facts { grid-template-columns: 1fr 1fr; column-gap: 56px; } }
+@media (min-width: 820px) { .qa-facts { grid-template-columns: 1fr 1fr; gap: 0 56px; } }
 
 /* ---------- New in 5.0 ---------- */
 .new-grid { display: grid; gap: 56px; }
@@ -732,7 +729,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
   .perf td:nth-of-type(1)::before { content: "4.0"; }
   .perf td:nth-of-type(2)::before { content: "5.0"; }
 }
-@media (min-width: 820px) { .also .native { grid-template-columns: 1fr 1fr; column-gap: 56px; } }
+@media (min-width: 820px) { .also .native { grid-template-columns: 1fr 1fr; gap: 0 56px; } }
 
 /* ---------- Native to Obsidian ---------- */
 .native-grid { display: grid; gap: 40px; }
@@ -840,8 +837,8 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
   .card-actions > * { flex: none; }
   .home-label, .home-rows { display: none; }
   /* While a card waits, the asks are disabled anyway: give their room to the card. */
-  .demo:has(.card:not([hidden])) :is(.asks, .msg-user, .activity, .card-path) { display: none; }
-  .demo:has(.card:not([hidden])) .note { height: calc(var(--stage-h, 470px) * .4); }
+  .demo.has-card :is(.asks, .msg-user, .activity, .card-path) { display: none; }
+  .demo.has-card .note { height: calc(var(--stage-h, 470px) * .4); }
   .composer-input { min-height: 0; padding-bottom: 4px; }
   .thread { padding: 10px 12px 6px; gap: 7px; }
   .asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -10px; padding-inline: 10px; }
@@ -849,7 +846,7 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 }
 @media (max-height: 700px) {
   @container demo (max-width: 639px) {
-    .demo:has(.card:not([hidden])) .note { height: calc(var(--stage-h, 470px) * .33); }
+    .demo.has-card .note { height: calc(var(--stage-h, 470px) * .33); }
   }
 }
 @container demo (max-width: 639px) {
