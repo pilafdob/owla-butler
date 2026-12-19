@@ -56,6 +56,7 @@ test('upkeep fits three passages and puts safety rules in the first',async()=>{
  const {skillDefinitions}=await import('../src/knowledge');
  const skill=skillDefinitions().find(item=>item.id==='owla-upkeep');
  assert.ok(skill&&skill.content.length<4200);
- assert.equal(skill.content,readFileSync('assets/skills/owla-upkeep/SKILL.md','utf8'));
+ // Windows checks the file out with CRLF line endings; the bundled text uses LF.
+ assert.equal(skill.content,readFileSync('assets/skills/owla-upkeep/SKILL.md','utf8').replace(/\r\n/g,'\n'));
  assert.match(readReference('owla-upkeep'),/ask_user_questions.*[\s\S]*explicit answer[\s\S]*skipped card[\s\S]*propose_\*[\s\S]*continue/);
 });
