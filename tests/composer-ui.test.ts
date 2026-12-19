@@ -30,7 +30,8 @@ test('narrow model button keeps the real model name truncated with an ellipsis',
 test('chat selectors only inspect direct children and expanded sidebars use visibility state',()=>{
  const css=readFileSync('styles.css','utf8');
  assert.doesNotMatch(css,/:has\(\.(?:workspace-leaf|owla-user|owla-activities)/);
- assert.equal(css.split(':has(> .owla-user)').length-1,4);
+ assert.doesNotMatch(css,/:has\(/);
+ assert.equal(css.split('.owla-feed-started').length-1,4);
  assert.doesNotMatch(css,/owla-working/);
  for(const side of ['left','right'])assert.ok(css.includes('.workspace-split.mod-'+side+'-split:not(.is-sidedock-collapsed).owla-chat-visible'));
 });
@@ -67,7 +68,9 @@ test('word diff container is focusable and keeps focus when a gap button expands
  assert.equal(bodyAttr.tabindex,'0');
  assert.equal(gapOpts.attr?.['aria-label'],undefined);
  assert.equal(gapOpts.text,'… 3 unchanged lines …');
- gapClick?.();
+ const g=globalThis as Record<string,unknown>,prevCreateSpan=g.createSpan;
+ g.createSpan=(opts?:{text?:string})=>({tag:'span',textContent:opts?.text??''});
+ try{gapClick?.();}finally{g.createSpan=prevCreateSpan;}
  assert.deepEqual(replacedWith,{tag:'span',textContent:'a\nb\nc\n'});
  assert.equal(focused,1);
 });

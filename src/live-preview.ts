@@ -71,11 +71,8 @@ export class LivePreviews {
 class AddedLine extends WidgetType {
  constructor(private text:string,private delay:number|null){super();}
  eq(other:AddedLine){return this.text===other.text&&this.delay===other.delay;}
- toDOM(view:EditorView){
-  const el=view.dom.ownerDocument.createElement('div');
-  el.className='owla-live-added';
-  el.setAttribute('aria-label','Proposed addition');
-  el.textContent=this.text.replace(/\n$/,'');
+ toDOM(){
+  const el=createDiv({cls:'owla-live-added',attr:{'aria-label':'Proposed addition'},text:this.text.replace(/\n$/,'')});
   if(this.delay!==null){
    el.addClass('owla-live-new');
    el.setCssProps({'--owla-live-delay':this.delay+'ms'});

@@ -867,7 +867,7 @@ export default class Butler extends Plugin {
  /** OWLA's own Reduce motion switch, on top of the system setting: a body class turns every OWLA animation off. */
  private readonly motionDocs=new Map<Document,()=>void>();
  applyMotionPreference(doc?:Document){
-  const docs=doc?[doc]:[globalThis.document,...(this.motionDocs?.keys()??[]),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
+  const docs=doc?[doc]:[this.app.workspace.containerEl?.ownerDocument,...(this.motionDocs?.keys()??[]),...(this.app.workspace.getLeavesOfType?.(VIEW)??[]).map(leaf=>leaf.view.containerEl?.ownerDocument).filter((d):d is Document=>!!d)];
   for(const d of new Set(docs)){
    if(!d?.body?.toggleClass)continue;
    d.body.toggleClass('owla-reduce-motion',this.prefs.reduceMotion);
@@ -1216,8 +1216,7 @@ export default class Butler extends Plugin {
    if(!['section','whole','explain','title','tags'].includes(action)){await propose(value);return;}
    // An inert document keeps even detached HTML images from starting a fetch.
    try{
-    const content=doc.implementation.createHTMLDocument().createElement('div');
-    content.className='owla-message-content';
+    const content=doc.implementation.createHTMLDocument().body.createDiv({cls:'owla-message-content'});
     await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);
     if(signal.aborted)return;
     sanitizeRenderedReply(content);
@@ -1703,7 +1702,7 @@ export function renderWordDiff(parent:HTMLElement, diff:WordDiff) {
    else if (block.kind === 'gap') {
     const label = block.lines + ' unchanged line' + (block.lines === 1 ? '' : 's');
     const gap = body.createEl('button', {cls:'owla-diff-gap', text:'… ' + label + ' …', attr:{type:'button'}});
-    gap.onclick = () => { const text = body.ownerDocument.createElement('span'); text.textContent = block.text; gap.replaceWith(text); body.focus({preventScroll:true}); };
+    gap.onclick = () => { gap.replaceWith(createSpan({text:block.text})); body.focus({preventScroll:true}); };
    } else for (const part of block.parts) {
     if (part.type === 'same') body.createSpan({text:part.text});
     else if (part.type === 'add') body.createEl('ins', {text:part.text, cls:'owla-diff-add'});
@@ -2143,7 +2142,7 @@ export class ButlerView extends ItemView {
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
   this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.clearWarmup();
-  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
+  this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
   return true;
@@ -2192,6 +2191,7 @@ export class ButlerView extends ItemView {
  }
  private userMessage(text:string,images:Attachment[]=[],files:(SentCard&{path?:string})[]=[],message?:ChatMessage){
   const row = this.feed.createDiv('owla-user');
+  this.syncFeedStarted();
   if(message)this.historyRows.set(row,message);
   const line = row.createDiv('owla-user-line');
   line.createDiv({text,cls:'owla-user-text'});
@@ -2234,6 +2234,7 @@ export class ButlerView extends ItemView {
  private removeMessagesFrom(row:HTMLElement){
   let current:Element|null=row,firstHistoryIndex=-1;
   while(current){const next:Element|null=current.nextElementSibling,message=this.historyRows.get(current as HTMLElement);if(message){const index=this.history.indexOf(message);if(index>=0&&(firstHistoryIndex<0||index<firstHistoryIndex))firstHistoryIndex=index;}this.historyRows.delete(current as HTMLElement);current.remove();current=next;}
+  this.syncFeedStarted();
   this.relatedReview=undefined;this.organizationSummary=undefined;this.updateScrollLatest();return firstHistoryIndex;
  }
  private retryMessage(row:HTMLElement,message:ChatMessage){
@@ -2446,6 +2447,7 @@ export class ButlerView extends ItemView {
   this.savedThrough=this.history.at(-1);
   this.clearNoteSuggestions();
   this.feed.empty();
+  this.syncFeedStarted();
   if(chat.truncated)this.feed.createDiv({cls:'owla-status',text:'Some messages or saved changes were shortened.'});
   const epoch=this.attachmentEpoch;
   for(const message of this.history){
@@ -4189,6 +4191,8 @@ export class ButlerView extends ItemView {
   const all=home.createEl('button',{text:'All chats',cls:'owla-home-row owla-home-all owla-enter',attr:{type:'button','aria-haspopup':'dialog'}});
   all.onclick=()=>this.openChatHistory();
  }
+ /** Marks a feed that holds a user message, so CSS can hide the empty-chat home without :has(). */
+ private syncFeedStarted(){const feed=this.feed;if(!feed?.toggleClass||!feed.querySelector)return;feed.toggleClass('owla-feed-started',!!feed.querySelector(':scope > .owla-user'));}
  private hasChatMessages(){return this.history.length>0||!!this.feed?.querySelector('.owla-user');}
  private clearNoteSuggestions(resetIdentity=false){
   if(this.noteSuggestionTimer){clearNodeTimeout(this.noteSuggestionTimer);this.noteSuggestionTimer=undefined;}
@@ -4493,11 +4497,11 @@ const drain=async()=>{
 // The final Markdown renders hidden inside the same content container before the streamed text is removed, holding min-height until laid out so the hand-off never collapses or jumps.
 const settleReply=async(markdown:string)=>{
  cancelReveal();
- const held=content.offsetHeight,stage=content.createDiv({cls:'owla-reply-stage is-rendering'});
- try{await this.renderReply(stage,markdown,captured?.path);}catch(error){stage.remove();throw error;}
+ const held=content.offsetHeight,stage=content.createDiv({cls:'owla-reply-stage is-rendering'});content.addClass('owla-staging');
+ try{await this.renderReply(stage,markdown,captured?.path);}catch(error){stage.remove();content.removeClass('owla-staging');throw error;}
  if(!content.isConnected){stage.remove();return;}
  content.setCssProps({'--owla-reply-hold':held+'px'});
- this.keepScroll(content,this.followLatest,()=>{content.addClass('is-holding');stream.remove();stage.removeClass('is-rendering');});
+ this.keepScroll(content,this.followLatest,()=>{content.addClass('is-holding');stream.remove();stage.removeClass('is-rendering');content.removeClass('owla-staging');});
  const release=()=>this.keepScroll(content,this.followLatest,()=>{content.removeClass('is-holding');content.setCssProps({'--owla-reply-hold':''});});
  if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>window.requestAnimationFrame(release));else window.setTimeout(release,32);
 };
@@ -5844,12 +5848,14 @@ export class ChatHistoryPanel{
    this.render();
    this.overlay.removeClass('owla-hidden');
    this.overlay.addClass('is-open');
+   this.host.addClass?.('owla-history-open');
    this.search.focus();
   }catch(error){this.close();new Notice(friendlyError(error));}
  }
  close(restoreFocus=true){
   this.overlay.addClass('owla-hidden');
   this.overlay.removeClass('is-open');
+  this.host.removeClass?.('owla-history-open');
   if(restoreFocus)(typeof this.trigger==='function'?this.trigger():this.trigger)?.focus();
  }
  isOpen(){return !this.overlay.hasClass('owla-hidden');}
