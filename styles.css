@@ -149,7 +149,7 @@
 }
 
 /* The final reply renders hidden inside the same container before the streamed text leaves, holding height until laid out. */
-.owla-message-content:has(> .owla-reply-stage.is-rendering) { position: relative; }
+.owla-message-content.owla-staging { position: relative; }
 .owla-reply-stage.is-rendering { position: absolute; inset-inline: 0; top: 0; max-height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .owla-message-content.is-holding { min-height: var(--owla-reply-hold, 0); }
 
@@ -779,7 +779,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-settings-tablist button.owla-settings-tab.is-active { background: var(--background-modifier-hover); color: var(--text-normal); font-weight: var(--font-semibold); box-shadow: inset 0 -2px 0 var(--interactive-accent); }
 .setting-item-control button.owla-model-choice { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .owla-edit-title { overflow-wrap: anywhere; min-width: 0; }
-.owla-chip span:has(> svg) { flex: none; min-width: 0; }
+.owla-chip .owla-attachment-icon { flex: none; min-width: 0; }
 
 /* History fills the chat area edge to edge, in the sidebar's own colour. */
 .owla-history-overlay { background: var(--background-secondary); }
@@ -855,10 +855,10 @@ body:not(.is-mobile) .workspace-split.mod-right-split:not(.is-sidedock-collapsed
 body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed).owla-chat-visible { min-width: 320px; }
 /* The empty chat: OWLA's name and recent chats at the top, note suggestions at the bottom
    above the composer. Hidden as soon as the chat has a message. */
-.owla-feed:not(:has(> .owla-user)) { display: flex; flex-direction: column; }
-.owla-feed:not(:has(> .owla-user)) > * { flex-shrink: 0; }
-.owla-feed:not(:has(> .owla-user)) > .owla-note-suggestions { margin-top: auto; }
-.owla-feed:has(> .owla-user) .owla-home { display: none; }
+.owla-feed:not(.owla-feed-started) { display: flex; flex-direction: column; }
+.owla-feed:not(.owla-feed-started) > * { flex-shrink: 0; }
+.owla-feed:not(.owla-feed-started) > .owla-note-suggestions { margin-top: auto; }
+.owla-feed.owla-feed-started .owla-home { display: none; }
 .owla-home { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 12px; }
 .owla-home-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
 .owla-home-bird { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--background-modifier-hover); color: var(--interactive-accent); flex-shrink: 0; }
@@ -877,7 +877,7 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 /* The closed history panel was only transparent: its chats, search and Delete all stayed in the Tab
    order and the accessibility tree. Hidden now, after the fade. */
 .owla-history-overlay:not(.is-open) { visibility: hidden; }
-.owla-feed-wrap:has(> .owla-history-overlay.is-open) .owla-scroll-latest { display: none; }
+.owla-feed-wrap.owla-history-open .owla-scroll-latest { display: none; }
 /* The welcome guide keeps one height on every page, so Back and Next stay under the pointer. */
 .owla-welcome-page { height: min(23rem, 56vh); }
 .owla-welcome-page.owla-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--size-4-5)), transparent); }

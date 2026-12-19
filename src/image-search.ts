@@ -89,7 +89,7 @@ export function normalizeLicense(raw:unknown):LicenseId{
 }
 
 /** Default license policy: public domain/CC0, CC BY and CC BY-SA only. */
-export function allowedLicense(id:LicenseId|string,includeRestricted=false):boolean{
+export function allowedLicense(id:string,includeRestricted=false):boolean{
  const license=normalizeLicense(id);
  if(license==='other')return false;
  if(license==='cc0'||license==='pdm'||license==='by'||license==='by-sa')return true;
@@ -463,12 +463,8 @@ export class ImageSearchSession{
 
  async search(query:string,options:ImageSearchOptions={}):Promise<ImageResult[]>{
   const includeRestricted=options.includeRestricted??false;
-  const fetchImpl:ImageFetch|undefined=
-   options.fetch??this.defaultFetch??(
-    typeof fetch==='function'
-     ?(url:string,init?:RequestInit)=>fetch(url,init)
-     :undefined
-   );
+  // No global fetch fallback: the plugin passes imageSearchFetch (host allowlist, no redirects, size cap).
+  const fetchImpl:ImageFetch|undefined=options.fetch??this.defaultFetch;
   if(!fetchImpl)throw new Error('No image search fetch implementation is available');
   const signal=options.signal;
   const outcomes=await Promise.allSettled([
