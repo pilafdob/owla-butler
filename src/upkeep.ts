@@ -50,6 +50,9 @@ export interface UpkeepResults{
  broken:BrokenNote[];
  orphans:string[];
  moves:PathMove[];
+ /** Real counts; the lists above are capped for storage. */
+ brokenTotal:number;
+ orphanTotal:number;
 }
 export interface UpkeepHost{
  settings:()=>ButlerSettings;
@@ -284,6 +287,19 @@ export function collectOrphans(source:GraphSource):string[]{
  return orphans;
 }
 
+/** All unresolved links of allowed notes, not only the stored first 100 notes x 5 links. */
+export function countBrokenLinks(source:GraphSource):number{
+ const page=queryGraph(source,{report:'unresolved',offset:0});
+ return 'total' in page&&typeof page.total==='number'?page.total:0;
+}
+
+/** All orphan notes, by the same rule as collectOrphans, without its cap. */
+export function countOrphans(source:GraphSource):number{
+ const linked=new Set<string>();
+ for(const [from,targets] of Object.entries(source.resolvedLinks))if(source.allowed(from))for(const to of Object.keys(targets))if(to!==from)linked.add(to);
+ return source.notes().filter(note=>source.allowed(note)&&!linked.has(note)&&!Object.keys(source.resolvedLinks[note]??{}).some(to=>to!==note&&source.allowed(to))).length;
+}
+
 /** Defensively decodes stored upkeep results, dropping invalid entries and enforcing caps. */
 export function decodeUpkeepResults(value:unknown,excluded=''):UpkeepResults|null{
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
@@ -340,7 +356,9 @@ export function decodeUpkeepResults(value:unknown,excluded=''):UpkeepResults|nul
    moves.push({from:entry.from,to:entry.to});
   }
  }
- return {at:data.at,broken,orphans,moves};
+ const total=(value:unknown,floor:number)=>typeof value==='number'&&Number.isInteger(value)&&value>=floor?value:floor;
+ const brokenLinks=broken.reduce((sum,item)=>sum+item.links.length,0);
+ return {at:data.at,broken,orphans,moves,brokenTotal:total(data.brokenTotal,brokenLinks),orphanTotal:total(data.orphanTotal,orphans.length)};
 }
 
 export function hasUpkeepResults(results:UpkeepResults|null|undefined):boolean{
@@ -365,7 +383,12 @@ export function filterExistingUpkeepResults(
   seenTo.add(toFold);
   return true;
  });
- return {at:results.at,broken,orphans,moves};
+ // Stale entries leave the totals unknown; never show a total below what is listed.
+ const brokenLinks=broken.reduce((sum,item)=>sum+item.links.length,0);
+ const dropped=broken.length<results.broken.length||orphans.length<results.orphans.length;
+ return {at:results.at,broken,orphans,moves,
+  brokenTotal:dropped?brokenLinks:Math.max(results.brokenTotal??0,brokenLinks),
+  orphanTotal:dropped?orphans.length:Math.max(results.orphanTotal??0,orphans.length)};
 }
 
 export class UpkeepRunner{
@@ -388,10 +411,12 @@ export class UpkeepRunner{
     return {
      broken:collectBrokenLinks(source),
      orphans:collectOrphans(source),
+     brokenTotal:countBrokenLinks(source),
+     orphanTotal:countOrphans(source),
      allowed:source.allowed
     };
    };
-   const {broken,orphans,allowed}=this.host.withPathCache?this.host.withPathCache(scan):scan();
+   const {broken,orphans,brokenTotal,orphanTotal,allowed}=this.host.withPathCache?this.host.withPathCache(scan):scan();
    if(signal.aborted)return null;
    const moves:PathMove[]=[];
    if(settings.smartAssist&&this.host.canRunModel()){
@@ -425,7 +450,7 @@ export class UpkeepRunner{
     }
    }
    if(signal.aborted)return null;
-   const results:UpkeepResults={at:now,broken,orphans,moves};
+   const results:UpkeepResults={at:now,broken,orphans,moves,brokenTotal:Math.max(brokenTotal,broken.reduce((sum,item)=>sum+item.links.length,0)),orphanTotal:Math.max(orphanTotal,orphans.length)};
    await this.host.onComplete(results);
    return results;
   })().finally(()=>{

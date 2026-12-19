@@ -918,7 +918,7 @@ export default class Butler extends Plugin {
   if(this.upkeepStopped)return;
   const check=()=>{
    if(this.upkeepStopped||!this.prefs.vaultUpkeep||!this.prefs.smartAssist)return;
-   if(upkeepDue(this.prefs.upkeepLastRun,Date.now()))void this.upkeep.run();
+   if(upkeepDue(this.prefs.upkeepLastRun,Date.now()))this.upkeep.run().catch(()=>{/* A failed run retries at the next check; upkeepLastRun is set only on success. */});
   };
   this.upkeepTimer=nodeTimeout(()=>{this.upkeepTimer=null;check();},UPKEEP_CHECK_DELAY_MS);
   this.upkeepTimer.unref?.();
@@ -926,15 +926,16 @@ export default class Butler extends Plugin {
   this.upkeepInterval.unref?.();
  }
  async runUpkeepNow(){
-  if(!this.prefs.vaultUpkeep){new Notice('Turn on Vault upkeep in Smart Assist Features settings.');return;}
+  if(!this.prefs.vaultUpkeep){new Notice('Turn on vault upkeep in settings first.');return;}
   if(this.upkeep.running)return;
-  const results=await this.upkeep.run();
+  let results:UpkeepResults|null;
+  try{results=await this.upkeep.run();}catch(error){new Notice(friendlyError(error));return;}
   if(!results)return;
-  const broken=results.broken.reduce((sum,item)=>sum+item.links.length,0);
+  const broken=results.brokenTotal;
   const parts=[
    results.moves.length?results.moves.length+' inbox note'+(results.moves.length===1?'':'s')+' to file':'',
    broken?broken+' broken link'+(broken===1?'':'s'):'',
-   results.orphans.length?results.orphans.length+' orphan note'+(results.orphans.length===1?'':'s'):''
+   results.orphanTotal?results.orphanTotal+' orphan note'+(results.orphanTotal===1?'':'s'):''
   ].filter(Boolean);
   new Notice(parts.length?'Vault upkeep found '+parts.join(', ')+'.':'Vault upkeep found no issues.');
  }
@@ -4273,13 +4274,13 @@ export class ButlerView extends ItemView {
      const row=group.createEl('button',{text:'File '+n+' inbox note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
      row.onclick=()=>void this.reviewUpkeepMoves();
     }
-    const brokenCount=upkeep.broken.reduce((sum,item)=>sum+item.links.length,0);
+    const brokenCount=upkeep.brokenTotal;
     if(brokenCount){
      const row=group.createEl('button',{text:brokenCount+' broken link'+(brokenCount===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
      row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Broken links',upkeep.broken.map(item=>({path:item.path,detail:item.links.join(', ')}))).open();
     }
     if(upkeep.orphans.length){
-     const n=upkeep.orphans.length;
+     const n=upkeep.orphanTotal;
      const row=group.createEl('button',{text:n+' orphan note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
      row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Orphan notes',upkeep.orphans.map(path=>({path}))).open();
     }
@@ -4321,7 +4322,7 @@ export class ButlerView extends ItemView {
   if(!this.newChat())return;
   this.homeEl?.remove();this.homeEl=undefined;
   try{this.butler.organization.stage(review);}
-  catch(error){new Notice(friendlyError(error));return;}
+  catch(error){new Notice(friendlyError(error));this.renderHome();return;}
   const text='Vault upkeep suggests filing these inbox notes.';
   const answer=this.feed.createDiv('owla-assistant');
   this.replyHeading(answer);

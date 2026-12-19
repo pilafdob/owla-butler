@@ -17,6 +17,8 @@ import {
  candidateFolders,
  collectBrokenLinks,
  collectOrphans,
+ countBrokenLinks,
+ countOrphans,
  decodeUpkeepResults,
  filterExistingUpkeepResults,
  fitFolders,
@@ -242,7 +244,9 @@ test('decodeUpkeepResults drops invalid entries and enforces caps',()=>{
   at:1234,
   broken:[{path:'A.md',links:['Missing1','Missing2']}],
   orphans:['Orphan.md'],
-  moves:[{from:'A.md',to:'Folder/A.md'}]
+  moves:[{from:'A.md',to:'Folder/A.md'}],
+  brokenTotal:2,
+  orphanTotal:1
  });
  const oversized=decodeUpkeepResults({
   at:1234,
@@ -255,14 +259,14 @@ test('decodeUpkeepResults drops invalid entries and enforces caps',()=>{
  assert.equal(oversized.broken[0].links.length,MAX_BROKEN_LINKS);
  assert.equal(oversized.orphans.length,MAX_ORPHANS);
  assert.equal(oversized.moves.length,MAX_MOVES);
- assert.equal(hasUpkeepResults({at:1,broken:[],orphans:[],moves:[]}),false);
+ assert.equal(hasUpkeepResults({at:1,broken:[],orphans:[],moves:[],brokenTotal:0,orphanTotal:0}),false);
  assert.equal(hasUpkeepResults(oversized),true);
  const filtered=filterExistingUpkeepResults(
-  {at:1,broken:[{path:'Keep.md',links:['X']},{path:'Gone.md',links:['Y']}],orphans:['Keep.md','Gone.md'],moves:[{from:'Keep.md',to:'F/Keep.md'},{from:'Gone.md',to:'F/Gone.md'},{from:'Taken.md',to:'F/Taken.md'}]},
+  {at:1,broken:[{path:'Keep.md',links:['X']},{path:'Gone.md',links:['Y']}],orphans:['Keep.md','Gone.md'],moves:[{from:'Keep.md',to:'F/Keep.md'},{from:'Gone.md',to:'F/Gone.md'},{from:'Taken.md',to:'F/Taken.md'}],brokenTotal:2,orphanTotal:2},
   path=>path!=='Gone.md',
   path=>path!=='F/Taken.md'
  );
- assert.deepEqual(filtered,{at:1,broken:[{path:'Keep.md',links:['X']}],orphans:['Keep.md'],moves:[{from:'Keep.md',to:'F/Keep.md'}]});
+ assert.deepEqual(filtered,{at:1,broken:[{path:'Keep.md',links:['X']}],orphans:['Keep.md'],moves:[{from:'Keep.md',to:'F/Keep.md'}],brokenTotal:1,orphanTotal:1});
 });
 
 test('collectBrokenLinks and collectOrphans reuse vault-graph and exclude hidden/excluded notes',()=>{
@@ -298,6 +302,18 @@ test('collectBrokenLinks and collectOrphans reuse vault-graph and exclude hidden
  assert.equal(broken.length,MAX_BROKEN_NOTES);
  assert.ok(broken.every(item=>item.links.length===MAX_BROKEN_LINKS));
  assert.equal(collectOrphans(bigSource).length,MAX_ORPHANS);
+ // The home view shows real totals, not the capped stored lists.
+ assert.equal(countBrokenLinks(source),2);
+ assert.equal(countOrphans(source),3);
+ assert.equal(countBrokenLinks(bigSource),120*7);
+ assert.equal(countOrphans(bigSource),120);
+});
+
+test('decodeUpkeepResults never reports totals below the stored lists',()=>{
+ const decoded=decodeUpkeepResults({at:1,broken:[{path:'A.md',links:['X','Y']}],orphans:['B.md'],moves:[],brokenTotal:1,orphanTotal:'9'});
+ assert.equal(decoded?.brokenTotal,2);
+ assert.equal(decoded?.orphanTotal,1);
+ assert.equal(decodeUpkeepResults({at:1,broken:[],orphans:['B.md'],moves:[],brokenTotal:640,orphanTotal:250})?.orphanTotal,250);
 });
 
 test('UpkeepRunner produces moves with fake Smart Assist and skips one failed answer',async()=>{
