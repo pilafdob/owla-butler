@@ -11,7 +11,7 @@
 // Motion follows the system setting until the motion button is pressed; that choice is stored too.
 (function () {
   var d = document.documentElement, m = null;
-  try { if (localStorage.getItem('owla-theme') === 'light') document.querySelector('meta[name="color-scheme"]').content = 'light'; m = localStorage.getItem('owla-motion'); } catch (e) {}
+  try { if (localStorage.getItem('owla-theme') === 'light') { document.querySelector('meta[name="color-scheme"]').content = 'light'; d.dataset.theme = 'light'; } m = localStorage.getItem('owla-motion'); } catch (e) {}
   d.dataset.motion = m === 'reduce' || m === 'full' ? m : (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'full');
 })();
 </script>
@@ -121,7 +121,7 @@
     </div>
     <h2 id="walk-title" class="walk-title">Follow one edit, then make your own</h2>
     <div class="walk-stage">
-      <section class="demo" aria-label="A simulated OWLA Butler window" data-ready="false" data-scene="staged">
+      <section class="demo has-card" aria-label="A simulated OWLA Butler window" data-ready="false" data-scene="staged">
         <div class="win">
           <div class="win-bar">
             <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -143,7 +143,7 @@
                 <li>Lay a gravel path from the shed to the bench</li>
                 <li>Plant thyme, rosemary, sage and lavender</li>
               </ul>
-              <div class="n-h">Budget</div>
+              <div class="n-h" data-heading="budget">Budget</div>
               <div class="block" data-block="budget" data-state="staged">
                 <div class="b-before">
                   <p class="n-line">Gravel and edging: 180</p>
@@ -163,7 +163,7 @@
                   </table>
                 </div>
               </div>
-              <div class="n-h">Open questions</div>
+              <div class="n-h" data-heading="questions">Open questions</div>
               <div class="block" data-block="questions">
                 <ul class="n-ul b-before">
                   <li>Does lavender survive the shady end?</li>
@@ -180,7 +180,7 @@
 
             <!-- Sidebar: the OWLA 5.0 chat -->
             <div class="side" role="region" aria-label="OWLA chat">
-              <div class="thread" data-thread>
+              <div class="thread is-home" data-thread>
                 <!-- The empty chat: OWLA's name and the latest chats; hidden once a message is sent -->
                 <div class="home" data-home>
                   <div class="home-brand"><span class="home-bird"><svg width="18" height="18" aria-hidden="true"><use href="#bird"/></svg></span><span class="home-name">OWLA Butler</span></div>
