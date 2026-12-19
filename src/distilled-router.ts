@@ -6,6 +6,8 @@
  * through calibrateTask, which keeps tools only for vault-directed requests.
  */
 
+import {highlightTask} from './highlight';
+
 export const DISTILLED_KINDS = ['lookup','edit','writing','transcription','vision','synthesis','organisation','reasoning','research','coding'] as const;
 export type DistilledTaskKind = typeof DISTILLED_KINDS[number];
 const EFFORTS = ['low','medium','high','xhigh','max'] as const;
@@ -143,6 +145,8 @@ export function extractRouterFeatures(prompt: string, ctx: DistilledRouterContex
 }
 
 export function predictDistilledTask(prompt: string, ctx: DistilledRouterContext = {}): DistilledPrediction {
+ const highlight=highlightTask(prompt,ctx);
+ if(highlight)return {...highlight,confidence:1};
  const x = extractRouterFeatures(prompt, ctx);
  const hidden = new Float32Array(HIDDEN_DIM);
  // Sparse-skipping dot product: most of the 2048/4096 hashed buckets are zero!

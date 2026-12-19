@@ -61,6 +61,8 @@ export default Plugin.define({
               method: "POST",
               headers: { "content-type": "application/json", authorization: "Bearer " + token },
               body: JSON.stringify({ tool: tool.name, args: args || {} }),
+              // Disable Bun's default 300 s idle timeout because ask_user_questions waits for the user (ignored by Node).
+              timeout: false,
               signal: context && context.signal ? context.signal : undefined,
             })
             if (!response.ok) throw new Error("OWLA rejected the tool call with status " + response.status)

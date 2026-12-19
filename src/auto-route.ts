@@ -28,6 +28,7 @@ import type {ProviderId,ProviderModel} from './provider';
 import {PROVIDER_IDS,PROVIDER_NAMES} from './provider';
 import type {UsageSnapshot} from './usage';
 import {opencodeGoUsage,usageWindows} from './usage';
+import {highlightTask} from './highlight';
 import {predictDistilledTask} from './distilled-router';
 import {codexReplacement,currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
 import {
@@ -59,7 +60,7 @@ export type ProviderOffer={
  preferred?:{model:string;effort:string};
 };
 
-export type AutoEntry={provider:ProviderId;model:ProviderModel;key:string};
+export type AutoEntry={provider:ProviderId;model:ProviderModel;key:string;upkeep?:boolean};
 /** `writes`: the request changes the vault (edits, new notes, moves), set by calibrateTask. */
 export type TaskClass={difficulty:number;kind:TaskKind;tools:boolean;effort:string;writes?:boolean};
 
@@ -302,6 +303,8 @@ export function decodeTaskClass(output:string,thorough=false):TaskClass{
  *  - Attachments and edit wording mean tools are needed, whatever was returned.
  */
 export function calibrateTask(task:TaskClass,prompt:string,context?:RoutingContext,options?:{trustTools?:boolean}):TaskClass{
+ const highlight=highlightTask(prompt,context);
+ if(highlight)return highlight;
  const cal=activeCalibration;
  const kind=correctKind(task,prompt,context);
  const difficulty=Math.min(kind===task.kind?task.difficulty:Math.max(task.difficulty,KIND_FLOOR[kind]),KIND_CEILING[kind]);
@@ -324,7 +327,7 @@ const WRITE_INTENT=/\b(add|append|insert|put|save|create|update|edit|change|repl
  * with umlauts, so a German edit was routed like a question. A German edit verb
  * counts when it names a note element or the request is about the active note.
  */
-const GERMAN_EDIT_VERB=/(?<!\p{L})(?:füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier|(?:um)?formulier|(?:um|ver)?wandl|mach\p{L}*\s+(?:bitte\s+)?aus(?!\p{L}))\p{L}*/iu;
+const GERMAN_EDIT_VERB=/(?<!\p{L})(?:markier(?:e|en)?(?!\p{L})|hervorheb(?:e|en)?(?!\p{L})|füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier|(?:um)?formulier|(?:um|ver)?wandl|mach\p{L}*\s+(?:bitte\s+)?aus(?!\p{L}))\p{L}*/iu;
 const GERMAN_EDIT_TARGET=/(?<!\p{L})(?:notiz|datei|ordner|liste|tabelle|abschnitt|überschrift|eintr[aä]g|zeile|absatz|vokabel|kapitel|seite|dokument)\p{L}*/iu;
 export function germanWriteIntent(prompt:string,activeNote=false):boolean{
  // "Wie formuliert man …?" asks how, it does not ask OWLA to change the note.
@@ -362,6 +365,8 @@ const SHORT_EDIT_IMPERATIVE=/^(?:(?:please|bitte)\s+)?(?:(?:delete|remove|rewrit
  * unavailable on Windows/Linux or fails), always returns a TaskClass.
  */
 export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFallback=false):TaskClass|null{
+ const highlight=highlightTask(prompt,context);
+ if(highlight)return highlight;
  const trimmed=prompt.trim();
  // KIND_SYNONYMS are lowercase patterns, shared with decoding Apple's kind word.
  const lower=trimmed.toLowerCase();
@@ -594,7 +599,7 @@ export function scoreEntries(
 
  const left=new Map(offers.map(offer=>[offer.provider,remainingUsage(offer.usage,now)]));
  const scored=entries.filter(entry=>routingModels([entry.model],false,context?.estimatedTokens).length>0).map(entry=>{
-  const profile=modelProfile(entry.provider,entry.model);
+  const profile=modelProfile(entry.provider,entry.model,entry.upkeep);
   // OpenCode's meters belong to the OpenCode Go plan. They weigh on Go's paid
   // models only: free models and other sources do not draw on that plan.
    const isGoPaid=entry.provider==='opencode'

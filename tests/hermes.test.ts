@@ -1,3 +1,4 @@
+import {LoopbackMcpServer} from '../src/mcp-loopback';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {LIMIT_ERROR} from '../src/exhaustion';
 import {HermesBridge,hermesRpcErrorMessage,hermesPrivateConfig,HERMES_PRIVATE_EXCLUDED,hermesMirrorExcluded,hermesDefaultModel,hermesFilteredEnv,hermesChildEnv,hermesEnvKeyBlocked,hermesInheritedInstructions,friendlyHermesError,hermesModelModalities,resetModelsDevCatalogCacheForTests,hermesUserHome,redactHermesErrorDetail,untrustedToolText} from '../src/hermes';
@@ -72,6 +73,7 @@ test('OWLA tools are a native config server, keeping the mcp__owla__ name and no
  assert.match(config,/acp: \[web, mcp-owla\]/);
  assert.match(config,/mcp_servers:\n {2}owla:\n {4}url: "http:\/\/127\.0\.0\.1:4321\/mcp"/);
  assert.match(config,/Authorization: "Bearer secret-token"/);
+ assert.match(config,/tool_timeout: 3600/);
  // Only OWLA's toolset and the optional web toolset: never the user's shell/file tools.
  const enabled=config.split('\n')[1];
  for(const toolset of ['terminal','file','hermes-acp','browser','code','mcp-adrafinil'])assert.ok(!enabled.includes(toolset),toolset);
@@ -643,6 +645,48 @@ test('the MCP endpoint escapes an injected closing tag in a live tool result',as
  }finally{bridge.disconnect();}
 });
 
+test('an MCP cancellation or a dropped request aborts the waiting tool call',async()=>{
+ const spec={type:'function' as const,name:'ask_user_questions',description:'',inputSchema:{type:'object',properties:{}}};
+ const bridge=new HermesBridge(),mcp=bridge as unknown as McpHarness;
+ const loopback=new LoopbackMcpServer('owla','Disconnected.');
+ let signal:AbortSignal|undefined,started:()=>void=()=>{};
+ const handler=async(_name:string,_args:unknown,given?:AbortSignal)=>{
+  signal=given;started();
+  await new Promise<void>(resolve=>given!.addEventListener('abort',()=>resolve(),{once:true}));
+  return 'cancelled';
+ };
+ mcp.setToolSpecs([spec]);
+ mcp.toolHandler=handler;
+ await mcp.ensureCallback();
+ await loopback.start();loopback.setTools([spec],handler);
+ try{
+  for(const [url,authorization] of [['http://127.0.0.1:'+mcp.callbackPort+'/mcp','Bearer '+mcp.mcpToken],[loopback.url,loopback.authorization]]){
+   const post=(body:unknown,abort?:AbortSignal)=>fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization},body:JSON.stringify(body),signal:abort});
+   const call={jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'ask_user_questions',arguments:{}}};
+   let ready=new Promise<void>(resolve=>{started=resolve;});
+   const reply=post(call);await ready;
+   assert.equal((await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:7}})).status,202);
+   assert.equal(signal?.aborted,true);
+   assert.equal((await reply).status,200);
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   const drop=new AbortController(),dropped=post(call,drop.signal).catch(()=>{});
+   await ready;
+   const ended=new Promise<void>(resolve=>signal!.addEventListener('abort',()=>resolve(),{once:true}));
+   drop.abort();await dropped;await ended;
+   // In a batch, cancelling one call leaves the next one alone.
+   const next={...call,id:8};
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   const batch=post([call,next]);await ready;
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:7}});
+   await ready;
+   assert.equal(signal?.aborted,false);
+   await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:8}});
+   assert.equal((await batch).status,200);
+  }
+ }finally{bridge.disconnect();loopback.stop();}
+});
+
 // pathlib.glob('*.mdc') is case-insensitive on Windows: an X.MDC rule file is
 // loaded by Hermes and must be refused here too (the platform is a parameter,
 // so the folding rule is testable from any host).
@@ -719,4 +763,32 @@ test('Hermes: a user config whose default provider is Anthropic stops the connec
  const config='model:\n  default: claude-sonnet-5\n  provider: anthropic\n';
  assert.equal(hermesBlockedProvider(hermesDefaultModel(config).provider),true);
  assert.equal(hermesBlockedProvider(hermesDefaultModel('model:\n  default: anthropic/claude-sonnet-5\n  provider: nous\n').provider),false);
+});
+
+test('Hermes times out ordinary tools at five minutes but leaves a question open',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const bridge=new HermesBridge();
+ const mcp=bridge as unknown as {
+  toolNames:Set<string>;
+  toolHandler:(name:string,args:unknown,signal:AbortSignal)=>Promise<string>;
+  dispatchMcp:(msg:unknown)=>Promise<{result:{isError:boolean}}>;
+ };
+ mcp.toolNames=new Set(['read_note','ask_user_questions']);
+ const signals=new Map<string,AbortSignal>();
+ let answer=()=>{};
+ mcp.toolHandler=(name,_,signal)=>new Promise(resolve=>{
+  signals.set(name,signal);
+  if(name==='ask_user_questions')answer=()=>resolve('answered');
+  signal.addEventListener('abort',()=>resolve('cancelled'),{once:true});
+ });
+ const call=(name:string)=>mcp.dispatchMcp({id:name,method:'tools/call',params:{name}});
+ const read=call('read_note'),question=call('ask_user_questions');
+ t.mock.timers.tick(299999);
+ assert.equal(signals.get('read_note')?.aborted,false);
+ t.mock.timers.tick(1);
+ assert.equal((await read).result.isError,true);
+ assert.equal(signals.get('read_note')?.aborted,true);
+ assert.equal(signals.get('ask_user_questions')?.aborted,false);
+ answer();
+ assert.equal((await question).result.isError,false);
 });
