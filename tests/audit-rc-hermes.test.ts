@@ -37,6 +37,7 @@ for await(const line of createInterface({input:process.stdin})){
   reply(m.id,{protocolVersion:1});continue;
  }
  if(m.method==='session/new'){
+  globalThis.used=false;
   if(mode==='session-refused'){send({jsonrpc:'2.0',id:m.id,error:{code:-32603,message:'Internal error',data:{details:'state.db was replaced underneath the gateway'}}});continue;}
   reply(m.id,{sessionId:'s1',models:{availableModels:[{modelId:'nous:test',name:'Test'},{modelId:'nous:test',name:'Duplicate'}],currentModelId:'nous:test'}});continue;
  }
@@ -45,6 +46,8 @@ for await(const line of createInterface({input:process.stdin})){
   continue;
  }
  if(m.method==='session/prompt'){
+  if(mode==='normal'&&globalThis.used)throw Error('reused conversation');
+  globalThis.used=true;
   if(mode==='oversize'){await flood();continue;}
   if(mode==='limit'){
    send({jsonrpc:'2.0',method:'session/update',params:{sessionId:'s1',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Provider said: HTTP 429: OpenCode Go usage limit reached (weekly).'}}}});
@@ -68,7 +71,7 @@ function setup(mode:string){
 // the fake CLI never dials the callback, and the private-home rules have
 // their own dedicated tests (tests/hermes.test.ts, audit-security-rc).
 function bridgeFor(folder:string){
- const bridge=new HermesBridge() as unknown as Record<string,unknown>;
+ const bridge=new HermesBridge(100) as unknown as Record<string,unknown>;
  bridge.ensurePrivateHome=()=>{};
  bridge.ensureCallback=async()=>{};
  bridge.privateHomePath=()=>folder;
@@ -88,7 +91,9 @@ test('a Hermes turn completes, dedups the catalogue and reaps its child on rest'
   const result=await bridge.run(options(wrapper,folder,new AbortController().signal));
   assert.equal(result.text,'hello');
   const pid=await waitPid(pidFile);
-  // run() rests after the turn; rest() now awaits the real process exit (U9).
+  assert.ok(bridge.running);
+  assert.equal((await bridge.run(options(wrapper,folder,new AbortController().signal))).text,'hello');
+  assert.equal(await waitPid(pidFile),pid);
   assert.ok(await waitDead(pid,6000),'the child must exit after the turn');
   assert.equal(bridge.running,false);
  }finally{cleanup();}

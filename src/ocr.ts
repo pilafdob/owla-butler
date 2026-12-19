@@ -83,7 +83,7 @@ const ocrBuilds=new Map<string,Promise<string|null>>();
  * there. The shim is still what runs, because it supplies the SDK the bare
  * developer-folder compiler cannot find on its own.
  */
-async function swiftCompiler():Promise<string|null>{
+export async function swiftCompiler():Promise<string|null>{
  try{
   const developer=(await exec('/usr/bin/xcode-select',['-p'],10_000)).trim();
   return developer&&existsSync(join(developer,'usr','bin','swiftc'))&&existsSync('/usr/bin/swiftc')?'/usr/bin/swiftc':null;

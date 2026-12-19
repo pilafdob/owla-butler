@@ -41,6 +41,8 @@ test('override skips device checks with no tools, images or web and caps both di
  assert.deepEqual([options.tools,options.images,options.web],[[],[],false]);
  await assert.rejects(options.tool('read_note',{}));
  assert.equal(options.text.length,16000);
+ assert.equal(options.maxOutputTokens,66);
+ assert.equal(Buffer.byteLength(boundedText(request.text,true,8192)),5200);
  assert.equal(Buffer.byteLength(boundedText(request.text,true)),2600);
 });
 test('refuse PCC substitution, skip disabled requests and cancel unresponsive work',async()=>{

@@ -82,8 +82,8 @@ test('unknown inherited integration config is rejected instead of treated as dis
  const {integrationOverrides}=await import('../src/codex');assert.throws(()=>integrationOverrides({plugins:[{enabled:true}]}),/unsupported integration/);
 });
 
-test('warm startup and Send share a handshake and only the last owner stops the process', async()=>{
- const bridge=new CodexBridge();
+test('warm startup and Send share a handshake and only the last owner starts the warm window', async()=>{
+ const bridge=new CodexBridge(20);
  const internals=bridge as any;
  let complete!:()=>void;
  let starts=0;
@@ -106,6 +106,12 @@ test('warm startup and Send share a handshake and only the last owner stops the 
  await Promise.all([ready,sent]);
  assert.equal(bridge.ready,true);
  await reply();
+ assert.equal(bridge.ready,true);
+ const followup=bridge.hold();
+ await new Promise(done=>setTimeout(done,40));
+ assert.equal(bridge.ready,true);
+ await followup();
+ await new Promise(done=>setTimeout(done,40));
  assert.equal(bridge.ready,false);
  assert.equal(internals.child,null);
 });
@@ -631,4 +637,20 @@ test('a catalog restart after a feature-isolation restart still connects',async(
   assert.ok(disables(spawns[2],'fancy_new_tool'));
   assert.ok(catalogPath(spawns[2]));
  }finally{await fake.cleanup();}
+});
+
+test('a Codex reply finishes while its quota read is pending',{timeout:2000},async()=>{
+ const b=mockBridge(),base=b.request;
+ b.child={stdin:{end:()=>{}},kill:()=>{},exitCode:0,signalCode:null};
+ let finish!:()=>void;
+ b.readUsage=(timeout:number)=>{assert.equal(timeout,1500);return new Promise<void>(resolve=>{finish=resolve;});};
+ b.request=async(method:string)=>{
+  if(method==='turn/start')queueMicrotask(()=>b.active.event('turn/completed',{threadId:'t',turn:{status:'completed'}}));
+  return base(method);
+ };
+ await b.run(options());
+ assert.ok(b.running);
+ finish();
+ b.disconnect();
+ assert.equal(b.running,false);
 });

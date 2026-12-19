@@ -6,6 +6,7 @@ import {homedir} from 'node:os';
 import {dirname,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot} from './usage';
 import {list,record,redactErrorDetail,untrustedToolText} from './validation';
@@ -488,6 +489,7 @@ export class HermesBridge implements ProviderBridge{
  private connecting:Promise<void>|null=null;
  private connectionKey='';
  private sessionId='';
+ private sessionUsed=false;
  private active:{controller:AbortController}|null=null;
  private callback:Server|null=null;
  private callbackPort=0;
@@ -524,7 +526,14 @@ export class HermesBridge implements ProviderBridge{
 
  private setStatus(status:string){this.status=status;this.onStatus(status);}
 
- hold():()=>Promise<void>{const owner=Symbol();this.holders.add(owner);return async()=>{if(this.holders.delete(owner))await this.rest();};}
+ private warm=new WarmTimer();
+ constructor(private readonly warmMs=PROVIDER_WARM_MS){}
+ private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.warmMs);}
+ hold():()=>Promise<void>{
+  this.warm.cancel();
+  const owner=Symbol();this.holders.add(owner);
+  return async()=>{if(this.holders.delete(owner))this.scheduleRest();};
+ }
 
  resolveModel(preferred:string):ProviderModel|undefined{
   if(preferred)return this.models.find(model=>model.id===preferred||model.model===preferred);
@@ -785,7 +794,8 @@ export class HermesBridge implements ProviderBridge{
     continue;
    }
    if(msg.method==='session/update'){
-    const update=record(msg.params).update;
+    const {sessionId,update}=record(msg.params);
+    if(sessionId&&sessionId!==this.sessionId)continue;
     // handled in run() via a stored callback; store latest
     this.lastUpdate=update;
     if(this.updateCallback)this.updateCallback(update);
@@ -809,7 +819,9 @@ export class HermesBridge implements ProviderBridge{
  private lastUpdate:unknown=null;
  private updateCallback:((u:unknown)=>void)|null=null;
 
+ recheck(){if(!this.connecting)this.connectionKey='';}
  async connect(executable='',cwd='',web=false,tools:ToolSpec[]=[]):Promise<void>{
+  this.warm.cancel();
   const key=JSON.stringify([executable,cwd,web,tools.map(t=>t.name).join(',')]);
   if(this.connecting){if(this.connectionKey!==key)throw Error('Wait for the current Hermes connection to finish.');return this.connecting;}
   if(this.child&&this.connectionKey===key)return;
@@ -891,14 +903,8 @@ export class HermesBridge implements ProviderBridge{
   const init=await this.sendRpc('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'owla',version:'1'}});
   void init;
   if(generation!==this.generation)throw Error('Hermes connection cancelled.');
-  // session/new with mcp server
-  // OWLA's tools come from the private config's native `owla` server, so the
-  // model sees mcp__owla__<tool>. Passing them here too would register a second
-  // "editor" server under a hashed name the instructions never use.
-  const sessionState=record(await this.sendRpc('session/new',{cwd:this.cwd,mcpServers:[]}));
-  if(generation!==this.generation)throw Error('Hermes connection cancelled.');
-  this.sessionId=typeof sessionState.sessionId==='string'?sessionState.sessionId:'';
-  if(!this.sessionId)throw Error('Hermes did not return a session ID.');
+  const sessionState=await this.newSession(generation);
+  this.sessionUsed=false;
   // models
   const modelsState=record(sessionState.models);
   const available=list(modelsState.availableModels).map(record);
@@ -934,9 +940,26 @@ export class HermesBridge implements ProviderBridge{
   this.setStatus('Connected to Hermes Agent');
  }
 
+ private async newSession(generation:number){
+  // OWLA's tools come from the private config's native `owla` server, so the
+  // model sees mcp__owla__<tool>. Passing them here too would register a second
+  // "editor" server under a hashed name the instructions never use.
+  const sessionState=record(await this.sendRpc('session/new',{cwd:this.cwd,mcpServers:[]}));
+  if(generation!==this.generation)throw Error('Hermes connection cancelled.');
+  this.sessionId=typeof sessionState.sessionId==='string'?sessionState.sessionId:'';
+  if(!this.sessionId)throw Error('Hermes did not return a session ID.');
+  return sessionState;
+ }
+
  private fail(error:Error){this.lastFailure=error;this.disconnect(friendlyHermesError(error));}
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
+  this.warm.cancel();
+  try{return await this.runTurn(options);}
+  finally{this.scheduleRest();}
+ }
+
+ private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.lastFailure=null;
   await this.connect(options.executable,options.cwd,options.web,options.tools);
   options.signal.throwIfAborted();
@@ -974,7 +997,7 @@ export class HermesBridge implements ProviderBridge{
     if(/web_search|websearch|web_extract|webextract/i.test(String(event.title??'')+String(event.kind??'')))usedWeb=true;
    }
   };
-  const sessionId=this.sessionId;
+  let sessionId=this.sessionId;
   const stop=()=>{
    if(settled)return;settled=true;failure=new Error('Stopped.');resolveTurn();
    // session/cancel is a notification: Hermes stops the turn and answers the prompt with "cancelled".
@@ -982,7 +1005,10 @@ export class HermesBridge implements ProviderBridge{
   };
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
-   // set model
+   // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
+   if(this.sessionUsed){await this.newSession(this.generation);sessionId=this.sessionId;}
+   this.sessionUsed=true;
+   if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch must fail the turn: running the session default
    // while OWLA reports the chosen model is a silent wrong-model turn (U8).
    try{await this.sendRpc('session/set_model',{sessionId:this.sessionId,modelId:model.id});}
@@ -1009,7 +1035,6 @@ export class HermesBridge implements ProviderBridge{
    this.toolDescriptions=new Map();
    this.toolSchemas=new Map();
    try{await this.readUsage(4000);}catch{ /* ignore */ }
-   await this.rest();
   }
   if(failure){
    // Hermes's gateway fails a turn with the opaque `admitted_turn_failed` and
@@ -1050,6 +1075,7 @@ export class HermesBridge implements ProviderBridge{
  }
 
  disconnect(status='Disconnected',keepStartup=false):void{
+  this.warm.cancel();
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;this.child=null;this.port=0;this.sessionId='';this.sessionCwd='';this.active=null;this.toolHandler=null;this.toolNames=new Set();
