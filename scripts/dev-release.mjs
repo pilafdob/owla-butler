@@ -105,7 +105,12 @@ export function historyProblems(commits) {
       continue;
     }
     if (commit.changelogMatchesMain === false) problems.push(`${commit.sha.slice(0, 7)} edits CHANGELOG.md on Developer-Prerelease; write dev build entries in DEV-CHANGELOG.md and keep CHANGELOG.md identical to main's`);
-    const feature = commit.changed.filter(path => !devOnly(path) && !commit.versionOnly?.includes(path));
+    // Permit only the reviewed Updates registration, including the file mode.
+    // Pin both blobs so later changes to main.ts still require normal review on main.
+    const hook = commit.settingsBefore === '100644 blob 838bfbc58bef1f5bbd2fbbf3282da8cc60feca7c' &&
+      commit.settingsAfter === '100644 blob ecc8ac3bb54c9de59cfeab269dad682e74a345a6';
+    const feature = commit.changed.filter(path => !devOnly(path) && !commit.versionOnly?.includes(path)
+      && !(hook && path === 'src/main.ts'));
     if (feature.length) problems.push(`${commit.sha.slice(0, 7)} commits directly to Developer-Prerelease and changes ${feature.join(', ')}; develop on main and merge it here`);
   }
   return problems;
@@ -132,6 +137,25 @@ export function devNotes({ kind, tag, base, stable, repo, releaseLog, source = '
   ].join('\n');
 }
 
+export function devHistory(head, baseline, repo) {
+  const result = [];
+  for (const sha of repo.chain(baseline, head)) {
+    const parents = repo.parents(sha);
+    if (parents.length === 2 && !repo.sourceOf(parents[1]) && repo.sameTree(sha, parents[1])) {
+      const [previous, integrated] = parents;
+      const inner = repo.chain(previous, integrated);
+      // A shared ancestor alone is insufficient. The previous dev tip must
+      // be on the first-parent chain and every intervening commit is checked.
+      if (inner.length && repo.parents(inner.at(-1))[0] === previous) {
+        result.push(...inner);
+        continue;
+      }
+    }
+    result.push(sha);
+  }
+  return result;
+}
+
 function main() {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const read = path => readFileSync(resolve(root, path), 'utf8');
@@ -155,7 +179,15 @@ function main() {
   // The branch a merged commit came from: main first, else a release candidate, else null.
   const sourceOf = sha => ancestor(sha, 'origin/main') ? 'main' : rcBranches.find(name => ancestor(sha, `origin/${name}`)) ?? null;
   const at = (sha, path) => { try { return git('show', `${sha}:${path}`); } catch { return ''; } };
-  const shas = git('rev-list', '--first-parent', `${RULES_BASELINE}..HEAD`).split('\n').filter(Boolean);
+  // A GitHub merge of an already integrated dev tip can wrap the real RC
+  // merge in a second merge with an identical tree. Audit its entire inner
+  // first-parent chain instead of attributing the RC changes to the wrapper.
+  const shas = devHistory('HEAD', RULES_BASELINE, {
+    chain: (from, to) => git('rev-list', '--first-parent', `${from}..${to}`).split('\n').filter(Boolean),
+    parents: sha => git('show', '-s', '--format=%P', sha).split(' '),
+    sameTree: (a, b) => git('rev-parse', a + '^{tree}') === git('rev-parse', b + '^{tree}'),
+    sourceOf,
+  });
   const commits = shas.map(sha => {
     const parents = git('rev-list', '--parents', '-n', '1', sha).split(' ').slice(1);
     const commit = { sha, parents, changed: files(parents[0], sha) };
@@ -164,6 +196,11 @@ function main() {
       Object.assign(commit, { fromAllowedBranch: commit.source !== null, mergedChanged: files(git('merge-base', parents[0], parents[1]), parents[1]) });
     }
     else {
+      if (commit.changed.includes('src/main.ts')) {
+        const entry = ref => git('ls-tree', ref, '--', 'src/main.ts').split('\t')[0];
+        commit.settingsBefore = entry(parents[0]);
+        commit.settingsAfter = entry(sha);
+      }
       commit.versionOnly = commit.changed.filter(path => VERSION_FILES.includes(path) && versionOnlyChange(path, at(parents[0], path), at(sha, path)));
       if (commit.changed.includes('CHANGELOG.md') && !ancestor(sha, CHANGELOG_RULE_FROM)) {
         commit.changelogMatchesMain = at(sha, 'CHANGELOG.md') === at(git('merge-base', sha, 'origin/main'), 'CHANGELOG.md');

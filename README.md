@@ -332,6 +332,14 @@ Disable OWLA, copy updated packaged files into the existing plugin folder, prese
 
 Stop cancels the request. Disconnect is also available in settings. To uninstall, disable and remove the plugin folder. Keep or separately remove external saved chats/recovery files after reviewing them. OWLA does not uninstall Codex, Claude Code, Antigravity, OpenCode, Hermes Agent or Apple's `fm` tool, erase their logins or change their global configuration.
 
+### Switch developer builds
+
+In GitHub developer builds, open **Settings → OWLA Butler → Updates** to request the public release list from GitHub. There are no scheduled checks. Choose a developer tag, read its release notes and confirm the update or rollback. Finish running tasks and resolve pending edits first. OWLA checks again after download and never queues an install.
+
+The updater downloads only this repository's three plugin files from GitHub. It verifies the published SHA-256 digests, plugin ID, base version and Obsidian compatibility before replacing files and reloading OWLA. It keeps temporary backups until reload succeeds and attempts to restore them on failure. If recovery fails, follow the notice or reinstall manually below. Use a regular plugin directory inside a local vault.
+
+The installer leaves settings and chats in place. Back up before downgrading, since older versions can interpret newer data differently. Builds without this tab require manual installation to switch back. Local builds without a release tag show the base version and an Install action.
+
 ## Install the dev version
 
 Dev builds are published as GitHub Releases marked **Pre-release**, tagged `<version>-dev` (for example `3.8.0-dev`). A dev build carries everything on `main`, including changes not yet in a stable release, under either the latest stable version or the next version before it is released. They are for testing only and are never offered through Obsidian's Community plugins. Try them in a disposable or backed-up vault.

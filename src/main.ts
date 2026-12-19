@@ -66,6 +66,7 @@ import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,i
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
+import {DevUpdates} from './dev-updates';
 import {DevJournal} from './dev-journal';
 import {buildDiagnosticsReport,renderMarkdownReport} from './dev-report';
 import type {DiagnosticsInput,DiagnosticsReport,ProviderDiagnostics,SavedDevSessionMeta} from './dev-types';
@@ -5907,8 +5908,8 @@ const PROVIDER_TERMS_NOTES:[string,string,string][]=[
  ['Codex: OWLA uses Codex as a free, local, open-source app, which is how OpenAI permits Codex sign-in in other apps.','https://learn.chatgpt.com/docs/app-server','OpenAI'],
  ['OWLA is free and runs locally. It does not resell, host or pay for anyone’s usage.','https://github.com/pilafdob/owla-butler','OWLA source'],
 ];
-type SettingsTabId='general'|ProviderId|'automatic';
-const TAB_LABELS:Record<SettingsTabId,string>={general:'General',codex:'Codex',claude:'Claude',opencode:'OpenCode',hermes:'Hermes',gemini:'Gemini',siri:'Siri AI',automatic:'Smart Assist Features'};
+type SettingsTabId='updates'|'general'|ProviderId|'automatic';
+const TAB_LABELS:Record<SettingsTabId,string>={updates:'Updates',general:'General',codex:'Codex',claude:'Claude',opencode:'OpenCode',hermes:'Hermes',gemini:'Gemini',siri:'Siri AI',automatic:'Smart Assist Features'};
 const ORDER_LABELS=['Primary provider','Secondary provider','Third provider','Fourth provider','Fifth provider','Sixth provider'];
 class ButlerSettingsTab extends PluginSettingTab {
  private usageEls=new Map<ProviderId,HTMLElement>();
@@ -5917,12 +5918,13 @@ class ButlerSettingsTab extends PluginSettingTab {
  private usageRefreshers=new Map<ProviderId,()=>void>();
  private tabButtons=new Map<SettingsTabId,HTMLButtonElement>();
  /** The open tab. Kept across re-renders so a change does not jump back to General. */
+ private readonly updates=new DevUpdates();
  private tab:SettingsTabId='general';
  renderConnectionStatus(){for(const update of this.connectionUpdaters)update();for(const update of this.usageUpdaters)update();for(const id of PROVIDER_IDS)this.renderUsage(id);}
  constructor(app:App,private butler:Butler){super(app,butler);}
  private bridgeOf(provider:ProviderId):ProviderBridge{return this.butler.bridgeFor(provider);}
  /** General, one tab per provider this machine can run, then Smart Assist. */
- private tabs():SettingsTabId[]{return ['general',...this.butler.availableProviders(),'automatic'];}
+ private tabs():SettingsTabId[]{return ['general',...this.butler.availableProviders(),'automatic','updates'];}
  private on(tab:SettingsTabId,also:()=>boolean=()=>true){return ()=>this.tab===tab&&also();}
  /** Provider rows past the top switch are shown only while that provider is switched on. */
  private onProvider(provider:ProviderId){return this.on(provider,()=>this.butler.isProviderEnabled(provider));}
@@ -5944,6 +5946,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   }
   this.refreshDomState();
   // Usage is read only when its tab is opened, so settings never start every provider at once.
+  if(tab==='updates'){this.updates.open();return;}
   if(tab!=='general'&&tab!=='automatic')this.usageRefreshers.get(tab)?.();
  }
  private privacyText(){
@@ -6247,6 +6250,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    }
    this.showTab(this.tab);
   }},
+  this.updates.section(this.butler,this.on('updates')),
   // General
   ...ORDER_LABELS.map((_,index)=>this.orderSlot(index)),
   {name:'Siri AI as global fallback',desc:'When every other enabled provider has reached its usage limit, OWLA answers with Siri AI (Apple Foundation Models on Private Cloud Compute, or on this Mac) until a limit resets. Siri AI has its own Apple Account usage limits and a smaller context window. Requires macOS 27.',visible:general(()=>this.butler.availableProviders().includes('siri')),render:setting=>{
