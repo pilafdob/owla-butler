@@ -872,6 +872,13 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-home-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .owla-home-date { flex-shrink: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .owla-home .owla-home-all { color: var(--text-accent); }
+.owla-home-upkeep { display: flex; flex-direction: column; gap: 1px; margin-bottom: 6px; }
+.owla-home-upkeep-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px 4px; }
+.owla-home .owla-home-upkeep-check { height: auto; padding: 2px 8px; font-size: var(--font-ui-smaller); }
+.owla-upkeep-list { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.owla-upkeep-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.owla-upkeep-path { text-align: start; overflow-wrap: anywhere; }
+.owla-upkeep-detail { color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 
 /* UI screening fixes (5.0). */
 /* The closed history panel was only transparent: its chats, search and Delete all stayed in the Tab
