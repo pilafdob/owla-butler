@@ -47,6 +47,15 @@
     var stream = $('[data-stream]'), elapsed = $('[data-elapsed]'), send = $('[data-send]');
     var card = $('[data-card]'), cardTitle = $('[data-card-title]'), pill = $('[data-pill]'), cardPath = $('[data-card-path]');
     var cardReason = $('[data-card-reason]'), wdiff = $('[data-wdiff]'), actions = $('[data-actions]');
+    // Class mirrors of "a card is showing" and "the empty-chat home is showing", in place of CSS :has().
+    var thread = $('[data-thread]');
+    var syncShown = function () {
+      demo.classList.toggle('has-card', !card.hidden);
+      if (thread) thread.classList.toggle('is-home', !home.hidden);
+    };
+    syncShown();
+    new MutationObserver(syncShown).observe(card, { attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(syncShown).observe(home, { attributes: true, attributeFilter: ['hidden'] });
     var row = $('[data-row]'), rowPath = $('[data-row-path]'), rowPill = $('[data-row-pill]'), rowStatus = $('[data-row-status]'), undoBtn = $('[data-act="undo"]');
     var raw = $('[data-raw-diff]'), diffBtn = $('[data-act="diff"]');
     var status = demo.querySelector('[data-status]'), reset = demo.querySelector('[data-reset]');
@@ -1167,6 +1176,7 @@
   var themeBtn = document.querySelector('[data-theme-toggle]');
   var applyTheme = function (light) {
     meta.content = light ? 'light' : 'dark';
+    if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
     document.querySelector('meta[name="theme-color"]').content = light ? '#f6f6f6' : '#1b1b1b';
   };
   if (themeBtn) {
