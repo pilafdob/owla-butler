@@ -16,7 +16,7 @@ import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
-import {RouteCooldowns} from './route-cooldowns';
+import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {currentModels,type TaskKind} from './model-profiles';
@@ -68,6 +68,7 @@ const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
 const MAX_AUTO_RETRIES=4;
+const OFFER_TTL_MS=30*60_000;
 const CONNECT_FIRST='Choose Connect for this provider in OWLA Butler settings first.';
 /** Updates a change card: its status line and click action; optionally an explicit state, a detail such as the word count, and an Undo action (null removes it). */
 type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null})=>void;
@@ -113,6 +114,12 @@ export default class Butler extends Plugin {
  routingHistory:RoutingHistoryData={};
  /** Providers and models Automatic selection skips for a while after they failed. */
  routeCooldowns=new RouteCooldowns();
+ private offerCache=new Map<ProviderId,{models:ProviderModel[];at:number}>();
+ forgetOffer(provider:ProviderId){this.offerCache.delete(provider);}
+ private rememberOffer(provider:ProviderId,models:ProviderModel[]){
+  if(models.length)this.offerCache.set(provider,{models:[...models],at:Date.now()});
+  else this.forgetOffer(provider);
+ }
 
  /** The provider that serves the next turn. The fallback may override the choice. */
  get activeProvider():ProviderId{
@@ -485,6 +492,7 @@ export default class Butler extends Plugin {
   /** True when OpenCode or session availability refused this model because its hosting region is outside the workspace's allowed privacy regions. */
   isRegionRestricted(provider:ProviderId,model:string):boolean{return (provider==='opencode'&&this.opencodeBridge.isRegionRestricted(model))||this.sessionAvailability.isRegionRestricted(provider,model);}
   recordModelRefusal(provider:ProviderId,model:string,message:string):void{
+   if(providerOutageKind(message)==='signed-out'||this.bridgeFor(provider).needsSignIn)this.forgetOffer(provider);
    const result=this.sessionAvailability.recordFailure(provider,model,message);
    // A plan/region refusal or a rejected reasoning setting is a lasting fact
    // about this account's model, so it survives a reload until the user resets
@@ -554,7 +562,7 @@ export default class Butler extends Plugin {
   const bridge=this.codexBridge;
   const release=bridge.hold();
   try{
-   await bridge.connect(this.providerExecutable('codex'),this.providerSessionDirectory('codex'),this.prefs.webSearch);
+   await this.startProvider('codex',[]);
    await bridge.readUsage();
   }catch{/* A failed probe keeps the current provider. */}
   finally{await release();}
@@ -583,34 +591,35 @@ export default class Butler extends Plugin {
   if(allowSiriFallback&&!candidates.length&&this.siriFallbackUsable()&&!this.recordExhaustion('siri').exhausted)return ['siri'];
   return candidates;
  }
- /** Connects every candidate in parallel and collects what each can offer. */
+ /** Only cold providers without a recent catalogue need to start before the pick. */
  async automaticOffers(tools:ToolSpec[],manual=false):Promise<{offers:ProviderOffer[];failed:{provider:ProviderId;message:string}[]}>{
   const candidates=this.automaticCandidates(manual);
   // Exhausted providers are not offered; say so, with their reset time.
   const exhausted=PROVIDER_IDS.filter(provider=>!candidates.includes(provider)&&this.exhaustionOf(provider).exhausted)
    .map(provider=>({provider,message:exhaustionLabel(this.exhaustionOf(provider))}));
   const results=await Promise.all(candidates.map(async provider=>{
-   const bridge=this.bridgeFor(provider),release=bridge.hold();
-   let listed=false;
+   const bridge=this.bridgeFor(provider),cached=this.offerCache.get(provider);
+   const live=bridge.running&&!bridge.needsSignIn&&bridge.selectableModels.length>0;
+   const useCache=!manual&&!live&&cached&&Date.now()-cached.at<OFFER_TTL_MS;
+   const listed=manual&&bridge.selectableModels.length>0;
+   const release=useCache?undefined:bridge.hold();
    try{
-    // A hand-picked override only needs the model list: a provider that already reported one is listed
-    // at once and reconnects in the background, and its usage is not re-read before the picker opens.
-    listed=manual&&bridge.selectableModels.length>0;
+    // A hand-picked override lists known models immediately and checks them in the background.
     if(listed)void this.connect({keepAlive:true,automatic:true,provider,tools}).catch(()=>{/* Listed from the last report. */});
-    else await this.connect({keepAlive:true,automatic:true,provider,tools});
+    else if(!useCache&&!live)await this.connect({keepAlive:true,automatic:true,provider,tools});
+    const models=useCache?cached.models:bridge.selectableModels;
+    if(!models.length)throw Error('No models reported.');
+    if(live&&!manual)this.rememberOffer(provider,models);
     const prefs=this.prefs.models[provider];
-    if(!bridge.selectableModels.length)throw Error('No models reported.');
-    // OpenCode already leaves out models whose pool, plan or region refused them.
-    const offeredModels=bridge.selectableModels.filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
-    // Codex reports usage only after a reply; refresh a missing or old report so plan usage weighs in.
-    if(!listed&&(!bridge.usage||Date.now()-bridge.usageUpdatedAt>10*60_000)){try{await bridge.readUsage(3000);}catch{/* Usage stays unknown. */}}
-    // A usage read can block OpenCode Go's paid models; offer what is left.
-    const remaining=(provider==='opencode'||provider==='hermes'?bridge.selectableModels:offeredModels).filter(m=>this.sessionAvailability.available(provider,modelKey(provider,m)));
+    // A background usage refresh can have blocked an OpenCode pool since the catalogue was cached.
+    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
-    return {offer:{provider,models:this.routeCooldowns.usable(provider,remaining,m=>modelKey(provider,m)),usage:bridge.usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
+    // This turn uses the last known usage. A refresh can inform the next one.
+    const usage=bridge.usage;
+    if(!listed&&bridge.running&&(!usage||Date.now()-bridge.usageUpdatedAt>10*60_000))void bridge.readUsage(3000).catch(()=>{/* Usage stays unknown. */});
+    return {offer:{provider,models:this.routeCooldowns.usable(provider,remaining,m=>modelKey(provider,m)),usage,plan:bridge.plan,...(prefs.model?{preferred:{model:prefs.model,effort:prefs.reasoning}}:{})}};
    }catch(error){return {failed:{provider,message:friendlyError(error)}};}
-   // Releasing waits for a running connection, which a listed provider does not need to wait for.
-   finally{if(listed)void release().catch(()=>{});else await release();}
+   finally{if(release){if(listed)void release().catch(()=>{});else await release();}}
   }));
   return {offers:results.flatMap(item=>item.offer?[item.offer]:[]),failed:[...exhausted,...results.flatMap(item=>item.failed?[item.failed]:[])]};
  }
@@ -630,6 +639,7 @@ export default class Butler extends Plugin {
   if(!enabled){
    this.view?.clearWarmup();
    this.resetAssist();
+   this.forgetOffer(provider);
    this.bridgeFor(provider).disconnect('Switched off in settings');
    if(provider==='siri')this.prefs.siriFallback=false;
    if(this.prefs.provider===provider)this.prefs.provider=this.availableProviders().find(id=>this.isProviderEnabled(id)&&this.isProviderConnected(id))??this.availableProviders().find(id=>this.isProviderEnabled(id))!;
@@ -689,13 +699,18 @@ export default class Butler extends Plugin {
   this.view?.refreshModel();
   this.refreshConnection();
  }
- private startProvider(provider:ProviderId,tools:ToolSpec[]){
+ private async startProvider(provider:ProviderId,tools:ToolSpec[]){
   const bridge=this.bridgeFor(provider);
-  return bridge.connect(this.providerExecutable(provider),this.providerSessionDirectory(provider),this.prefs.webSearch,tools);
+  try{
+   await bridge.connect(this.providerExecutable(provider),this.providerSessionDirectory(provider),this.prefs.webSearch,tools);
+   if(bridge.needsSignIn)this.forgetOffer(provider);
+   else this.rememberOffer(provider,bridge.selectableModels);
+  }catch(error){this.forgetOffer(provider);throw error;}
  }
  /** Verify connection: runs the full check again, even when already connected, and reports the result. */
  async verifyProvider(provider:ProviderId){
   const bridge=this.bridgeFor(provider) as {recheck?:()=>void;readUsage:()=>Promise<unknown>};
+  this.forgetOffer(provider);
   bridge.recheck?.();
   await this.connect({explicit:true,provider});
   if(provider!=='codex')await bridge.readUsage().catch(()=>undefined);
@@ -738,7 +753,7 @@ export default class Butler extends Plugin {
      throw e;
     }
    }
-  }finally{
+  }catch(error){this.forgetOffer(provider);throw error;}finally{
    this.view?.refreshModel();
    await release?.();
    this.refreshConnection();
@@ -770,6 +785,7 @@ export default class Butler extends Plugin {
   // settings reset clears it, never a disconnect or a reload.
   this.view?.clearWarmup();
   this.resetAssist();
+  this.forgetOffer(provider);
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
   if(this.autoProvider===provider)this.autoProvider=null;
@@ -1138,17 +1154,17 @@ export default class Butler extends Plugin {
   const summarize=['whole','tldr','description'].includes(action);
   const extract=action==='todos'||action==='dates';
   const run=async(input:string,prompt:string):Promise<string|null>=>{
-   let limit=-1;
+   let limit=-1,localContext:number|undefined;
    const result=await this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{
     instructions:prompt,text:input,maxChars:replaces(action)?32000:2000,signal,allowed:valid,
-    overflow:replaces(action)||summarize||extract?(size)=>{limit=size;}:undefined,
+    overflow:replaces(action)||summarize||extract?(size,context)=>{limit=size;localContext=context;}:undefined,
    });
    if(limit<0)return result;
    if(!limit||replaces(action)){problem='Text too long. Try a shorter selection.';return null;}
    // Reduce complete chunks, including the tail, before asking for the final summary.
    const parts:string[]=[];
    while(input.length){
-    const chunk=boundedText(input,limit<16000);
+    const chunk=boundedText(input,localContext!==undefined,localContext);
     const boundary=chunk.lastIndexOf('\n');
     let size=boundary>chunk.length/2?boundary+1:chunk.length;
     if(size<input.length&&/[\uD800-\uDBFF]/.test(input[size-1]))size--;
@@ -4340,7 +4356,7 @@ export class ButlerView extends ItemView {
  let bridge=this.butler.bridge;
  const web=this.butler.prefs.webSearch,automatic=this.butler.automaticModels;
  const override=automatic?this.nextRoute:undefined;
- // The Automatic provider connects every candidate itself, unless a one-message override names the model.
+ // A one-message override bypasses the automatic provider pick.
  const choosesProvider=autoProvider&&!override;
  this.nextRoute=undefined;
  // An override on another provider is served by that provider from the start:
@@ -4681,8 +4697,6 @@ const settleReply=async(markdown:string)=>{
    instructions=instructions.replace('powered by '+previous+'.','powered by '+this.butler.providerName(provider)+'.');
   }
   this.butler.autoProvider=provider;
-  this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
-  await this.butler.connect({keepAlive:true,automatic:true,provider,tools:specs});signal.throwIfAborted();
   route={model:choice.model,effort:choice.effort,provider};
   activity.createDiv({text:'Automatic selection · '+this.butler.providerName(provider)+' · '+route.model+' · '+route.effort+' · '+choice.reason,cls:'owla-activity'});
   this.automaticLabel.setText('Auto · '+this.butler.providerName(provider)+' · '+route.model+' · '+route.effort);
@@ -4757,7 +4771,15 @@ const settleReply=async(markdown:string)=>{
   turnStartMs=Date.now();turnStartedAt=turnStartMs;
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
+  let connecting=choosesProvider;
   try{
+   if(choosesProvider){
+    this.status.setText('Connecting to '+this.butler.providerName(provider)+'…');
+    await this.butler.connect({keepAlive:true,automatic:true,provider,tools:specs});
+    connecting=false;
+    signal.throwIfAborted();
+    this.status.setText('');
+   }
    const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
    result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args)=>{
@@ -4832,7 +4854,7 @@ const settleReply=async(markdown:string)=>{
      stream.empty();
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
-     try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
+     if(!choosesProvider)try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
      catch{signal.throwIfAborted();break;}
      signal.throwIfAborted();
      continue;
@@ -4841,7 +4863,9 @@ const settleReply=async(markdown:string)=>{
    break;
   }catch(error){
    failedRoutes.push({provider,model:route.model});
-   this.butler.recordModelRefusal(provider,route.model,friendlyError(error));
+   // A cold start failure affects every model from that catalogue, but says nothing about the model's plan.
+   if(connecting)autoOffers=autoOffers.filter(offer=>offer.provider!==provider);
+   else this.butler.recordModelRefusal(provider,route.model,friendlyError(error));
    // Remembered across turns, so the next message does not try the same dead route first.
    if(isAutoTurn&&!signal.aborted&&!toolsUsed&&!text.trim())this.butler.routeCooldowns.recordFailure(provider,route.model,friendlyError(error));
    if(isAutoTurn&&autoTask){
@@ -4887,8 +4911,7 @@ const settleReply=async(markdown:string)=>{
    stream.empty();
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
-   // A retry that cannot connect reports the original failure, not the connect error.
-   try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
+   if(!choosesProvider)try{await this.butler.connect({keepAlive:true,automatic,provider,tools:specs});}
    catch{signal.throwIfAborted();throw error;}
    signal.throwIfAborted();
   }
@@ -5079,7 +5102,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   // The bridges know what was refused since the offers were collected: a
   // blocked OpenCode pool or plan leaves only its other models selectable.
   const offers=opts.offers.map(offer=>{
-   const baseModels=offer.provider==='opencode'?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
+   const baseModels=offer.provider==='opencode'&&this.butler.bridgeFor(offer.provider).running?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
    return {...offer,models:baseModels.filter(m=>this.butler.sessionAvailability.available(offer.provider,modelKey(offer.provider,m)))};
   });
   if(choosesProvider){
@@ -5687,6 +5710,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     this.butler.view?.clearWarmup();
     this.butler.prefs.claudeEnvironmentSignIn=value;
     this.butler.claudeBridgeRef.environmentSignIn=value;
+    this.butler.forgetOffer('claude');
     this.butler.claudeBridgeRef.disconnect('Sign-in setting changed · reconnects on demand');
     await this.butler.save();
    }));

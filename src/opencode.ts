@@ -7,6 +7,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {OpencodeAvailability,type OpencodeFailure} from './opencode-availability';
 import {UsageSnapshot,decodeOpencodeUsage} from './usage';
@@ -337,10 +338,13 @@ export class OpencodeBridge implements ProviderBridge{
 
  private setStatus(status:string){this.status=status;this.onStatus(status);}
 
+ private warm=new WarmTimer();
+ constructor(private readonly warmMs=PROVIDER_WARM_MS){}
+ private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.warmMs);}
  hold():()=>Promise<void>{
-  const owner=Symbol();
-  this.holders.add(owner);
-  return async()=>{if(this.holders.delete(owner))await this.rest();};
+  this.warm.cancel();
+  const owner=Symbol();this.holders.add(owner);
+  return async()=>{if(this.holders.delete(owner))this.scheduleRest();};
  }
 
  resolveModel(preferred:string):ProviderModel|undefined{
@@ -351,6 +355,7 @@ export class OpencodeBridge implements ProviderBridge{
  async signIn():Promise<void>{throw Error('OpenCode uses your existing OpenCode sign-in and needs no separate step.');}
 
  async connect(executable='',cwd='',web=false,tools:ToolSpec[]=[]):Promise<void>{
+  this.warm.cancel();
   const key=JSON.stringify([executable,cwd,web,this.digest(tools)]);
   if(this.connecting){
    if(this.connectionKey!==key)throw Error('Wait for the current OpenCode connection to finish.');
@@ -363,6 +368,8 @@ export class OpencodeBridge implements ProviderBridge{
    // when it no longer replies. The probe is deduplicated like a connect.
    const probe=call({port:this.port,path:'/api/info',password:this.password,timeout:2000}).then(reply=>reply.status>=200&&reply.status<300,()=>false);
    const reusing:Promise<void>=probe.then(async healthy=>{
+    // A user disconnect during the probe must not look like a server to restart.
+    if(this.connecting!==reusing)throw Error('OpenCode connection cancelled.');
     if(healthy)return;
     if(this.holders.size>1)throw Error('Wait for the current OpenCode operation to finish.');
     this.disconnect('Restarting OpenCode…');
@@ -604,6 +611,12 @@ export class OpencodeBridge implements ProviderBridge{
  }
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
+  this.warm.cancel();
+  try{return await this.runTurn(options);}
+  finally{this.scheduleRest();}
+ }
+
+ private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
   await this.connect(options.executable,options.cwd,options.web,options.tools);
   options.signal.throwIfAborted();
   if(this.active)throw Error('OpenCode is already responding.');
@@ -656,8 +669,7 @@ export class OpencodeBridge implements ProviderBridge{
    this.active=null;
    this.toolHandler=null;
    this.toolNames=new Set();
-   try{await this.readUsage(4000);}catch{/* A usage refresh must not erase a completed answer. */}
-   await this.rest();
+   if(this.child)void this.readUsage(4000).catch(()=>{/* The usage section shows the error. */});
   }
  }
 
@@ -801,6 +813,7 @@ export class OpencodeBridge implements ProviderBridge{
  private fail(error:Error){this.connectFailure=error;this.disconnect(friendlyOpencodeError(error));}
 
  disconnect(status='Disconnected',keepStartup=false):void{
+  this.warm.cancel();
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;

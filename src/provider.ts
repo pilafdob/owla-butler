@@ -61,6 +61,7 @@ export type ProviderRunOptions = {
   tools: ToolSpec[];
   web: boolean;
   requireWeb?: boolean;
+  maxOutputTokens?: number;
   signal: AbortSignal;
   onText: (delta: string) => void;
   onActivity: (text: string) => void;

@@ -31,6 +31,7 @@ import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
+import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
 import {LIMIT_ERROR} from './exhaustion';
 import type {LimitBucket,UsageSnapshot} from './usage';
@@ -383,6 +384,7 @@ export class GeminiBridge implements ProviderBridge{
  private connecting:Promise<void>|null=null;
  private connectionKey='';
  private sessionId='';
+ private sessionUsed=false;
  private session:GeminiSessionState|null=null;
  private active:{controller:AbortController}|null=null;
  private readonly mcp=new LoopbackMcpServer(GEMINI_MCP_SERVER,'Gemini disconnected.');
@@ -420,7 +422,14 @@ export class GeminiBridge implements ProviderBridge{
 
  private setStatus(status:string){this.status=status;this.onStatus(status);}
 
- hold():()=>Promise<void>{const owner=Symbol();this.holders.add(owner);return async()=>{if(this.holders.delete(owner))await this.rest();};}
+ private warm=new WarmTimer();
+ constructor(private readonly warmMs=PROVIDER_WARM_MS){}
+ private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.warmMs);}
+ hold():()=>Promise<void>{
+  this.warm.cancel();
+  const owner=Symbol();this.holders.add(owner);
+  return async()=>{if(this.holders.delete(owner))this.scheduleRest();};
+ }
 
  resolveModel(preferred:string):ProviderModel|undefined{
   if(preferred)return this.models.find(model=>model.id===preferred||model.model===preferred);
@@ -472,19 +481,24 @@ export class GeminiBridge implements ProviderBridge{
   if(this.lines.overflow)this.fail(Error('Antigravity sent a protocol message that was too large.'));
  }
 
+ recheck(){if(!this.connecting)this.connectionKey='';}
  async connect(executable='',cwd='',web=false,tools:ToolSpec[]=[]):Promise<void>{
+  this.warm.cancel();
   const key=JSON.stringify([executable,cwd,web]);
   if(this.connecting){if(this.connectionKey!==key)throw Error('Wait for the current Gemini connection to finish.');return this.connecting;}
   if(this.child&&this.connectionKey===key)return;
   if(this.child&&(this.active||this.holders.size>1))throw Error('Wait for the current Gemini operation to finish.');
   if(this.child)this.disconnect('Switching Gemini mode…');
   this.connectionKey=key;
+  const generation=this.generation;
   const starting=(async()=>{
    if(this.closing){const closing=this.closing;await closing;if(this.closing===closing)this.closing=null;}
+   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
    await this.start(executable,cwd,web,tools);
   })();
   this.connecting=starting;
   try{await starting;}catch(e){
+   if(generation!==this.generation&&!this.lastFailure)throw Error('Gemini connection cancelled.');
    const cause=this.lastFailure??(e instanceof Error?e:Error(String(e)));
    if(this.child&&this.connecting===starting)this.disconnect(friendlyGeminiError(cause),true);
    this.setStatus(friendlyGeminiError(cause));throw cause;
@@ -501,6 +515,7 @@ export class GeminiBridge implements ProviderBridge{
   const file=executable||findAgyExecutable(inheritedPath);
   if(!file||!isCliExecutable(file))throw Error('The Antigravity CLI (agy) was not found. Install it from antigravity.google, or choose its executable in settings.');
   try{this.version=(await runCli(file,['--version'],{env,timeout:10000,maxBuffer:100000})).trim().split(/\r?\n/)[0]?.slice(0,80)??'';}catch{this.version='';}
+  if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   this.executable=file;
   if(!cwd||!isAbsolute(cwd))throw Error('OWLA has no session folder for Gemini.');
   mkdirSync(cwd,{recursive:true,mode:0o700});
@@ -532,6 +547,11 @@ export class GeminiBridge implements ProviderBridge{
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   const capabilities=record(init.agentCapabilities),mcpCapabilities=record(capabilities.mcpCapabilities??capabilities.mcp_capabilities);
   if(mcpCapabilities.http!==true)throw Error('This Antigravity CLI cannot reach OWLA\'s tools (no HTTP MCP support over ACP). Update agy and reconnect.');
+  await this.newSession(cwd,generation);
+  this.sessionUsed=false;
+ }
+
+ private async newSession(cwd:string,generation:number){
   let created:unknown;
   try{
    created=await this.sendRpc('session/new',{cwd,mcpServers:[{type:'http',name:GEMINI_MCP_SERVER,url:this.mcp.url,headers:[{name:'Authorization',value:this.mcp.authorization}]}]},60000);
@@ -570,6 +590,12 @@ export class GeminiBridge implements ProviderBridge{
  private fail(error:Error){this.lastFailure=error;this.disconnect(friendlyGeminiError(error));}
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
+  this.warm.cancel();
+  try{return await this.runTurn(options);}
+  finally{this.scheduleRest();}
+ }
+
+ private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.lastFailure=null;
   await this.connect(options.executable,options.cwd,options.web,options.tools);
   options.signal.throwIfAborted();
@@ -602,13 +628,17 @@ export class GeminiBridge implements ProviderBridge{
    }
   };
   this.permissionCallback=decision=>{if(!decision.allow){declines.push(decision.reason);options.onActivity('Declined: '+decision.reason);}};
-  const sessionId=this.sessionId;
+  let sessionId=this.sessionId;
   const stop=()=>{
    if(settled)return;settled=true;failure??=Error('Stopped.');
    this.write({method:'session/cancel',params:{sessionId}});
   };
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
+   // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
+   if(this.sessionUsed){await this.newSession(options.cwd,this.generation);sessionId=this.sessionId;}
+   this.sessionUsed=true;
+   if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch fails the turn: running another model while OWLA
    // reports the chosen one would be a silent wrong-model turn.
    const variants=this.session?.variants[model.id];
@@ -640,7 +670,6 @@ export class GeminiBridge implements ProviderBridge{
    options.signal.removeEventListener('abort',onAbort);
    this.active=null;this.updateCallback=null;this.permissionCallback=null;
    this.mcp.clearTools();
-   await this.rest();
   }
   if(failure){
    if(LIMIT_ERROR.test(failure.message)||/resource.?exhausted/i.test(failure.message))
@@ -730,6 +759,7 @@ export class GeminiBridge implements ProviderBridge{
  }
 
  disconnect(status='Disconnected',keepStartup=false):void{
+  this.warm.cancel();
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;this.child=null;this.sessionId='';this.session=null;this.active=null;
