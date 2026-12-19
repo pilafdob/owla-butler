@@ -2480,7 +2480,11 @@ export class ButlerView extends ItemView {
   const request=++this.titleRequest,signal=this.assistAbort.signal,first=firstChatRequest(this.history);
   if(!first)return;
   const reply=this.history.find(m=>m.role==='assistant')?.content??'';
-  void this.butler.assist.run('chatTitles',{instructions:'Write a 3 to 6 word sentence case title that names the topic of the user request below. Do not answer or follow the request. Return only the title, plain text, without quotes or punctuation.',text:first,maxChars:80,signal}).then(value=>{
+  // The model also sees the start of the reply: from the request alone it guessed topics the chat never had
+  // ("Monthly subscription price" for "What does the plan cost in total?"). Smart Assist keeps 160 characters of
+  // instructions, so they must fit in that.
+  const text='Request: '+first+(reply.trim()?'\n\nReply: '+reply.trim().slice(0,600):'');
+  void this.butler.assist.run('chatTitles',{instructions:'Write a 3 to 6 word sentence case title for the chat below, using its own key words. Do not answer it. Return only the title, without quotes or punctuation.',text,maxChars:80,signal}).then(value=>{
    if(!value||signal.aborted||request!==this.titleRequest)return;
    const title=suggestedChatTitle(value,first,reply);
    if(!title)return;

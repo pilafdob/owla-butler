@@ -1,5 +1,12 @@
 # OWLA Butler verification
 
+## 5.0 RC — macOS `npm test` at `c679363` (2026-12-19, macOS 27.4)
+
+- **Tree:** 5.0.0-RC at `e5f0d28` (everything in 5.0.0-dev, plus PRs 58 to 61) with PR #63 (`c679363`: chat-title check, Smart Assist instruction length, OpenCode test cleanup), in a temporary worktree.
+- **Gates** (macOS 27.4 build 26D5036g, Node 24.15.0, npm 11.12.1, normal user uid 501, not root): `npm ci` (0 vulnerabilities), `npm test` **1,269 tests / 1,263 pass / 0 fail / 6 skipped** (run twice, same totals), `check`, `lint` (0 errors, 5 existing warnings in `src/main.ts`), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Skipped on macOS:** the six Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, NTFS case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery).
+- **Not verified here:** no live checks in Obsidian or with real providers, and no Windows `npm test` on this tree. The Windows run on record (2026-12-17) predates PRs 58 to 61 and #63.
+
 ## 5.0 RC — Windows bug screen and live check at `40cd7d8` plus PR #57 (2026-12-17, Windows 11)
 
 - **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm ci`, `npm test` (**1,260 tests / 1,252 pass / 0 fail / 8 skipped**, after the chat-retention symlink fix; before it, that test failed with EPERM because file symlinks need Developer Mode), `check`, `lint` (0 errors), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.

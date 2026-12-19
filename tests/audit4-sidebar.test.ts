@@ -153,13 +153,13 @@ test('rewriting the first exchange refreshes the automatic title and ignores lat
  view.history=exchange('Three clouds','Nimbus');
  view.autoSaveCurrentChat(true);
  assert.equal(store.list()[0].title,'About three clouds');
- assert.equal(requests[1].text,'Three clouds');
- requests[1].finish('Common cloud names');await Promise.resolve();
+ assert.equal(requests[1].text,'Request: Three clouds\n\nReply: Nimbus');
+ requests[1].finish('Three cloud names');await Promise.resolve();
  requests[0].finish('Common color names');await Promise.resolve();
- assert.equal(store.list()[0].title,'Common cloud names');
+ assert.equal(store.list()[0].title,'Three cloud names');
  view.history.push(...exchange('More','Cirrus'));view.autoSaveCurrentChat(false);
  assert.equal(requests.length,2);
- assert.equal(store.list()[0].title,'Common cloud names');
+ assert.equal(store.list()[0].title,'Three cloud names');
  view.history=exchange('Ferries','North');view.autoSaveCurrentChat(true);
  store.rename(view.currentChatId,'My title');
  requests[2].finish('Common ferry names');await Promise.resolve();
