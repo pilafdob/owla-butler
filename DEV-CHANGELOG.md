@@ -6,6 +6,18 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.2
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC` (pull requests #63 to #68), with the Developer-Prerelease dev features on top. `main` stays at 4.0.0. Changes since `5.0.0-dev` (details in the "Since 5.0.0-dev" part of the 5.0.0 entry in `CHANGELOG.md`):
+
+- **Faster replies:** Automatic mode starts only the provider it picks and reuses model lists for 30 minutes (measured in Obsidian on a Mac: model picked in 0.02 to 0.06 s on follow-ups, was 2.0 to 2.6 s); Codex, Gemini, Hermes and OpenCode stay warm for 90 s; usage is read after the reply; the on-device model gets 8,192 tokens of context where the Mac reports it.
+- **Vault upkeep** (off by default): broken links and orphan notes, checked daily or on demand from Obsidian's metadata. Inbox filing is switched off.
+- **Chat titles** from Smart Assist are kept only when they match the chat.
+- **Fixes:** Automatic mode retries a provider error that arrived as reply text; "Reply started after N s" counts from sending; Hermes no longer rewrites the user's own launchers.
+- **Community review warnings** from the scan of `5.0.0-RC` at `e5f0d28` are fixed (#66; the site's in #67 on `main`).
+
+Not tested in a running Obsidian at this build: the review-warning fixes (#66) and #64's last commit. CI ran the macOS and Windows test jobs.
+
 ### 5.0.0-dev
 
 A dev prerelease of OWLA Butler 5.0.0 from the `5.0.0-RC` release candidate (pull requests #50 to #61), with the Developer-Prerelease dev features (Developer mode and its diagnostics) on top. It is not a stable release: `main` stays at 4.0.0 until the RC is merged into it for the stable 5.0.0 release. The full list is the 5.0.0 section of `RELEASE-NOTES.md` and `CHANGELOG.md`; in short:
