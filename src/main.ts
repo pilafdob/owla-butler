@@ -4667,9 +4667,11 @@ export class ButlerView extends ItemView {
   while(start>=0&&!(this.history[start].role==='user'&&isUpkeepRequest(this.history[start].display??this.history[start].content)))start--;
   if(start<0)return '';
   const request=this.history[start];
-  // The last twelve messages are replayed with their answers already.
-  const older=this.history.slice(start,-12).flatMap(m=>m.questions??[]);
-  const answers=formatAskReplay(older,3000);
+  // Every answer since the request: the replayed messages are cut by count and size, and a lost "leave" must not be acted on.
+  const answered=this.history.slice(start).flatMap(m=>m.questions??[]);
+  let first=0;
+  while(first<answered.length&&formatAskReplay(answered.slice(first),Infinity).length>16000)first++;
+  const answers=(first?'Older answers are left out here: ask again before changing anything they may have covered.\n':'')+formatAskReplay(answered.slice(first),Infinity);
   const results=this.butler.validUpkeepResults();
   return '\n\nUPKEEP IN THIS CHAT\nRequest: '+(request.display??request.content).slice(0,500)+(answers?'\n'+answers:'')
    +(results?REPORT_PREFIX+untrustedToolText(upkeepReport(results)):'');
@@ -4768,7 +4770,7 @@ export class ButlerView extends ItemView {
  const cards=sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]);
  if(replayTurn&&!replayTurn.context&&!replayTurn.images)cards.unshift(...(replayTurn.attachments??[]).map(ref=>this.archiveChip(ref)));
  // Read from the chat itself, so a failed or edited-away /upkeep leaves later messages on ordinary routing.
- const upkeepChat=requestedUpkeep||this.history.some(m=>m.role==='user'&&isUpkeepRequest(m.display??m.content));
+ const upkeepChat=requestedUpkeep||!!this.butler.prefs.vaultUpkeep&&this.history.some(m=>m.role==='user'&&isUpkeepRequest(m.display??m.content));
  if(!upkeepChat)this.upkeepRoute=undefined;
  const upkeep=upkeepChat&&!override&&(choosesProvider||automatic);
  const sentRow=this.userMessage(typed,images,cards,userEntry);sentRow.addClass('owla-enter');

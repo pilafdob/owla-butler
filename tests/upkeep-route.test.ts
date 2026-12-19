@@ -331,6 +331,11 @@ test('a long upkeep chat keeps its scope, early answers and current findings, an
  await send('/upkeep only orphans');
  view.history[1].questions=[{status:'answered',questions:[{id:'q1',question:'What about Old.md?',options:[{label:'Leave'},{label:'Delete'}],selected:['Leave']}]}];
  for(let i=0;i<7;i++)await send('continue');
+ // A recent answer survives even when a huge attachment pushes its message out of the replay.
+ const size=view.history.at(-2)!;size.context='x'.repeat(70000);
+ await send('continue');
+ assert.ok(requests.at(-1)!.text.includes('What about Old.md? -> Leave'));
+ size.context='';
  let last=requests.at(-1)!;
  assert.ok(last.text.includes('Request: /upkeep only orphans'));
  assert.ok(last.text.includes('What about Old.md? -> Leave'));
@@ -343,6 +348,8 @@ test('a long upkeep chat keeps its scope, early answers and current findings, an
  butler.prefs.vaultUpkeep=false;
  await send('continue');
  assert.ok(!requests.at(-1)!.text.includes('UPKEEP REPORT'));
+ assert.doesNotMatch(requests.at(-1)!.instructions,/owla-upkeep/);
+ assert.equal(view.upkeepRoute,undefined);
 });
 
 test('turning upkeep off during the scan sends nothing, and Siri refuses /upkeep',async()=>{

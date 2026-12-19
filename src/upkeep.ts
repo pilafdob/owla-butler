@@ -198,6 +198,13 @@ function formatOtherPaths(paths:readonly string[],self:string,prefix:string,extr
  const more=hidden+Math.max(0,extra);
  return prefix+shown.join(', ')+(more>0?` +${more} more`:'');
 }
+/** [[#Gone]], or the note naming itself as in [[A#Gone]]: such a detail mentions no other path that an exclusion could hide. */
+function isSelfAnchor(path:string,detail:string):boolean{
+ const link=foldPath(detail.replace(/^\[\[/,'').split('#')[0].trim()).replace(/\.md$/,'');
+ const own=foldPath(path).replace(/\.md$/,'');
+ return !link||own===link||own.endsWith('/'+link);
+}
+
 /** Builds visible detail text from structured related paths at render or report time. */
 export function formatFindingDetail(id:UpkeepScanId,item:UpkeepFinding):string|undefined{
  if(id==='duplicateTitles'){
@@ -1533,7 +1540,7 @@ export function decodeUpkeepResults(value:unknown,excluded=''):UpkeepResults|nul
      }else continue;
     }else if(rawId==='deadAnchors'){
      if(!rawDetail)continue;
-     if(rawDetail.startsWith('[[#')){
+     if(isSelfAnchor(item.path,rawDetail)){
       decoded={path:item.path,detail:rawDetail};
      }else if(related){
       decoded={path:item.path,detail:rawDetail,related};
@@ -1628,7 +1635,7 @@ export function filterExistingUpkeepResults(
      const related=filterRelated(item.related,item.path,kind,check);
      if(!related.length)continue;
      items.push(item.detail?{path:item.path,detail:item.detail,related}:{path:item.path,related});
-    }else if(item.detail?.startsWith('[[#')){
+    }else if(item.detail&&isSelfAnchor(item.path,item.detail)){
      items.push(item);
     }
    }else{

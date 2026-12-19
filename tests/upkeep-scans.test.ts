@@ -1215,6 +1215,7 @@ test('filterExistingUpkeepResults drops excluded/missing related paths, removes 
     items:[
      {path:'A.md',detail:'[[Private/S#H]]',related:['Private/S.md']},
      {path:'A.md',detail:'[[#Self]]'},
+     {path:'Keep/A.md',detail:'[[A#Gone]]'},
     ],
     total:2,
    },
@@ -1239,8 +1240,8 @@ test('filterExistingUpkeepResults drops excluded/missing related paths, removes 
  });
  assert.equal('folderIssues' in filtered.scans,false);
  assert.deepEqual(filtered.scans.deadAnchors,{
-  items:[{path:'A.md',detail:'[[#Self]]'}],
-  total:1,
+  items:[{path:'A.md',detail:'[[#Self]]'},{path:'Keep/A.md',detail:'[[A#Gone]]'}],
+  total:2,
  });
  assert.equal('largeNotes' in filtered.scans,false);
  assert.doesNotMatch(upkeepReport(filtered),/Private|related|Docs|largeNotes/i);

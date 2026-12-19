@@ -718,10 +718,10 @@ export class HermesBridge implements ProviderBridge{
   if(messages.some(msg=>Array.isArray(msg)||typeof msg!=='object'||msg===null)){invalid(-32600,'Invalid request.');return;}
   const replies:Record<string,unknown>[]=[];
   // A dropped request or an MCP cancellation ends a call that waits for the user.
-  const call=new AbortController();
-  response.once('close',()=>{if(!response.writableEnded)call.abort();});
+  const calls=new Set<AbortController>();
+  response.once('close',()=>{if(!response.writableEnded)for(const call of calls)call.abort();});
   for(const msg of messages){
-   const reply=await this.dispatchMcp(msg,call);
+   const reply=await this.dispatchMcp(msg,calls);
    if(reply!==null)replies.push(reply);
   }
   if(replies.length===0){response.writeHead(202);response.end();return;}
@@ -731,7 +731,7 @@ export class HermesBridge implements ProviderBridge{
 
  private readonly openCalls=new Map<unknown,AbortController>();
 
- private async dispatchMcp(msg:unknown,call=new AbortController()):Promise<Record<string,unknown>|null>{
+ private async dispatchMcp(msg:unknown,calls=new Set<AbortController>()):Promise<Record<string,unknown>|null>{
   const request=record(msg);
   const id=request.id;
   const method=typeof request.method==='string'?request.method:'';
@@ -750,6 +750,8 @@ export class HermesBridge implements ProviderBridge{
    const handler=this.toolHandler;
    if(!handler||!this.toolNames.has(name)){return {jsonrpc:'2.0',id,error:{code:-32602,message:'Tool not offered.'}};}
    const generation=this.generation;
+   const call=new AbortController();
+   calls.add(call);
    if(id!==undefined)this.openCalls.set(id,call);
    try{
     const output=await handler(name,args,call.signal);

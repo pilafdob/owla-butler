@@ -46,3 +46,10 @@ test('requests about existing marks and new writing keep their ordinary classifi
   'Bitte markiere die Definitionen','Read the note and highlight the rules',
  ])assert.equal(highlightTask(prompt,context)?.kind,'edit',prompt);
 });
+
+test('asking for marked passages is no edit for either complete classifier',()=>{
+ for(const prompt of ['Gib mir die markierten Stellen aus der Notiz','Zeig mir die hervorgehobenen Begriffe']){
+  assert.notEqual(heuristicTaskClass(prompt,context,true)?.writes,true,prompt);
+  assert.notEqual(distilledTaskClass(prompt,context).task.writes,true,prompt);
+ }
+});

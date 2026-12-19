@@ -87,16 +87,16 @@ export class LoopbackMcpServer{
   if(messages.some(message=>Array.isArray(message)||typeof message!=='object'||message===null)){invalid(-32600,'Invalid request.');return;}
   const replies:Record<string,unknown>[]=[];
   // A dropped request or an MCP cancellation ends a call that waits for the user.
-  const call=new AbortController();
-  response.once('close',()=>{if(!response.writableEnded)call.abort();});
-  for(const message of messages){const reply=await this.dispatch(message,call);if(reply!==null)replies.push(reply);}
+  const calls=new Set<AbortController>();
+  response.once('close',()=>{if(!response.writableEnded)for(const call of calls)call.abort();});
+  for(const message of messages){const reply=await this.dispatch(message,calls);if(reply!==null)replies.push(reply);}
   if(!replies.length){response.writeHead(202);response.end();return;}
   response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(replies.length===1?replies[0]:replies));
  }
 
  private readonly openCalls=new Map<unknown,AbortController>();
 
- private async dispatch(message:unknown,call:AbortController):Promise<Record<string,unknown>|null>{
+ private async dispatch(message:unknown,calls:Set<AbortController>):Promise<Record<string,unknown>|null>{
   const request=record(message),id=request.id,params=record(request.params);
   const method=typeof request.method==='string'?request.method:'';
   if(method==='initialize')return {jsonrpc:'2.0',id,result:{protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:this.serverName,version:'1'}}};
@@ -109,6 +109,8 @@ export class LoopbackMcpServer{
    const handler=this.handler;
    if(!handler||!this.names.has(name))return {jsonrpc:'2.0',id,error:{code:-32602,message:'Tool not offered.'}};
    const generation=this.generation;
+   const call=new AbortController();
+   calls.add(call);
    if(id!==undefined)this.openCalls.set(id,call);
    try{
     const output=await handler(name,record(params.arguments),call.signal);

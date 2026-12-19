@@ -327,7 +327,7 @@ const WRITE_INTENT=/\b(add|append|insert|put|save|create|update|edit|change|repl
  * with umlauts, so a German edit was routed like a question. A German edit verb
  * counts when it names a note element or the request is about the active note.
  */
-const GERMAN_EDIT_VERB=/(?<!\p{L})(?:markier|hervorheb|füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier|(?:um)?formulier|(?:um|ver)?wandl|mach\p{L}*\s+(?:bitte\s+)?aus(?!\p{L}))\p{L}*/iu;
+const GERMAN_EDIT_VERB=/(?<!\p{L})(?:markier(?:e|en)?(?!\p{L})|hervorheb(?:e|en)?(?!\p{L})|füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier|(?:um)?formulier|(?:um|ver)?wandl|mach\p{L}*\s+(?:bitte\s+)?aus(?!\p{L}))\p{L}*/iu;
 const GERMAN_EDIT_TARGET=/(?<!\p{L})(?:notiz|datei|ordner|liste|tabelle|abschnitt|überschrift|eintr[aä]g|zeile|absatz|vokabel|kapitel|seite|dokument)\p{L}*/iu;
 export function germanWriteIntent(prompt:string,activeNote=false):boolean{
  // "Wie formuliert man …?" asks how, it does not ask OWLA to change the note.

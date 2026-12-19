@@ -673,6 +673,16 @@ test('an MCP cancellation or a dropped request aborts the waiting tool call',asy
    await ready;
    const ended=new Promise<void>(resolve=>signal!.addEventListener('abort',()=>resolve(),{once:true}));
    drop.abort();await dropped;await ended;
+   // In a batch, cancelling one call leaves the next one alone.
+   const next={...call,id:8};
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   const batch=post([call,next]);await ready;
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:7}});
+   await ready;
+   assert.equal(signal?.aborted,false);
+   await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:8}});
+   assert.equal((await batch).status,200);
   }
  }finally{bridge.disconnect();loopback.stop();}
 });
