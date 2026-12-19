@@ -66,7 +66,7 @@ import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalid
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
-import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
+import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -242,6 +242,7 @@ export default class Butler extends Plugin {
   this.upkeep=new UpkeepRunner({
    settings:()=>this.prefs,
    graphSource:()=>this.graphSource(),
+   upkeepSource:()=>this.upkeepSource(),
    inboxFolder:()=>{
     const raw=this.prefs.upkeepInboxFolder.trim().replace(/^\/+|\/+$/g,'');
     if(!raw||!allowedPath(raw,this.prefs.excludedFolders,null))return '';
@@ -936,6 +937,48 @@ export default class Butler extends Plugin {
    allowed:path=>this.allowedNote(path),
   };
  }
+ /** Obsidian's metadata cache and vault metadata as the extended upkeep scans read them. */
+ upkeepSource():UpkeepSource{
+  const cache=this.app.metadataCache;
+  const configDir=typeof this.app.vault.configDir==='string'?this.app.vault.configDir:'';
+  const meta=(path:string)=>{
+   const file=this.app.vault.getFileByPath(path);
+   const data=file?cache.getFileCache(file):null;
+   if(!data)return null;
+   const frontmatter=data.frontmatter?{...data.frontmatter} as Record<string,unknown>:undefined;
+   if(frontmatter)delete frontmatter.position;
+   return {
+    frontmatter,
+    frontmatterEndOffset:data.frontmatterPosition?.end?.offset,
+    tags:getAllTags(data)??[],
+    headings:data.headings?.map(h=>({heading:h.heading,level:h.level})),
+    blocks:data.blocks?Object.keys(data.blocks):undefined,
+    listItems:data.listItems?.map(item=>({task:item.task})),
+    links:data.links?.map(link=>({link:link.link})),
+    embeds:data.embeds?.map(embed=>({link:embed.link})),
+    frontmatterLinks:data.frontmatterLinks?.map(link=>({link:link.link})),
+   };
+  };
+  return {
+   resolvedLinks:cache.resolvedLinks,
+   unresolvedLinks:cache.unresolvedLinks,
+   notes:()=>this.app.vault.getMarkdownFiles().map(file=>({path:file.path,stat:{size:file.stat.size,mtime:file.stat.mtime}})),
+   files:()=>this.app.vault.getFiles().filter(file=>file.extension.toLowerCase()!=='md').map(file=>({path:file.path,stat:{size:file.stat.size,mtime:file.stat.mtime}})),
+   folders:()=>this.app.vault.getAllFolders(false).map(folder=>folder.path),
+   meta,
+   resolveLink:(linkpath,sourcePath)=>cache.getFirstLinkpathDest(linkpath,sourcePath)?.path??null,
+   allowed:path=>this.allowedVaultFile(path),
+   allowedNote:path=>this.allowedNote(path),
+   readFile:async path=>{
+    const file=this.app.vault.getFileByPath(path);
+    if(!file||!this.allowedVaultFile(path))throw Error('File is unavailable.');
+    return this.app.vault.cachedRead(file);
+   },
+   templatesFolder:()=>templatesFolder(this.app),
+   excludedFolders:this.prefs.excludedFolders,
+   configDir,
+  };
+ }
  private scheduleUpkeep(){
   if(this.upkeepStopped)return;
   const check=()=>{
@@ -957,7 +1000,11 @@ export default class Butler extends Plugin {
   const parts=[
    results.moves.length?results.moves.length+' inbox note'+(results.moves.length===1?'':'s')+' to file':'',
    broken?broken+' broken link'+(broken===1?'':'s'):'',
-   results.orphanTotal?results.orphanTotal+' orphan note'+(results.orphanTotal===1?'':'s'):''
+   results.orphanTotal?results.orphanTotal+' orphan note'+(results.orphanTotal===1?'':'s'):'',
+   ...UPKEEP_SCANS.flatMap(scan=>{
+    const n=results.scans?.[scan.id]?.total??0;
+    return n?[n+' '+(n===1?scan.label.singular:scan.label.plural)]:[];
+   })
   ].filter(Boolean);
   new Notice(parts.length?'Vault upkeep found '+parts.join(', ')+'.':'Vault upkeep found no issues.');
  }
@@ -969,7 +1016,15 @@ export default class Butler extends Plugin {
    INBOX_FILING_ENABLED?this.upkeepResults:{...this.upkeepResults,moves:[]},
    path=>!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
    path=>!occupied.has(foldPath(path)),
-   this.prefs.excludedFolders
+   this.prefs.excludedFolders,
+   {
+    existsPath:(path,kind)=>kind==='folder'
+     ?!!this.app.vault.getFolderByPath(path)&&this.allowedVaultFile(path)
+     :kind==='file'
+      ?!!this.app.vault.getFileByPath(path)&&this.allowedVaultFile(path)
+      :!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
+    enabled:this.prefs.upkeepScans
+   }
   );
  }
  async clearUpkeepMoves(declined:readonly PathMove[]=[]){
@@ -4369,6 +4424,13 @@ export class ButlerView extends ItemView {
      const row=group.createEl('button',{text:n+' orphan note'+(n===1?'':'s'),cls:'owla-home-row owla-enter',attr:{type:'button'}});
      row.onclick=()=>new UpkeepListModal(this.app,this.butler,'Orphan notes',upkeep.orphans.map(path=>({path}))).open();
     }
+    for(const scan of UPKEEP_SCANS){
+     const result=upkeep.scans?.[scan.id];
+     const n=result?.total??0;
+     if(!n||!result)continue;
+     const row=group.createEl('button',{text:n+' '+(n===1?scan.label.singular:scan.label.plural),cls:'owla-home-row owla-enter',attr:{type:'button'}});
+     row.onclick=()=>new UpkeepListModal(this.app,this.butler,scan.title,result.items).open();
+    }
     const meta=group.createDiv({cls:'owla-home-upkeep-meta owla-enter'});
     meta.createSpan({text:'Checked '+chatRowDate(new Date(upkeep.at).toISOString()),cls:'owla-home-date'});
     const check=meta.createEl('button',{text:'Check now',cls:'owla-home-upkeep-check',attr:{type:'button'}});
@@ -5776,6 +5838,20 @@ class ButlerSettingsTab extends PluginSettingTab {
        });
       });
      }},
+     ...UPKEEP_SCANS.map((scan):SettingDefinitionItem=>({
+      name:scan.title,
+      desc:scan.description,
+      visible:this.on('automatic',()=>prefs.vaultUpkeep),
+      render:setting=>{
+       setting.addToggle(control=>{
+        control.toggleEl.setAttr('aria-label',scan.title);
+        control.setValue(prefs.upkeepScans?.[scan.id]!==false).onChange(async value=>{
+         prefs.upkeepScans={...prefs.upkeepScans,[scan.id]:value};
+         await save();
+        });
+       });
+      }
+     })),
      {name:'Inbox',desc:'Which notes inbox filing checks.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep),render:setting=>{
       setting.addDropdown(control=>{
        control.selectEl.setAttr('aria-label','Inbox');
@@ -6253,15 +6329,35 @@ class UpkeepListModal extends Modal{
  onOpen(){
   this.setTitle(this.heading);
   const list=this.contentEl.createDiv('owla-upkeep-list');
+  const explorer=this.app.workspace.getLeavesOfType?.('file-explorer')?.[0];
+  const explorerView=explorer?.view as ({revealInFolder?:(file:TAbstractFile)=>void|Promise<void>})|undefined;
+  const canReveal=!!explorer&&typeof explorerView?.revealInFolder==='function';
   for(const item of this.items){
    const row=list.createDiv('owla-upkeep-item');
-   const link=row.createEl('button',{text:item.path,cls:'owla-source-link owla-upkeep-path',attr:{type:'button'}});
-   link.onclick=()=>{
-    const file=this.app.vault.getFileByPath(item.path);
-    if(!file||!this.butler.allowedNote(item.path)){new Notice('This note is unavailable.');return;}
-    void this.app.workspace.getLeaf('tab').openFile(file).catch(error=>new Notice(friendlyError(error)));
-    this.close();
-   };
+   const entry=this.app.vault.getAbstractFileByPath(item.path);
+   if(entry instanceof TFolder){
+    if(canReveal&&explorer&&explorerView?.revealInFolder){
+     const link=row.createEl('button',{text:item.path,cls:'owla-source-link owla-upkeep-path',attr:{type:'button'}});
+     link.onclick=()=>{
+      const folder=this.app.vault.getAbstractFileByPath(item.path);
+      if(!(folder instanceof TFolder)||!this.butler.allowedVaultFile(item.path)){new Notice('This folder is unavailable.');return;}
+      void (async()=>{
+       await this.app.workspace.revealLeaf(explorer);
+       await explorer.loadIfDeferred?.();
+       await explorerView.revealInFolder?.(folder);
+      })().catch(error=>new Notice(friendlyError(error)));
+      this.close();
+     };
+    }else row.createDiv({text:item.path,cls:'owla-upkeep-path'});
+   }else{
+    const link=row.createEl('button',{text:item.path,cls:'owla-source-link owla-upkeep-path',attr:{type:'button'}});
+    link.onclick=()=>{
+     const file=this.app.vault.getFileByPath(item.path);
+     if(!file||!this.butler.allowedVaultFile(item.path)){new Notice('This file is unavailable.');return;}
+     void this.app.workspace.getLeaf('tab').openFile(file).catch(error=>new Notice(friendlyError(error)));
+     this.close();
+    };
+   }
    if(item.detail)row.createDiv({text:item.detail,cls:'owla-upkeep-detail'});
   }
  }

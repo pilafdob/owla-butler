@@ -249,7 +249,8 @@ test('decodeUpkeepResults drops invalid entries and enforces caps',()=>{
   orphans:['Orphan.md'],
   moves:[{from:'A.md',to:'Folder/A.md'}],
   brokenTotal:2,
-  orphanTotal:1
+  orphanTotal:1,
+  scans:{}
  });
  const oversized=decodeUpkeepResults({
   at:1234,
@@ -262,14 +263,14 @@ test('decodeUpkeepResults drops invalid entries and enforces caps',()=>{
  assert.equal(oversized.broken[0].links.length,MAX_BROKEN_LINKS);
  assert.equal(oversized.orphans.length,MAX_ORPHANS);
  assert.equal(oversized.moves.length,MAX_MOVES);
- assert.equal(hasUpkeepResults({at:1,broken:[],orphans:[],moves:[],brokenTotal:0,orphanTotal:0}),false);
+ assert.equal(hasUpkeepResults({at:1,broken:[],orphans:[],moves:[],brokenTotal:0,orphanTotal:0,scans:{}}),false);
  assert.equal(hasUpkeepResults(oversized),true);
  const filtered=filterExistingUpkeepResults(
-  {at:1,broken:[{path:'Keep.md',links:['X']},{path:'Gone.md',links:['Y']}],orphans:['Keep.md','Gone.md'],moves:[{from:'Keep.md',to:'F/Keep.md'},{from:'Gone.md',to:'F/Gone.md'},{from:'Taken.md',to:'F/Taken.md'}],brokenTotal:2,orphanTotal:2},
+  {at:1,broken:[{path:'Keep.md',links:['X']},{path:'Gone.md',links:['Y']}],orphans:['Keep.md','Gone.md'],moves:[{from:'Keep.md',to:'F/Keep.md'},{from:'Gone.md',to:'F/Gone.md'},{from:'Taken.md',to:'F/Taken.md'}],brokenTotal:2,orphanTotal:2,scans:{}},
   path=>path!=='Gone.md',
   path=>path!=='F/Taken.md'
  );
- assert.deepEqual(filtered,{at:1,broken:[{path:'Keep.md',links:['X']}],orphans:['Keep.md'],moves:[{from:'Keep.md',to:'F/Keep.md'}],brokenTotal:1,orphanTotal:1});
+ assert.deepEqual(filtered,{at:1,broken:[{path:'Keep.md',links:['X']}],orphans:['Keep.md'],moves:[{from:'Keep.md',to:'F/Keep.md'}],brokenTotal:1,orphanTotal:1,scans:{}});
 });
 
 test('collectBrokenLinks and collectOrphans reuse vault-graph and exclude hidden/excluded notes',()=>{
