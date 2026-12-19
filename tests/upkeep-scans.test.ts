@@ -4,9 +4,11 @@ import {performance} from 'node:perf_hooks';
 import {DEFAULTS,PLATFORM_SETTINGS,allowedPath,migrateSettings,readSettings,writeSettings} from '../src/core';
 import type {GraphSource} from '../src/vault-graph';
 import {
+ LARGE_NOTE_WORD_CANDIDATE_BYTES,
  MAX_CANVAS_FILE_BYTES,
  MAX_CANVAS_FILES,
  MAX_LARGE_READS,
+ MAX_RELATED_PATHS,
  MAX_SCAN_DETAIL,
  MAX_SCAN_ITEMS,
  MAX_STUB_READS,
@@ -16,6 +18,7 @@ import {
  UpkeepRunner,
  decodeUpkeepResults,
  filterExistingUpkeepResults,
+ formatFindingDetail,
  hasUpkeepResults,
  upkeepReport,
  type UpkeepFileInfo,
@@ -178,7 +181,9 @@ test('duplicateTitles catches case, umlaut, sharp-s and Unicode normalization tw
  const got=res.scans.duplicateTitles!;
  assert.equal(got.total,4);
  assert.deepEqual(got.items.map(i=>i.path),['A/Cafe\u0301.md','B/café.md','A/Straße.md','B/STRAẞE.md']);
- assert.match(got.items[0].detail??'',/Also in: B\/café\.md/);
+ assert.equal(got.items[0].detail,undefined);
+ assert.deepEqual(got.items[0].related,['B/café.md']);
+ assert.match(formatFindingDetail('duplicateTitles',got.items[0])??'',/Also in: B\/café\.md/);
 });
 
 test('duplicateTitles caps at 100 items, preserves real total and abbreviates large groups',async()=>{
@@ -187,7 +192,10 @@ test('duplicateTitles caps at 100 items, preserves real total and abbreviates la
  const got=res.scans.duplicateTitles!;
  assert.equal(got.total,120);
  assert.equal(got.items.length,MAX_SCAN_ITEMS);
- assert.match(got.items[0].detail??'',/\+\d+ more$/);
+ assert.equal(got.items[0].detail,undefined);
+ assert.equal(got.items[0].related?.length,MAX_RELATED_PATHS);
+ assert.equal(got.items[0].relatedExtra,114);
+ assert.match(formatFindingDetail('duplicateTitles',got.items[0])??'',/\+114 more$/);
 });
 
 test('stubNotes uses sizes before bounded reads, catches embed-only/umlaut stubs and skips templates/Excalidraw',async()=>{
@@ -403,7 +411,7 @@ test('largeNotes flags >200KB without reading and >15000 words with bounded read
    note('HugeBytes.md',200*1024+1),
    note('Exact200KB.md',200*1024),
    note('ManyWords.md',90_000),
-   note('SmallNoRead.md',44_999),
+   note('SmallNoRead.md',LARGE_NOTE_WORD_CANDIDATE_BYTES-1),
    note('Draw.excalidraw.md',300*1024),
    note('FmDraw.md',300*1024),
    note('Private/Big.md',300*1024),
@@ -541,11 +549,11 @@ test('deadAnchors checks headings, nested headings, block IDs, same-note links, 
  const res=await runScans(fx,{only:['deadAnchors'],excludedFolders:'Private'});
  assert.deepEqual(res.scans.deadAnchors!.items,[
   {path:'Source.md',detail:'[[#Missing Self]]'},
-  {path:'Source.md',detail:'[[Target#^missing]]'},
-  {path:'Source.md',detail:'[[Target#GoneEmbed]]'},
-  {path:'Source.md',detail:'[[Target#GoneFm]]'},
-  {path:'Source.md',detail:'[[Target#Missing%20Heading]]'},
-  {path:'Source.md',detail:'[[Target#Section A#Wrong Child]]'},
+  {path:'Source.md',detail:'[[Target#^missing]]',related:['Target.md']},
+  {path:'Source.md',detail:'[[Target#GoneEmbed]]',related:['Target.md']},
+  {path:'Source.md',detail:'[[Target#GoneFm]]',related:['Target.md']},
+  {path:'Source.md',detail:'[[Target#Missing%20Heading]]',related:['Target.md']},
+  {path:'Source.md',detail:'[[Target#Section A#Wrong Child]]',related:['Target.md']},
  ]);
 });
 
@@ -579,12 +587,14 @@ test('folderIssues detects case-duplicate folders and topmost empty folders only
  });
  const res=await runScans(fx,{only:['folderIssues'],excludedFolders:'Private'});
  assert.deepEqual(res.scans.folderIssues!.items,[
-  {path:'docs',detail:'Differs only by case from Docs'},
+  {path:'docs',related:['Docs']},
   {path:'docs',detail:'Empty folder'},
-  {path:'Docs',detail:'Differs only by case from docs'},
+  {path:'Docs',related:['docs']},
   {path:'Empty',detail:'Empty folder'},
   {path:'Parent/EmptyChild',detail:'Empty folder'},
  ]);
+ assert.equal(formatFindingDetail('folderIssues',res.scans.folderIssues!.items[0]),'Differs only by case from Docs');
+ assert.equal(formatFindingDetail('folderIssues',res.scans.folderIssues!.items[2]),'Differs only by case from docs');
 });
 
 test('decodeUpkeepResults handles legacy data, invalid entries, caps, folders, attachments and duplicates',()=>{
@@ -601,19 +611,34 @@ test('decodeUpkeepResults handles legacy data, invalid entries, caps, folders, a
    stubNotes:'bad-type',
    duplicateTitles:{
     items:[
-     {path:'A.md',detail:'Also in: B.md'},
-     {path:'a.md',detail:'Also in: B.md'}, // duplicate
-     {path:'A.md',detail:'Different detail'}, // distinct detail kept
-     {path:'Private/P.md',detail:'Excluded'},
-     {path:'../outside.md',detail:'Traversal'},
-     {path:'image.png',detail:'Wrong extension for note scan'},
-     {path:'D.md',detail:'x'.repeat(500)},
+     {path:'A.md',related:['B.md']},
+     {path:'a.md',related:['b.md']}, // duplicate
+     {path:'A.md',related:['C.md']}, // distinct related kept
+     {path:'Legacy.md',detail:'Also in: Private/Plan.md'}, // dropped: no structured related
+     {path:'OnlyExcluded.md',related:['Private/Plan.md']}, // dropped: no allowed related left
+     {path:'Private/P.md',related:['B.md']},
+     {path:'../outside.md',related:['B.md']},
+     {path:'image.png',related:['B.md']},
+     {path:'D.md',related:['E.md'],relatedExtra:10},
     ],
+    total:1,
+   },
+   largeNotes:{
+    items:[{path:'Big.md',detail:'x'.repeat(500)}],
     total:1,
    },
    unusedAttachments:{
     items:[{path:'Assets/a.png',detail:'3 KB'},{path:'Private/b.png'}],
     total:10,
+   },
+   deadAnchors:{
+    items:[
+     {path:'A.md',detail:'[[#Self]]'},
+     {path:'A.md',detail:'[[Private/X#H]]'}, // dropped: cross-note without related
+     {path:'A.md',detail:'[[Private/X#H]]',related:['Private/X.md']}, // dropped: related excluded
+     {path:'A.md',detail:'[[B#H]]',related:['B.md']},
+    ],
+    total:4,
    },
    folderIssues:{
     items:[
@@ -624,20 +649,41 @@ test('decodeUpkeepResults handles legacy data, invalid entries, caps, folders, a
      {path:'Trailing/',detail:'Slash'},
      {path:'.hidden',detail:'Hidden'},
      {path:'Private/Empty',detail:'Excluded'},
+     {path:'docs',detail:'Differs only by case from Docs'}, // dropped: no structured related
+     {path:'docs',related:['Docs']},
+     {path:'Docs',related:['docs']},
      {path:'Empty',detail:'Empty folder'},
     ],
-    total:8,
+    total:11,
    },
   },
  },'Private');
  assert.ok(decoded);
  assert.equal('unknownScan' in decoded.scans,false);
  assert.equal('stubNotes' in decoded.scans,false);
- assert.equal(decoded.scans.duplicateTitles?.items.length,3);
- assert.equal(decoded.scans.duplicateTitles?.items[2].detail?.length,MAX_SCAN_DETAIL);
+ assert.deepEqual(decoded.scans.duplicateTitles?.items,[
+  {path:'A.md',related:['B.md']},
+  {path:'A.md',related:['C.md']},
+  {path:'D.md',related:['E.md'],relatedExtra:10},
+ ]);
  assert.equal(decoded.scans.duplicateTitles?.total,3);
+ assert.equal(decoded.scans.largeNotes?.items[0].detail?.length,MAX_SCAN_DETAIL);
  assert.deepEqual(decoded.scans.unusedAttachments,{items:[{path:'Assets/a.png',detail:'3 KB'}],total:10});
- assert.deepEqual(decoded.scans.folderIssues,{items:[{path:'Empty',detail:'Empty folder'}],total:8});
+ assert.deepEqual(decoded.scans.deadAnchors,{
+  items:[
+   {path:'A.md',detail:'[[#Self]]'},
+   {path:'A.md',detail:'[[B#H]]',related:['B.md']},
+  ],
+  total:4,
+ });
+ assert.deepEqual(decoded.scans.folderIssues,{
+  items:[
+   {path:'docs',related:['Docs']},
+   {path:'Docs',related:['docs']},
+   {path:'Empty',detail:'Empty folder'},
+  ],
+  total:11,
+ });
 });
 
 test('filterExistingUpkeepResults checks kinds, hides disabled scans and updates hasUpkeepResults',()=>{
@@ -677,14 +723,17 @@ test('upkeepReport includes header, counts, first 10 items, +N more, trims trail
   brokenTotal:1,
   orphanTotal:0,
   scans:{
-   duplicateTitles:{items,total:15},
+   largeNotes:{items,total:15},
+   duplicateTitles:{items:[{path:'A/Plan.md',related:['B/Plan.md']}],total:1},
    folderIssues:{items:[{path:'Empty',detail:'Empty folder'}],total:1},
   },
  };
  const full=upkeepReport(res,6000);
  assert.match(full,/^Vault upkeep report \(2026-12-19\)/);
  assert.ok(full.includes('Broken links: 1'));
- assert.ok(full.includes('Duplicate titles: 15'));
+ assert.ok(full.includes('Large notes: 15'));
+ assert.ok(full.includes('Duplicate titles: 1'));
+ assert.ok(full.includes('Also in: B/Plan.md'));
  assert.ok(full.includes('Folder issues: 1'));
  assert.ok(full.includes('+5 more'));
  assert.ok(full.includes('Note 0 <b>.md'));
@@ -698,7 +747,7 @@ test('upkeepReport includes header, counts, first 10 items, +N more, trims trail
  const tight=upkeepReport(res,180);
  assert.ok(tight.length<=180);
  assert.ok(tight.includes('Broken links: 1'));
- assert.ok(tight.includes('Duplicate titles: 15'));
+ assert.ok(tight.includes('Large notes: 15'));
  assert.ok(tight.includes('Folder issues: 1'));
 
  const empty=upkeepReport({at:Date.UTC(2026,11,19),broken:[],orphans:[],moves:[],brokenTotal:0,orphanTotal:0,scans:{}});
@@ -833,22 +882,24 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
  class FakeNotice{constructor(public message:string){notices.push(message);}}
  obsidian.Notice=FakeNotice;
  try{
-  const folderObj=new obsidian.TFolder('EmptyFolder');
-  const noteObj=new obsidian.TFile('A.md');
-  const attObj=new obsidian.TFile('Assets/unused.png');
-  const abstract=new Map<string,unknown>([
-   ['EmptyFolder',folderObj],
-   ['A.md',noteObj],
-   ['Assets/unused.png',attObj],
-  ]);
-  const makeApp=(canReveal:boolean)=>({
-   vault:{
-    getAbstractFileByPath:(p:string)=>abstract.get(p)??null,
-    getFileByPath:(p:string)=>{const e=abstract.get(p);return e instanceof obsidian.TFile?e:null;},
-    getFolderByPath:(p:string)=>{const e=abstract.get(p);return e instanceof obsidian.TFolder?e:null;},
-    getFiles:()=>[noteObj,attObj],
-    getAllFolders:()=>[folderObj],
-   },
+   const folderObj=new obsidian.TFolder('EmptyFolder');
+   const noteObj=new obsidian.TFile('A.md');
+   const twinNoteObj=new obsidian.TFile('B/A.md');
+   const attObj=new obsidian.TFile('Assets/unused.png');
+   const abstract=new Map<string,unknown>([
+    ['EmptyFolder',folderObj],
+    ['A.md',noteObj],
+    ['B/A.md',twinNoteObj],
+    ['Assets/unused.png',attObj],
+   ]);
+   const makeApp=(canReveal:boolean)=>({
+    vault:{
+     getAbstractFileByPath:(p:string)=>abstract.get(p)??null,
+     getFileByPath:(p:string)=>{const e=abstract.get(p);return e instanceof obsidian.TFile?e:null;},
+     getFolderByPath:(p:string)=>{const e=abstract.get(p);return e instanceof obsidian.TFolder?e:null;},
+     getFiles:()=>[noteObj,twinNoteObj,attObj],
+     getAllFolders:()=>[folderObj],
+    },
    workspace:{
     getLeaf:()=>({openFile:async(f:{path:string})=>{openedFiles.push(f.path);}}),
     getLeavesOfType:(t:string)=>t==='file-explorer'&&canReveal?[{view:{revealInFolder:async(f:{path:string})=>{revealed.push(f.path);}},loadIfDeferred:async()=>{}}]:[],
@@ -889,7 +940,7 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
      brokenTotal:1,
      orphanTotal:1,
      scans:{
-      duplicateTitles:{items:[{path:'A.md',detail:'Also in: B/A.md'}],total:2},
+      duplicateTitles:{items:[{path:'A.md',related:['B/A.md']}],total:2},
       stubNotes:{items:[{path:'A.md',detail:'Empty note'}],total:1},
       unusedAttachments:{items:[{path:'Assets/unused.png',detail:'4 KB'}],total:1},
       folderIssues:{items:[{path:'EmptyFolder',detail:'Empty folder'}],total:1},
@@ -965,9 +1016,15 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
    }
    butler.upkeepResults=original;
    homeEls.length=0;view.renderHome();
-   // Opening the attachment modal item opens the attachment via openFile.
+   // Opening the duplicate titles row renders detail built from related paths.
+   const dupRow=homeEls.find(el=>el.text==='2 duplicate titles')!;
+   (dupRow.onclick as ()=>void)();
+   assert.equal(modalEls.some(el=>el.cls==='owla-upkeep-detail'&&el.text==='Also in: B/A.md'),true);
+
+   // Opening the attachment modal item includes the excluded-frontmatter warning and opens the file.
    const attRow=homeEls.find(el=>el.text==='1 unused attachment')!;
    (attRow.onclick as ()=>void)();
+   assert.equal(modalEls.some(el=>el.cls==='owla-upkeep-detail'&&/search.*before deleting/i.test(String(el.text??''))),true);
    const attBtn=modalEls.find(el=>el.tag==='button'&&el.text==='Assets/unused.png')!;
    (attBtn.onclick as ()=>void)();
    await new Promise(r=>setImmediate(r));
@@ -1045,4 +1102,281 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
  }finally{
   obsidian.Notice=origNotice;
  }
+});
+
+test('unusedAttachments counts canvas group backgrounds, markdown links/images and HTML src/href',async()=>{
+ const fx=makeFixture({
+  notes:[note('Main.md')],
+  files:[
+   file('Assets/unused.png'),
+   file('Assets/bg.png'),
+   file('Assets/md-img.png'),
+   file('Assets/md-doc.pdf'),
+   file('Assets/url space.png'),
+   file('Assets/angle space.png'),
+   file('Assets/img(1).png'),
+   file('Assets/rel.png'),
+   file('Assets/frag.pdf'),
+   file('Assets/html-img.png'),
+   file('Assets/html link.pdf'),
+   file('Assets/unquoted.mp4'),
+   file('Assets/a&b.png'),
+   file('Boards/board.canvas',400),
+  ],
+  metas:{'Main.md':{}},
+  bodies:{
+   'Boards/board.canvas':JSON.stringify({
+    nodes:[
+     {id:'g1',type:'group',background:'Assets/bg.png',x:0,y:0,width:200,height:200},
+     {id:'g2',type:'group',background:'https://example.com/remote.png',x:0,y:0,width:100,height:100},
+     {id:'t1',type:'text',text:[
+      '![](Assets/md-img.png)',
+      '[doc](Assets/md-doc.pdf)',
+      '[url](Assets/url%20space.png)',
+      '![](<Assets/angle space.png> "title")',
+      '![](Assets/img(1).png)',
+      '![](../Assets/rel.png)',
+      '[frag](Assets/frag.pdf#page=2)',
+      '<img src="Assets/html-img.png" alt="x">',
+      "<a href='Assets/html%20link.pdf#page=3'>link</a>",
+      '<source src=Assets/unquoted.mp4>',
+      '<img src="Assets/a&amp;b.png">',
+      'prose src="Assets/unused.png"',
+      '[ext](https://example.com/Assets/unused.png)',
+     ].join('\n'),x:0,y:0,width:300,height:300},
+    ],
+    edges:[],
+   }),
+  },
+ });
+ const res=await runScans(fx,{only:['unusedAttachments']});
+ assert.deepEqual(res.scans.unusedAttachments?.items.map(i=>i.path),['Assets/unused.png']);
+});
+
+test('unusedAttachments returns empty when any nonzero allowed note lacks metadata cache',async()=>{
+ const base={
+  files:[file('Assets/unused.png')],
+  metas:{'Empty.md':null,'Private/Secret.md':null,'Ready.md':{}},
+  excludedFolders:'Private',
+ };
+ const ready=await runScans(makeFixture({...base,notes:[note('Empty.md',0),note('Ready.md',50),note('Private/Secret.md',50)]}),{only:['unusedAttachments'],excludedFolders:'Private'});
+ assert.deepEqual(ready.scans.unusedAttachments?.items.map(i=>i.path),['Assets/unused.png']);
+
+ const incomplete=await runScans(makeFixture({...base,notes:[note('Empty.md',0),note('Unindexed.md',10),note('Private/Secret.md',50)]}),{only:['unusedAttachments'],excludedFolders:'Private'});
+ assert.deepEqual(incomplete.scans.unusedAttachments,{items:[],total:0});
+});
+
+test('unusedAttachments never reads excluded note metadata and always includes the report hint',async()=>{
+ const metaCalls:string[]=[];
+ const fx=makeFixture({
+  notes:[note('Main.md'),note('Private/Secret.md')],
+  files:[file('Assets/unused.png'),file('Assets/only-in-excluded-fm.png'),file('Assets/private-resolved.png')],
+  resolvedLinks:{'Private/Secret.md':{'Assets/private-resolved.png':1}},
+  metas:{
+   'Main.md':{},
+   'Private/Secret.md':{frontmatter:{banner:'Assets/only-in-excluded-fm.png'}},
+  },
+  excludedFolders:'Private',
+ });
+ const origMeta=fx.upkeepSource.meta;
+ fx.upkeepSource.meta=path=>{metaCalls.push(path);return origMeta(path);};
+ const res=await runScans(fx,{only:['unusedAttachments'],excludedFolders:'Private'});
+ assert.equal(metaCalls.includes('Private/Secret.md'),false);
+ assert.deepEqual(res.scans.unusedAttachments?.items.map(i=>i.path),['Assets/only-in-excluded-fm.png','Assets/unused.png']);
+ const report=upkeepReport(res);
+ assert.match(report,/Unused attachments: 2 \(.*searching for the file name before deleting/i);
+});
+
+test('filterExistingUpkeepResults drops excluded/missing related paths, removes orphaned duplicates and avoids zero-item counts',()=>{
+ const base:UpkeepResults={
+  at:1,
+  broken:[{path:'Private/Broken.md',links:['X']}],
+  orphans:['Private/Orphan.md'],
+  moves:[],
+  brokenTotal:5,
+  orphanTotal:3,
+  scans:{
+   duplicateTitles:{
+    items:[
+     {path:'A/Plan.md',related:['Private/Plan.md']},
+     {path:'Private/Plan.md',related:['A/Plan.md']},
+     {path:'Keep/One.md',related:['Private/One.md','Other/One.md'],relatedExtra:2},
+    ],
+    total:12,
+   },
+   folderIssues:{
+    items:[
+     {path:'docs',related:['Docs']},
+     {path:'Docs',related:['docs']},
+    ],
+    total:2,
+   },
+   deadAnchors:{
+    items:[
+     {path:'A.md',detail:'[[Private/S#H]]',related:['Private/S.md']},
+     {path:'A.md',detail:'[[#Self]]'},
+    ],
+    total:2,
+   },
+   largeNotes:{
+    items:[],
+    total:4,
+   },
+  },
+ };
+ const filtered=filterExistingUpkeepResults(
+  base,
+  ()=>true,
+  ()=>true,
+  'Private',
+  {existsPath:(path,kind)=>kind==='folder'?path==='docs':true}
+ );
+ assert.equal(filtered.brokenTotal,0);
+ assert.equal(filtered.orphanTotal,0);
+ assert.deepEqual(filtered.scans.duplicateTitles,{
+  items:[{path:'Keep/One.md',related:['Other/One.md']}],
+  total:1,
+ });
+ assert.equal('folderIssues' in filtered.scans,false);
+ assert.deepEqual(filtered.scans.deadAnchors,{
+  items:[{path:'A.md',detail:'[[#Self]]'}],
+  total:1,
+ });
+ assert.equal('largeNotes' in filtered.scans,false);
+ assert.doesNotMatch(upkeepReport(filtered),/Private|related|Docs|largeNotes/i);
+});
+
+test('UpkeepRunner filters in-flight results when exclusions change mid-run',async()=>{
+ const fx=makeFixture({
+  notes:[note('A/Plan.md',10),note('Private/Plan.md',10),note('B/Only.md',10)],
+  metas:{'A/Plan.md':{},'Private/Plan.md':{},'B/Only.md':{}},
+ });
+ const settings={...DEFAULTS,vaultUpkeep:true,smartAssist:false,excludedFolders:'',upkeepScans:Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,id==='duplicateTitles'])) as Record<UpkeepScanId,boolean>};
+ let completed:{value:UpkeepResults|null}={value:null};
+ const runner=new UpkeepRunner({
+  settings:()=>settings,
+  graphSource:()=>fx.graphSource,
+  upkeepSource:()=>fx.upkeepSource,
+  yield:async()=>{settings.excludedFolders='Private';},
+  inboxEntries:()=>[],notePaths:()=>[],existingPaths:()=>[],readNote:async()=>'',
+  templatesFolder:()=>'',assist:async()=>null,canRunModel:()=>false,now:()=>1234,
+  onComplete:r=>{completed.value=r;},
+ });
+ const res=await runner.run();
+ assert.ok(res);
+ assert.deepEqual(res,completed.value);
+ assert.equal('duplicateTitles' in res.scans,false);
+ assert.doesNotMatch(JSON.stringify(res),/Private/);
+});
+
+test('duplicateTitles handles 20,000 notes of the same name well under 100 ms',async()=>{
+ const notes=Array.from({length:20_000},(_,i)=>note(`F${i}/Same.md`,100));
+ const fx=makeFixture({notes});
+ const start=performance.now();
+ const res=await runScans(fx,{only:['duplicateTitles']});
+ const elapsed=performance.now()-start;
+ assert.ok(elapsed<100,`expected < 100ms, got ${elapsed.toFixed(1)}ms`);
+ const got=res.scans.duplicateTitles!;
+ assert.equal(got.total,20_000);
+ assert.equal(got.items.length,MAX_SCAN_ITEMS);
+ assert.equal(got.items[0].related?.length,MAX_RELATED_PATHS);
+ assert.equal(got.items[0].relatedExtra,19_994);
+});
+
+test('UpkeepRunner builds only needed indexes, batches with bounded cache lifetime and aborts mid-batch',async()=>{
+ const notes=Array.from({length:1200},(_,i)=>note(`F${i%20}/N${i}.md`,100));
+ const fx=makeFixture({notes,files:[file('Assets/a.png')],folders:['Empty']});
+ let filesCalls=0,foldersCalls=0,metaCalls=0;
+ const origFiles=fx.upkeepSource.files,origFolders=fx.upkeepSource.folders,origMeta=fx.upkeepSource.meta;
+ fx.upkeepSource.files=()=>{filesCalls++;return origFiles();};
+ fx.upkeepSource.folders=()=>{foldersCalls++;return origFolders();};
+ fx.upkeepSource.meta=p=>{metaCalls++;return origMeta(p);};
+ let cacheDepth=0,cacheEntries=0,yields=0;
+ const onlyDup=Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,id==='duplicateTitles'])) as Record<UpkeepScanId,boolean>;
+ const runner=new UpkeepRunner({
+  settings:()=>({...DEFAULTS,vaultUpkeep:true,smartAssist:false,upkeepScans:onlyDup}),
+  graphSource:()=>fx.graphSource,
+  upkeepSource:()=>fx.upkeepSource,
+  withPathCache:fn=>{cacheDepth++;cacheEntries++;try{return fn();}finally{cacheDepth--;}},
+  yield:async()=>{assert.equal(cacheDepth,0,'path cache must not outlive batch');yields++;},
+  inboxEntries:()=>[],notePaths:()=>[],existingPaths:()=>[],readNote:async()=>'',
+  templatesFolder:()=>'',assist:async()=>null,canRunModel:()=>false,now:()=>1234,
+  onComplete:()=>{},
+ });
+ const res=await runner.run();
+ assert.ok(res);
+ assert.equal(filesCalls,0);
+ assert.equal(foldersCalls,0);
+ assert.equal(metaCalls,0);
+ assert.ok(cacheEntries>=5);
+ assert.ok(yields>=5);
+
+ // Only folderIssues enabled must not call source.meta.
+ const onlyFolders=Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,id==='folderIssues'])) as Record<UpkeepScanId,boolean>;
+ const folderRunner=new UpkeepRunner({
+  settings:()=>({...DEFAULTS,vaultUpkeep:true,smartAssist:false,upkeepScans:onlyFolders}),
+  graphSource:()=>fx.graphSource,
+  upkeepSource:()=>fx.upkeepSource,
+  yield:async()=>{},
+  inboxEntries:()=>[],notePaths:()=>[],existingPaths:()=>[],readNote:async()=>'',
+  templatesFolder:()=>'',assist:async()=>null,canRunModel:()=>false,now:()=>1234,
+  onComplete:()=>{},
+ });
+ const folderRes=await folderRunner.run();
+ assert.ok(folderRes);
+ assert.equal(metaCalls,0);
+
+ // Abort mid-batch never calls onComplete.
+ let abortYields=0;
+ const aborter=new UpkeepRunner({
+  settings:()=>({...DEFAULTS,vaultUpkeep:true,smartAssist:false,upkeepScans:onlyDup}),
+  graphSource:()=>fx.graphSource,
+  upkeepSource:()=>fx.upkeepSource,
+  yield:async()=>{abortYields++;if(abortYields===1)aborter.abort();},
+  inboxEntries:()=>[],notePaths:()=>[],existingPaths:()=>[],readNote:async()=>'',
+  templatesFolder:()=>'',assist:async()=>null,canRunModel:()=>false,now:()=>1234,
+  onComplete:()=>{assert.fail('aborted run must not complete');},
+ });
+ assert.equal(await aborter.run(),null);
+ assert.equal(abortYields,1);
+});
+
+test('stubNotes decides multibyte frontmatter notes by bounded read instead of mixed units',async()=>{
+ const fm='---\ntitle: '+'日'.repeat(180)+'\n---\n';
+ const shortRaw=fm+'short body';
+ const longRaw=fm+'x'.repeat(50);
+ const fx=makeFixture({
+  notes:[
+   note('ShortMulti.md',Buffer.byteLength(shortRaw,'utf8')),
+   note('LongMulti.md',Buffer.byteLength(longRaw,'utf8')),
+  ],
+  metas:{
+   'ShortMulti.md':{frontmatter:{title:'x'},frontmatterEndOffset:fm.length},
+   'LongMulti.md':{frontmatter:{title:'x'},frontmatterEndOffset:fm.length},
+  },
+  bodies:{'ShortMulti.md':shortRaw,'LongMulti.md':longRaw},
+ });
+ // Sanity: byte size minus char offset exceeds STUB_CANDIDATE_MAX_BYTES (200).
+ assert.ok(Buffer.byteLength(shortRaw,'utf8')-fm.length>200);
+ const res=await runScans(fx,{only:['stubNotes']});
+ assert.deepEqual(res.scans.stubNotes?.items,[{path:'ShortMulti.md',detail:'10 characters'}]);
+ assert.equal(fx.readPaths.includes('ShortMulti.md'),true);
+ assert.equal(fx.readPaths.includes('LongMulti.md'),true);
+});
+
+test('largeNotes uses exact minimum byte prefilter for short words and keeps largest-first read budget',async()=>{
+ assert.equal(LARGE_NOTE_WORD_CANDIDATE_BYTES,30_001);
+ const exact='a '.repeat(15_000)+'a';
+ assert.equal(Buffer.byteLength(exact,'utf8'),30_001);
+ const fx=makeFixture({
+  notes:[
+   note('ShortWords.md',30_001),
+   note('JustBelow.md',30_000),
+  ],
+  bodies:{'ShortWords.md':exact,'JustBelow.md':'a '.repeat(15_000)},
+ });
+ const res=await runScans(fx,{only:['largeNotes']});
+ assert.deepEqual(res.scans.largeNotes?.items,[{path:'ShortWords.md',detail:'15,001 words'}]);
+ assert.equal(fx.readPaths.includes('ShortWords.md'),true);
+ assert.equal(fx.readPaths.includes('JustBelow.md'),false);
 });
