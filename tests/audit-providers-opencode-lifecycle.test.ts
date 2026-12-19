@@ -1,11 +1,12 @@
 // Audit: OpenCode resident-server lifecycle — dedup, turn races, abort,
 // rest/connect races, stale-server detection and verify-connection restarts.
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,chmodSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {OpencodeBridge} from '../src/opencode';
 import type {ToolSpec} from '../src/provider';
+import {removeTempFolder} from './helpers/remove-temp';
 
 const FAKE_SERVER=`
 import {createServer} from 'node:http';
@@ -103,14 +104,8 @@ async function withBridge(env:Record<string,string>,body:(bridge:OpencodeBridge,
  finally{
   bridge.disconnect();
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  // Windows can briefly hold the scratch folder after children die
-  // (Defender/indexer); a bounded retry keeps the gate from flaking on cleanup.
-  for(let attempt=0;;attempt++){
-   try{rmSync(root,{recursive:true,force:true});break;}
-   catch(e){const code=(e as NodeJS.ErrnoException).code;
-    if(attempt>=5||(code!=='EPERM'&&code!=='EBUSY'&&code!=='EACCES'))throw e;
-    await sleep(50);}
-  }
+  // Windows can briefly hold the scratch folder after children die (a .cmd grandchild, Defender, the indexer).
+  await removeTempFolder(root);
  }
 }
 

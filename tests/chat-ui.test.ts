@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,suggestedChatTitle,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,suggestedChatTitle,titleMatchesChat,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -274,6 +274,30 @@ test('automatic titles clean the first request and ignore assistant introduction
   const result=title(input);
   assert.ok(result.length<=48&&result.split(' ').length>=3&&result.split(' ').length<=6);
  }
+});
+
+test('a suggested title must name the chat, not one shared word of it',()=>{
+ const user='What does the plan cost in total?',reply='The plan’s listed costs total 335 (currency not specified).';
+ // One shared word used to be enough: an invented topic around "plan" was kept.
+ assert.equal(suggestedChatTitle('Monthly plan subscription price',user,reply),'');
+ assert.equal(titleMatchesChat('Monthly plan subscription price',user,reply),false);
+ // Inflections and framing words do not count against a title.
+ assert.equal(suggestedChatTitle('Plan cost overview',user,reply),'Plan cost overview');
+ assert.equal(titleMatchesChat('Planning the costs',user,reply),true);
+ assert.equal(titleMatchesChat('Pricing for the garden','How should I price my garden produce?','Price by weight.'),true);
+ // A shared prefix is not a shared word.
+ assert.equal(titleMatchesChat('Costume cost ideas','What does the costume cost?','About 40.'),true);
+ assert.equal(titleMatchesChat('Costume cost ideas','What does it cost?','About 40.'),false);
+ // A number the chat never mentions is invented.
+ assert.equal(suggestedChatTitle('Plan cost for 2025',user,reply),'');
+ assert.equal(suggestedChatTitle('Plan cost total 335',user,reply),'Plan cost total 335');
+ // A title of stop and framing words alone names nothing.
+ assert.equal(titleMatchesChat('Help with a question',user,reply),false);
+ // German titles and umlauts are matched too.
+ assert.equal(titleMatchesChat('Kosten der Gartenplanung','Was kosten die Gärten?','Die Kosten für die Gärten sind 335.'),false);
+ assert.equal(titleMatchesChat('Kosten der Gärten','Was kosten die Gärten?','Die Kosten sind 335.'),true);
+ // A model that echoes the prompt's labels is cleaned up.
+ assert.equal(suggestedChatTitle('Request: plan cost total',user,reply),'Plan cost total');
 });
 
 test('a question title keeps its first sentence and first-person model answers are rejected',()=>{

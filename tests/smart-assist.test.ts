@@ -245,3 +245,16 @@ test('complete quick edits keep longer replies and refuse over-limit output inst
  assert.equal(await assist.run('quickActions',input),null);
  assert.deepEqual(limits,[0]);
 });
+
+test('every Smart Assist instruction fits the 160 characters the runner keeps',async()=>{
+ const {readdirSync,readFileSync}=await import('node:fs');
+ const found:string[]=[];
+ for(const file of readdirSync('src').filter(name=>name.endsWith('.ts'))){
+  const source=readFileSync('src/'+file,'utf8');
+  for(const match of source.matchAll(/instructions:'((?:[^'\\]|\\.)*)'|_INSTRUCTIONS='((?:[^'\\]|\\.)*)'/g)){
+   const text=match[1]??match[2];found.push(text);
+   assert.ok(text.length<=160,file+': '+text.length+' characters would be cut: '+text);
+  }
+ }
+ assert.ok(found.some(text=>text.startsWith('Write a 3 to 6 word')),'the chat title instruction is checked');
+});
