@@ -1541,7 +1541,7 @@ export function decodeUpkeepResults(value:unknown,excluded=''):UpkeepResults|nul
     }else{
      decoded=rawDetail!==undefined?{path:item.path,detail:rawDetail}:{path:item.path};
     }
-    const key=(rawId==='folderIssues'?decoded.path:foldPath(decoded.path))+'\u0000'+(decoded.detail??'')+'\u0000'+(decoded.related?decoded.related.join('\u0001'):'');
+    const key=(rawId==='folderIssues'?decoded.path:foldPath(decoded.path))+'\u0000'+(decoded.detail??'')+'\u0000'+(decoded.related??[]).map(path=>rawId==='folderIssues'?path:foldPath(path)).join('\u0001');
     if(seen.has(key))continue;
     seen.add(key);
     items.push(decoded);

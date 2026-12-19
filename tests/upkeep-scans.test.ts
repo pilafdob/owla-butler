@@ -1269,13 +1269,14 @@ test('UpkeepRunner filters in-flight results when exclusions change mid-run',asy
  assert.doesNotMatch(JSON.stringify(res),/Private/);
 });
 
-test('duplicateTitles handles 20,000 notes of the same name well under 100 ms',async()=>{
+test('duplicateTitles handles 20,000 notes of the same name without quadratic work',async()=>{
  const notes=Array.from({length:20_000},(_,i)=>note(`F${i}/Same.md`,100));
  const fx=makeFixture({notes});
  const start=performance.now();
  const res=await runScans(fx,{only:['duplicateTitles']});
  const elapsed=performance.now()-start;
- assert.ok(elapsed<100,`expected < 100ms, got ${elapsed.toFixed(1)}ms`);
+ // About 20-100 ms on a busy machine; the quadratic version needed over a second.
+ assert.ok(elapsed<600,`expected < 600ms, got ${elapsed.toFixed(1)}ms`);
  const got=res.scans.duplicateTitles!;
  assert.equal(got.total,20_000);
  assert.equal(got.items.length,MAX_SCAN_ITEMS);
