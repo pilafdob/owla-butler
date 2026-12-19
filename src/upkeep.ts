@@ -68,6 +68,8 @@ export interface UpkeepHost{
  withPathCache?:<T>(fn:()=>T)=>T;
  now?:()=>number;
  onComplete:(results:UpkeepResults)=>Promise<void>|void;
+ /** Moves the user already declined (declineKey); they are never suggested again. */
+ declined?:()=>ReadonlySet<string>;
 }
 
 const trimSlashes=(value:string)=>value.trim().replace(/^\/+|\/+$/g,'');
@@ -300,6 +302,19 @@ export function countOrphans(source:GraphSource):number{
  return source.notes().filter(note=>source.allowed(note)&&!linked.has(note)&&!Object.keys(source.resolvedLinks[note]??{}).some(to=>to!==note&&source.allowed(to))).length;
 }
 
+export const MAX_DECLINED=500;
+/** Identifies a declined move case-insensitively, so the same note is not offered for the same folder every day. */
+export const declineKey=(move:PathMove)=>foldPath(move.from)+'\u0000'+foldPath(move.to);
+/** Adds declined moves, newest last, keeping at most MAX_DECLINED keys. */
+export function addDeclined(stored:readonly string[],moves:readonly PathMove[]):string[]{
+ const keys=moves.map(declineKey);
+ return [...stored.filter(key=>!keys.includes(key)),...keys].slice(-MAX_DECLINED);
+}
+export function decodeDeclined(value:unknown):string[]{
+ if(!Array.isArray(value))return [];
+ return [...new Set(value.filter((key):key is string=>typeof key==='string'&&key.includes('\u0000')&&key.length<=2000))].slice(-MAX_DECLINED);
+}
+
 /** Defensively decodes stored upkeep results, dropping invalid entries and enforcing caps. */
 export function decodeUpkeepResults(value:unknown,excluded=''):UpkeepResults|null{
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
@@ -428,6 +443,7 @@ export class UpkeepRunner{
     }):[];
     if(notes.length&&folders.length){
      const occupied=new Set(this.host.existingPaths().map(foldPath));
+     const declined=this.host.declined?.()??new Set<string>();
      for(const note of notes){
       if(signal.aborted)return null;
       let body:string;
@@ -442,7 +458,7 @@ export class UpkeepRunner{
       const chosen=parseFolderAnswer(answer,prompt.folders);
       if(!chosen)continue;
       const move=planInboxMove(note.path,chosen,occupied,settings.excludedFolders);
-      if(!move)continue;
+      if(!move||declined.has(declineKey(move)))continue;
       occupied.add(foldPath(move.to));
       moves.push(move);
       if(moves.length>=MAX_MOVES)break;

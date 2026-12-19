@@ -19,6 +19,9 @@ import {
  collectOrphans,
  countBrokenLinks,
  countOrphans,
+ addDeclined,
+ declineKey,
+ decodeDeclined,
  decodeUpkeepResults,
  filterExistingUpkeepResults,
  fitFolders,
@@ -345,6 +348,37 @@ test('UpkeepRunner produces moves with fake Smart Assist and skips one failed an
  assert.equal(result.at,now);
  assert.deepEqual(result.broken,[{path:'Broken.md',links:['Gone']}]);
  assert.deepEqual(result.moves,[{from:'Beta.md',to:'Projects/Beta.md'}]);
+});
+
+test('UpkeepRunner never suggests a move the user declined',async()=>{
+ const now=10_000_000,old=now-INBOX_MIN_AGE_MS-1000;
+ const declined=new Set(addDeclined([],[{from:'beta.md',to:'projects/BETA.md'}]));
+ const runner=new UpkeepRunner({
+  settings:()=>({...DEFAULTS,vaultUpkeep:true,smartAssist:true}),
+  graphSource:()=>makeGraph(['Alpha.md','Beta.md','Projects/Seed.md'],{},{}),
+  inboxEntries:()=>[{path:'Alpha.md',mtime:old},{path:'Beta.md',mtime:old-100}],
+  notePaths:()=>['Alpha.md','Beta.md','Projects/Seed.md'],
+  existingPaths:()=>['Alpha.md','Beta.md','Projects/Seed.md','Projects'],
+  readNote:async path=>`Body of ${path}`,
+  templatesFolder:()=>'',
+  canRunModel:()=>true,
+  now:()=>now,
+  assist:async()=>'Projects',
+  declined:()=>declined,
+  onComplete:()=>{}
+ });
+ assert.deepEqual((await runner.run())?.moves,[{from:'Alpha.md',to:'Projects/Alpha.md'}]);
+});
+
+test('declined upkeep moves are deduplicated, capped and decoded defensively',()=>{
+ const move={from:'A.md',to:'F/A.md'};
+ assert.deepEqual(addDeclined(addDeclined([],[move]),[move]),[declineKey(move)]);
+ const many=Array.from({length:600},(_,i)=>({from:`N${i}.md`,to:`F/N${i}.md`}));
+ const kept=addDeclined([],many);
+ assert.equal(kept.length,500);
+ assert.equal(kept.at(-1),declineKey(many[599]));
+ assert.deepEqual(decodeDeclined('x'),[]);
+ assert.deepEqual(decodeDeclined([1,'no-separator',declineKey(move),declineKey(move)]),[declineKey(move)]);
 });
 
 test('UpkeepRunner still records broken links and orphans when no engine is available',async()=>{

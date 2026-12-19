@@ -48,7 +48,7 @@ import {convertFile} from './attachments';
 import {editorDiff,refreshEditorDiff} from './editor-diff';
 import {livePreview,LivePreviews} from './live-preview';
 import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext,type SlashMatch} from './slash-commands';
-import {Organization,OrganizationReview,RemovalReview,decodeMoves} from './organization';
+import {Organization,OrganizationReview,RemovalReview,decodeMoves,type PathMove} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
@@ -64,7 +64,7 @@ import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalid
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
-import {UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
+import {UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -102,6 +102,8 @@ export default class Butler extends Plugin {
  organization!:Organization;
  upkeep!:UpkeepRunner;
  upkeepResults:UpkeepResults|null=null;
+ /** Declined upkeep moves (declineKey), kept so a daily run does not ask about them again. */
+ upkeepDeclined:string[]=[];
  private upkeepTimer:ReturnType<typeof nodeTimeout>|null=null;
  private upkeepInterval:ReturnType<typeof nodeInterval>|null=null;
  private upkeepStopped=false;
@@ -214,7 +216,7 @@ export default class Butler extends Plugin {
 
  async onload(){
   addIcon('owla-bird',BIRD_ICON);
-  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.upkeepResults=decodeUpkeepResults(record(previous).upkeepResults,this.prefs.excludedFolders);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
+  const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.upkeepResults=decodeUpkeepResults(record(previous).upkeepResults,this.prefs.excludedFolders);this.upkeepDeclined=decodeDeclined(record(previous).upkeepDeclined);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
   try {
    this.pending = loadPendingEdits(this.vaultStorage(), this.prefs.excludedFolders);
   } catch (e) {
@@ -254,6 +256,7 @@ export default class Butler extends Plugin {
     return this.isProviderEnabled(engine)&&this.isProviderConnected(engine);
    },
    withPathCache:fn=>this.withPathCheckCache(fn),
+   declined:()=>new Set(this.upkeepDeclined),
    onComplete:async results=>{
     this.prefs.upkeepLastRun=results.at;
     this.upkeepResults=results;
@@ -901,7 +904,7 @@ export default class Butler extends Plugin {
   return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
  }
  async open(){let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];if(!leaf){leaf=this.app.workspace.getRightLeaf(false)!;if(!leaf)throw Error('Could not open the sidebar.');await leaf.setViewState({type:VIEW,active:true});}await this.app.workspace.revealLeaf(leaf);return leaf.view as ButlerView;}
- save(){const snapshot=structuredClone(this.prefs),results=structuredClone(this.upkeepResults);this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>{const next=writeSettings(snapshot,await this.loadData());if(results)next.upkeepResults=results;await this.saveData(next);});return this.saveQueue;}
+ save(){const snapshot=structuredClone(this.prefs),results=structuredClone(this.upkeepResults),declined=[...this.upkeepDeclined];this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>{const next=writeSettings(snapshot,await this.loadData());if(results)next.upkeepResults=results;if(declined.length)next.upkeepDeclined=declined;await this.saveData(next);});return this.saveQueue;}
  /** Obsidian's metadata cache as the vault-graph module reads it; excluded paths are never allowed. */
  graphSource():GraphSource{
   const cache=this.app.metadataCache;
@@ -949,8 +952,9 @@ export default class Butler extends Plugin {
    this.prefs.excludedFolders
   );
  }
- async clearUpkeepMoves(){
-  if(!this.upkeepResults?.moves.length)return;
+ async clearUpkeepMoves(declined:readonly PathMove[]=[]){
+  if(declined.length)this.upkeepDeclined=addDeclined(this.upkeepDeclined,declined);
+  if(!this.upkeepResults?.moves.length){if(declined.length)await this.save();return;}
   this.upkeepResults={...this.upkeepResults,moves:[]};
   await this.save();
   this.view?.refreshHome();
@@ -3919,7 +3923,7 @@ export class ButlerView extends ItemView {
   if(review&&state){
    if(this.organizationSummary)this.showOrganizationCards(this.organizationSummary,review,state);
    for(const {to} of review.moves)this.relatedReview?.decisions.set(to,state);
-   if(review.reason===UPKEEP_MOVE_REASON)void this.butler.clearUpkeepMoves();
+   if(review.reason===UPKEEP_MOVE_REASON)void this.butler.clearUpkeepMoves(state==='declined'?review.moves:[]);
   }
   this.organizationSummary=undefined;
 
