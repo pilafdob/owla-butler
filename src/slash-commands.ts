@@ -16,8 +16,11 @@
 
 export type SlashKind='action'|'prompt';
 
+export const UPKEEP_DISABLED='Turn on Vault upkeep in Smart Assist Features settings.';
+
 /** What the composer knows when the list opens. Every field is a plain fact. */
 export interface SlashContext{
+ vaultUpkeep:boolean;
  /** A Markdown note is open (or was the last one focused). */
  hasNote:boolean;
  /** An image is attached to the draft. */
@@ -118,6 +121,10 @@ export const BUILTIN_SLASH_COMMANDS:readonly SlashCommand[]=[
  {id:'organize',title:'Organize files',kind:'prompt',
   description:'Propose moves or renames for review',keywords:['move','rename','folders','tidy'],
   prompt:'Look at the attached folder (or the folder of the current note) and propose a clearer organization: moves and renames in one batch, with a reason for each.'},
+ {id:'upkeep',title:'Vault upkeep',kind:'prompt',
+  description:'Fix broken links, orphans and other vault issues with questions',keywords:['cleanup','maintenance','orphan','broken','tidy','aufräumen'],
+  prompt:'Work through the UPKEEP REPORT below following read_reference owla-upkeep. Ask with ask_user_questions before judgement calls and propose changes only through propose_* tools. Limit the scope to any directions that follow.',
+  unavailable:context=>context.vaultUpkeep?null:UPKEEP_DISABLED},
  {id:'export-pdf',title:'Export to PDF',kind:'prompt',
   description:'Export the current note to PDF after you confirm',keywords:['print','pdf','export'],
   prompt:'Export the current note to PDF.',

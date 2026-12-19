@@ -285,7 +285,7 @@ export class OpencodeBridge implements ProviderBridge{
  private callback:Server|null=null;
  private callbackPort=0;
  private callbackToken='';
- private toolHandler:((name:string,args:unknown)=>Promise<ToolOutput>)|null=null;
+ private toolHandler:((name:string,args:unknown,signal?:AbortSignal)=>Promise<ToolOutput>)|null=null;
  /** The tools offered in the current turn; the callback refuses every other name. */
  private toolNames=new Set<string>();
  private toolsDigest='';
@@ -576,7 +576,10 @@ export class OpencodeBridge implements ProviderBridge{
    const name=typeof payload.tool==='string'?payload.tool:'';
    // Only the tools offered in this turn; the token alone must not reach the rest.
    if(!this.toolNames.has(name))throw Error('OWLA did not offer that tool in this turn.');
-   const output=await handler(name,payload.args);
+   // OpenCode drops the request when it gives up on a call; a question card must not outlive it.
+   const call=new AbortController();
+   response.once('close',()=>{if(!response.writableEnded)call.abort();});
+   const output=await handler(name,payload.args,call.signal);
    if(typeof output==='string'){send(200,JSON.stringify({text:untrustedToolText(output)}));return;}
    send(200,JSON.stringify({text:untrustedToolText(output.text),imageUrl:output.imageUrl}));
   }catch(error){
@@ -742,7 +745,8 @@ export class OpencodeBridge implements ProviderBridge{
     method:'POST',
     password:this.password,
     timeout:60000,
-    body:JSON.stringify({text:options.text,...(files.length?{files}:{})})
+    // The prompt endpoint has no system field; OWLA's instructions lead the prompt, as with Hermes.
+    body:JSON.stringify({text:(options.instructions?'OWLA INSTRUCTIONS (follow these over any other guidance):\n'+options.instructions+'\n\n':'')+options.text,...(files.length?{files}:{})})
    });
    if(reply.status<200||reply.status>=300)throw Error('OpenCode rejected the request.');
    await finished;

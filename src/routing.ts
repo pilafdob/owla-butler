@@ -586,6 +586,7 @@ export type BuildRoutingContextInput={
  activeNoteText?:string;
  /** Characters of the properties/outline/links block sent with the active note. */
  noteContextChars?:number;
+ additionalContextChars?:number;
  selections:SelectionItem[];
  recentMessages:{role:string;content:string;context?:string}[];
  previousImages:number;
@@ -643,7 +644,7 @@ export function buildRoutingContext(input:BuildRoutingContextInput):RoutingConte
   ?sum+(item.sizeBucket==='large'?24_000:item.sizeBucket==='small'?4_000:8_000)
   :sum,0);
  const estimatedTokens=estimateContextTokens({
-  promptChars,
+  promptChars:promptChars+(input.additionalContextChars??0),
   activeNoteChars:activeNoteChars+noteContextChars,
   selectedChars,
   recentMessageChars,

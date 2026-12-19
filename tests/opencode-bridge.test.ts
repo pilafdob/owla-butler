@@ -30,6 +30,7 @@ const server=createServer((req,res)=>{
   if(url==='/api/session'&&req.method==='POST'){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:{id:'ses_test',location:{directory:'/tmp'}}}));return;}
   if(url.startsWith('/api/session/')&&url.endsWith('/prompt')){
    res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:{id:'msg_1'}}));
+   const prompt=JSON.parse(body).text;
    let toolResult='';
    try{
     const response=await fetch(process.env.OWLA_TOOL_ENDPOINT+'/tool',{method:'POST',
@@ -44,7 +45,7 @@ const server=createServer((req,res)=>{
     const wrong=await fetch(process.env.OWLA_TOOL_ENDPOINT+'/tool',{method:'POST',
      headers:{'content-type':'application/json',authorization:'Bearer wrong'},
      body:JSON.stringify({tool:'read_note',args:{}})});
-    toolResult+=' | wrong token: '+wrong.status;
+    toolResult+=' | wrong token: '+wrong.status+' | prompt: '+prompt;
    }catch(error){toolResult='CALLBACK FAILED '+String(error);}
    setTimeout(()=>{
     send({type:'session.tool.input.started',data:{sessionID:'ses_test',assistantMessageID:'msg_2',id:'call_1',name:'owla_read_note'}});
@@ -102,6 +103,8 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   // A valid token does not unlock tools that were not offered in this turn.
   assert.match(result.text,/forged: OWLA did not offer that tool/);
   assert.match(result.text,/wrong token: 401/);
+  // OpenCode has no system field on this endpoint: the instructions must lead the prompt.
+  assert.match(result.text,/prompt: OWLA INSTRUCTIONS [^\n]*\nRead the note\.\n\nRead Note\.md/);
   assert.equal(seen.length,1);
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,'read_note');

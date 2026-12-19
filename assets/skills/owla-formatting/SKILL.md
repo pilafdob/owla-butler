@@ -2,6 +2,12 @@
 
 Use the format that fits the content. Preserve existing properties, headings, anchors, links, and formatting conventions during edits.
 
+## Highlighting existing text
+
+When asked to highlight, mark or emphasise important words, terms, rules or structures (including “markiere”, “hervorheben” or “wichtigste Wörter”), edit existing text in place. Add no text, callouts, summaries or headings. Wrap only key words or short phrases in ==…==, never whole sentences or paragraphs unless explicitly asked. Be sparing, about 5–15% of the text. Use colour markers only if the user names a colour. In tables highlight the key term inside the cell. Keep headings, links, wikilinks, code, frontmatter and existing formatting intact.
+
+## Native syntax
+
 - Structure with ATX headings, paragraphs, line breaks, blockquotes, horizontal rules, nested ordered and unordered lists, and `- [ ]` / `- [x]` tasks.
 - Inline formatting includes bold, italics, strikethrough, inline code, escaped Markdown characters, and `==highlight==`. For native colour, put the marker immediately after the opening equals signs. Red `==🔴text==`, orange `==🟠text==`, yellow `==🟡text==`, green `==🟢text==`, blue `==🔵text==`, purple `==🟣text==`. Plain highlights use the theme default.
 - Link to notes with wikilinks or Markdown links. Use aliases, heading anchors and `#^block-id` when useful. Use `![[target]]` for vault embeds and regular Markdown syntax for external links or images. PDFs support `![[File.pdf#page=3]]`.

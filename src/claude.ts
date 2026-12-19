@@ -419,6 +419,7 @@ export class ClaudeBridge implements ProviderBridge{
     };
     options.signal.addEventListener('abort',abort,{once:true});
     if(options.signal.aborted){finish(Error('Stopped.'));return;}
+    const openCalls=new Map<unknown,AbortController>();
     const answerMcp=async(requestId:string,message:Message)=>{
      const id=message.id,method=message.method,params=record(message.params);
      let result:unknown={};
@@ -431,9 +432,15 @@ export class ClaudeBridge implements ProviderBridge{
        if(settled||options.signal.aborted)result={content:[{type:'text',text:'Stopped.'}],isError:true};
        // Only the tools offered for this turn may run, whatever the model names.
        else if(!options.tools.some(tool=>tool.name===name))result={content:[{type:'text',text:'This tool is not available in this mode.'}],isError:true};
-       else try{result={content:toolContent(await options.tool(name,params.arguments??{}))};}
-       catch(error){result={content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true};}
-      }
+       else{
+        const call=new AbortController();
+        openCalls.set(id,call);
+        try{result={content:toolContent(await options.tool(name,params.arguments??{},call.signal))};}
+        catch(error){result={content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true};}
+        finally{openCalls.delete(id);}
+       }
+      // Claude Code gave up on one call; a question card must not outlive it.
+      }else if(method==='notifications/cancelled')openCalls.get(params.requestId)?.abort();
      }finally{
       send({type:'control_response',response:{subtype:'success',request_id:requestId,response:{mcp_response:id===undefined?{}:{jsonrpc:'2.0',id,result}}}});
      }

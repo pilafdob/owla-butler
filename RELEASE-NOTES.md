@@ -18,7 +18,9 @@ The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG
 - **Welcome dialog:** a short guide explains how OWLA works, usage limits, privacy and Smart Assist. It opens on first install and after major or minor updates.
 - **Highlights in editor** is the default diff view for new installs. Existing settings are kept.
 - **Faster replies:** Automatic mode starts only the provider it picks instead of every provider on every message, so a follow-up's model is chosen in well under a second. Codex, Gemini, Hermes and OpenCode stay running for 90 seconds after a reply, so the next message needs no startup, and usage counts are read after the reply instead of before it ends. On supported Macs the on-device model gets an 8,192-token context.
-- **Vault upkeep** (off by default): once a day, or on demand, OWLA checks the vault for broken links and orphan notes and lists them on the empty chat. It uses Obsidian's own link data and no model, and changes nothing.
+- **Vault upkeep** is off by default. Turn it on to find broken links, orphan notes, duplicate titles and more. **Check now** runs locally. **Run /upkeep** shares the report with your selected assistant and starts a guided review. Choose an answer, type your own or skip a set of questions. You can revise answers before sending and review proposed edits separately. Siri does not support this command.
+- **Highlighting** now asks the assistant to mark key words where they already appear, even in a table.
+- **Chat fixes** keep your next draft separate, restore attachments when you stop a Retry or edit, check replayed text against the model’s context limit and let you stop while connecting.
 - **Chat titles** from Smart Assist are kept only when they match what the chat is about; otherwise the chat keeps its first message as its title.
 - **Fixes:** OpenCode connects reliably right after it starts, and Hermes keeps its note tools after a reconnect. Automatic mode retries on another model when a provider fails after it has started answering. "Reply started after N s" counts from the moment you send. Starting Hermes from OWLA no longer rewrites your own `hermes` launchers.
 
