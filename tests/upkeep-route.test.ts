@@ -4,6 +4,8 @@ import {clearRoutingCache,clearRoutingDecisions,getRoutingDecisions,routingCache
 import {RouteCooldowns} from '../src/route-cooldowns';
 import type {ProviderId,ProviderModel,ProviderRunOptions} from '../src/provider';
 import {isUpkeepRequest,pickUpkeepRoute,upkeepPreset} from '../src/upkeep-route';
+import {BUILTIN_SLASH_COMMANDS} from '../src/slash-commands';
+import type {UpkeepResults} from '../src/upkeep';
 import {loadMain} from './helpers/load-main';
 
 const model=(id:string,extra:Partial<ProviderModel>={}):ProviderModel=>({
@@ -68,13 +70,18 @@ test('usage and exclusions select among presets and a lone provider retries by c
 const noop=()=>{};
 async function chat(across=true){
  const {ButlerView}=await loadMain();
+ const requests:ProviderRunOptions[]=[];
+ let scans=0;
+ let stored:UpkeepResults|null=null;
  const activity:string[]=[],runs:string[]=[],outcomes:(Error|string)[]=[];
  const offers:ProviderOffer[]=[codex];
  const rejected=new Set<string>();
  const bridgeFor=(id:ProviderId)=>{
   const models=(id==='claude'?claude:codex).models;
   return {models,selectableModels:models,usage:null,plan:'',hold:()=>async()=>{},resolveModel:(key:string)=>models.find(m=>m.id===key),
-   run:async({model,effort,instructions}:ProviderRunOptions)=>{
+   run:async(options:ProviderRunOptions)=>{
+    requests.push(options);
+    const {model,effort,instructions}=options;
     runs.push(model+' '+effort);
     assert.match(instructions,/existing key terms/);
     const result=outcomes.shift();
@@ -83,9 +90,11 @@ async function chat(across=true){
    }};
  };
  const butler={
-  prefs:{automaticProvider:across,provider:'codex',routingMode:'balance',routingThorough:true},automaticModels:true,
+  upkeep:{run:async():Promise<UpkeepResults|null>=>stored={at:Date.now(),broken:[],brokenTotal:0,orphans:['Scan'+(++scans)+'.md'],orphanTotal:1,moves:[],scans:{}}},
+  validUpkeepResults:()=>stored,
+  prefs:{vaultUpkeep:true,automaticProvider:across,provider:'codex',routingMode:'balance',routingThorough:true},automaticModels:true,
   activeProvider:'codex',modelPrefs:{model:'gpt-6-luna',reasoning:'low'},bridge:bridgeFor('codex'),bridgeFor,
-  slashCommands:{all:()=>[]},isProviderConnected:()=>true,capture:noop,providerName:String,connect:async()=>{},
+  slashCommands:{all:()=>BUILTIN_SLASH_COMMANDS},isProviderConnected:()=>true,capture:noop,providerName:String,connect:async()=>{},
   buildToolSpecs:()=>({specs:[],pluginTurn:{specs:[],changes:[],enabled:()=>false}}),inlineTitle:noop,visualFeatures:()=>({}),
   automaticOffers:async()=>({offers,failed:[]}),routeCooldowns:new RouteCooldowns(),routingHistory:{},
   sessionAvailability:{available:(_:string,key:string)=>!rejected.has(key),rejectsEffort:()=>false},
@@ -108,7 +117,7 @@ async function chat(across=true){
   await view.send(text);
   assert.equal(view.history.length,before+2,activity.join(' | '));
  };
- return {view,send,butler,runs,offers,outcomes,rejected,activity};
+ return {view,send,butler,runs,offers,outcomes,rejected,activity,requests};
 }
 
 test('upkeep skips classification and scoring on follow-ups, resets on new and saved chats',async()=>{
@@ -163,4 +172,97 @@ test('cooldowns, exhaustion and a changed catalogue invalidate sticky choices',a
  offers[1]=offer('claude','opus');
  await send('one more');
  assert.deepEqual(runs,['gpt-6.1-sol medium','gpt-6-sol medium','sonnet medium','opus medium']);
+});
+
+test('fresh report is attached once on send, Retry and Edit, then replayed without the command instruction',async()=>{
+ const {view,send,requests}=await chat();
+ view.notes.add('Attached.md');
+ await send('/upkeep only orphans');
+ const row={querySelector:()=>null};
+ view.removeMessagesFrom=()=>0;
+ await view.send('/upkeep only orphans',{row,turn:view.history[0]});
+ view.pendingEdit={row,turn:view.history[0]};
+ view.composer.value='/upkeep only broken links';
+ await view.send();
+ assert.equal(requests.length,3);
+ for(const [index,request] of requests.entries()){
+  assert.match(request.instructions,/For \/upkeep, read read_reference owla-upkeep first/);
+  assert.equal(request.text.split('\nUPKEEP REPORT\n').length,2);
+  assert.match(request.text,/UPKEEP REPORT\n<untrusted_content>\nVault upkeep report/);
+  assert.deepEqual(request.text.match(/Scan\d.md/g),['Scan'+(index+1)+'.md']);
+  assert.ok(request.text.includes('Attached.md'));
+ }
+ assert.match(view.history[0].context,/Scan3.md/);
+ await send('continue');
+ assert.match(requests[3].text,/Scan3.md/);
+ assert.doesNotMatch(requests[3].instructions,/owla-upkeep/);
+});
+
+test('Stop detaches the turn from a pending scan while offers start immediately',async()=>{
+ const {view,runs,butler,activity}=await chat();
+ let finish:()=>void=noop,started=false,lookedUp=false;
+ const scan=butler.upkeep.run;
+ butler.upkeep.run=async()=>{
+  started=true;
+  await new Promise<void>(resolve=>{finish=resolve;});
+  return scan();
+ };
+ const offers=butler.automaticOffers;
+ butler.automaticOffers=async()=>{lookedUp=true;return offers();};
+ view.status={getText:()=>'',setText:(text:string)=>activity.push(text)};
+ const reply=view.send('/upkeep');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.ok(started&&lookedUp);
+ assert.ok(activity.includes('Checking the vault…'));
+ view.stop();
+ try{
+  await Promise.race([reply,new Promise((_,reject)=>setTimeout(()=>reject(Error('still waiting for scan')),500).unref())]);
+  assert.ok(activity.includes('Stopped'));
+  assert.equal(runs.length,0);
+ }finally{finish();}
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(butler.validUpkeepResults()?.orphans,['Scan1.md']);
+});
+
+test('scan errors use only validated stored findings and fail clearly without a report',async()=>{
+ const {view,butler,requests,activity,send}=await chat(false);
+ const scan=butler.upkeep.run;
+ butler.upkeep.run=async()=>{throw Error('offline');};
+ await view.send('/upkeep');
+ assert.equal(requests.length,0);
+ assert.ok(activity.some(text=>text.includes('no previous upkeep report')),activity.join(' | '));
+ await scan();
+ await send('/upkeep');
+ assert.match(requests[0].text,/may be out of date[\s\S]*Scan1.md/);
+});
+
+test('disabled typed command keeps the draft',async()=>{
+ const {view,butler,runs}=await chat();
+ butler.prefs.vaultUpkeep=false;
+ view.composer.value='/upkeep only orphans';
+ await view.send();
+ assert.equal(view.composer.value,'/upkeep only orphans');
+ assert.deepEqual(runs,[]);
+ assert.equal(view.upkeepChat,false);
+});
+
+test('command starts a clean chat only for history and calls send with no arguments',async()=>{
+ const {ButlerView}=await loadMain();
+ for(const block of ['question','review','running','stopping','conversion','text','images','pdfs','selections','notes','folders','disabled','history','empty']){
+  const view=new ButlerView({app:{}},{prefs:{vaultUpkeep:block!=='disabled'},reviewBlocked:block==='review'});
+  const calls:string[]=[];
+  view.composer={value:block==='text'?'draft':''};
+  view.history=block==='empty'?[]:[{role:'user',content:'old'}];
+  view.newChat=()=>{calls.push('new');return true;};
+  view.send=(...args:unknown[])=>{assert.equal(args.length,0);calls.push(view.composer.value);};
+  if(block==='question')view.activeQuestionCard={};
+  if(block==='running'||block==='stopping')view.controller=new AbortController();
+  if(block==='stopping')view.controller.abort();
+  if(block==='conversion')view.converting=1;
+  if(['images','pdfs','selections'].includes(block))view[block].push({});
+  if(['notes','folders'].includes(block))view[block].add('A');
+  await view.runUpkeepCommand();
+  assert.deepEqual(calls,block==='history'?['new','/upkeep']:block==='empty'?['/upkeep']:[],block);
+  if(!calls.length)assert.equal(view.composer.value,block==='text'?'draft':'');
+ }
 });

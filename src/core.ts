@@ -27,6 +27,7 @@ export interface ButlerSettings {
  tagSuggestions:boolean;
  riskyEditWarning:boolean;
  vaultUpkeep:boolean;
+ upkeepCollapsed:boolean;
  upkeepScans:Record<UpkeepScanId,boolean>;
  upkeepInbox:UpkeepInboxMode;
  upkeepInboxFolder:string;
@@ -95,6 +96,7 @@ export const DEFAULTS:ButlerSettings={
  tagSuggestions:true,
  riskyEditWarning:true,
  vaultUpkeep:false,
+ upkeepCollapsed:false,
  upkeepScans:{...DEFAULT_UPKEEP_SCANS},
  upkeepInbox:'root',
  upkeepInboxFolder:'',
@@ -174,6 +176,7 @@ export function migrateSettings(value:unknown):ButlerSettings{
   tagSuggestions:data.tagSuggestions!==false,
   riskyEditWarning:data.riskyEditWarning!==false,
   vaultUpkeep:data.vaultUpkeep===true,
+ upkeepCollapsed:data.upkeepCollapsed===true,
   upkeepScans:(()=>{const raw=record(data.upkeepScans);return Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,raw[id]!==false])) as Record<UpkeepScanId,boolean>;})(),
   upkeepInbox:data.upkeepInbox==='untagged'||data.upkeepInbox==='folder'?data.upkeepInbox:'root',
   upkeepInboxFolder:string('upkeepInboxFolder').trim().replace(/^\/+|\/+$/g,''),

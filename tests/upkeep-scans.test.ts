@@ -858,6 +858,8 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
   const makeEl=(tag:string,opts:Record<string,unknown>={},bag:Array<Record<string,unknown>>)=>{
    const node:Record<string,unknown>={
     tag,...opts,
+    setAttribute:(name:string,value:string)=>{(node.attr as Record<string,string>)[name]=value;},
+    remove:()=>{},
     createDiv:(o:unknown)=>makeEl('div',typeof o==='string'?{cls:o}:(o as Record<string,unknown>??{}),bag),
     createSpan:(o:unknown)=>makeEl('span',typeof o==='string'?{cls:o}:(o as Record<string,unknown>??{}),bag),
     createEl:(t:string,o:Record<string,unknown>={})=>makeEl(t,o,bag),
@@ -877,7 +879,7 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
   try{
    const butler=Object.create(Butler.prototype);
    Object.assign(butler,{
-    app:makeApp(true),
+    app:makeApp(true),pending:[],organization:{blocked:false},
     prefs:{...DEFAULTS,vaultUpkeep:true,excludedFolders:'',upkeepScans:{...DEFAULTS.upkeepScans,stubNotes:false}},
     upkeepResults:{
      at:Date.UTC(2026,11,19),
@@ -911,6 +913,58 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
     '1 unused attachment',
     '1 folder issue',
    ]);
+   const find=(text:string)=>{
+    const el=homeEls.find(item=>item.text===text);
+    assert.ok(el);return el;
+   };
+   const toggle=find('Vault upkeep'),attrs=toggle.attr as Record<string,string>;
+   assert.equal(toggle.tag,'button');
+   assert.equal(attrs.type,'button');
+   assert.equal(attrs['aria-expanded'],'true');
+   const group=homeEls.find(el=>el.cls==='owla-home-upkeep');
+   assert.ok(group);
+   assert.equal(attrs['aria-controls'],(group.attr as Record<string,string>).id);
+   const summary=find(buttons.join(', '));
+   assert.equal((summary.attr as Record<string,string>).title,summary.text);
+   assert.equal(summary.hidden,true);
+   const saved:boolean[]=[];
+   butler.save=async()=>{saved.push(butler.prefs.upkeepCollapsed);};
+   (toggle.onclick as ()=>void)();
+   assert.equal(group.hidden,true);assert.equal(summary.hidden,false);
+   assert.equal(attrs['aria-expanded'],'false');
+   assert.equal(find('Vault upkeep'),toggle);
+   assert.deepEqual(saved,[true]);
+   const prefs=readSettings(writeSettings(butler.prefs,{},'mac'),'windows');
+   assert.equal(prefs.upkeepCollapsed,true);
+   assert.equal(readSettings({upkeepCollapsed:'true'}).upkeepCollapsed,false);
+   assert.equal(DEFAULTS.upkeepCollapsed,false);
+   (toggle.onclick as ()=>void)();
+   assert.deepEqual(saved,[true,false]);
+   assert.equal(group.hidden,false);
+   let ran=0;
+   view.runUpkeepCommand=()=>{ran++;};
+   (find('Run /upkeep').onclick as ()=>void)();
+   assert.equal(ran,1);
+   const original=butler.upkeepResults;
+   butler.upkeep={run:async()=>original};
+   view.status={setText:()=>{}};
+   butler.prefs.excludedFolders='Assets';
+   const report=await view.liveUpkeepReport(new AbortController().signal);
+   assert.match(report,/A.md/);
+   assert.doesNotMatch(report,/Assets|unused.png|Stub notes|Empty note/);
+   butler.prefs.excludedFolders='';
+   view.composer={value:'draft'};
+   await ButlerView.prototype.runUpkeepCommand.call(view);
+   assert.equal(notices.at(-1),'Send or clear your draft first.');
+   for(const results of [null,{at:original.at,broken:[],brokenTotal:0,orphans:[],orphanTotal:0,scans:{},moves:[]}]){
+    butler.upkeepResults=results;
+    homeEls.length=0;view.renderHome();
+    assert.equal(find('Check now').tag,'button');
+    assert.match(String(find('Run /upkeep').cls),/mod-cta/);
+    assert.ok(homeEls.some(el=>el.cls==='owla-home-date'&&el.text===(results?'No issues found':'Not checked yet')));
+   }
+   butler.upkeepResults=original;
+   homeEls.length=0;view.renderHome();
    // Opening the attachment modal item opens the attachment via openFile.
    const attRow=homeEls.find(el=>el.text==='1 unused attachment')!;
    (attRow.onclick as ()=>void)();
@@ -951,16 +1005,23 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
     assistSettings:()=>{name:string;visible?:boolean|(()=>boolean)}[];
     on:(t:string,extra?:()=>boolean)=>()=>boolean;
    }|undefined;
+   let command:(()=>Promise<void>)|undefined;
    const loader=Object.create(Butler.prototype);
    Object.assign(loader,{
     app:{vault:{adapter:{},getName:()=>'test'},workspace:{}},
     loadData:async()=>({}),saveData:async()=>{},save:async()=>{},
     vaultStorage:()=>'/tmp/owla-upkeep-tab-test',
-    registerEditorExtension:()=>{},registerView:()=>{},addRibbonIcon:()=>{},addCommand:()=>{},
+    registerEditorExtension:()=>{},registerView:()=>{},addRibbonIcon:()=>{},addCommand:(item:{id:string;callback:()=>Promise<void>})=>{
+     if(item.id==='run-upkeep-chat')command=item.callback;
+    },
     codexBridge:{},opencodeBridge:{},claudeBridge:{},hermesBridge:{},geminiBridge:{},siriBridge:{},
     addSettingTab:(t:typeof capturedTab)=>{capturedTab=t;throw stopped;},
    });
    try{await loader.onload();}catch(err){if(err!==stopped)throw err;}
+   assert.ok(command);
+   loader.open=async()=>view;
+   await command();
+   assert.equal(ran,2);
    assert.ok(capturedTab);
    capturedTab.butler=butler;
    capturedTab.tab='automatic';

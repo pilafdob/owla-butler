@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync,readdirSync} from 'node:fs';import {join,sep} from 'node:path';
 import {REFERENCE_NAMES,readReference} from '../src/knowledge';
-test('bundled original Obsidian skills and references match the build pack',()=>{for(const name of ['obsidian-markdown','obsidian-bases','json-canvas']){assert.ok(REFERENCE_NAMES.includes(name));assert.ok(readReference(name).includes('REFERENCE'));}const pack=JSON.parse(readFileSync('assets/reference-pack.json','utf8'));const walk=(folder:string)=>{for(const d of readdirSync(folder,{withFileTypes:true})){const p=join(folder,d.name);if(d.isDirectory())walk(p);else if(p.endsWith('.md')){const key=p.split(sep).join('/').replace('assets/skills/','').replace(/\.md$/,'').replace('/SKILL','');assert.equal(pack[key]?.replace(/\r\n/g,'\n'),readFileSync(p,'utf8').replace(/\r\n/g,'\n'));}}};walk('assets/skills');});
+test('bundled original Obsidian skills and references match the build pack',()=>{for(const name of ['obsidian-markdown','obsidian-bases','json-canvas','owla-upkeep']){assert.ok(REFERENCE_NAMES.includes(name));assert.ok(readReference(name).includes('REFERENCE'));}const pack=JSON.parse(readFileSync('assets/reference-pack.json','utf8'));const walk=(folder:string)=>{for(const d of readdirSync(folder,{withFileTypes:true})){const p=join(folder,d.name);if(d.isDirectory())walk(p);else if(p.endsWith('.md')){const key=p.split(sep).join('/').replace('assets/skills/','').replace(/\.md$/,'').replace('/SKILL','');assert.equal(pack[key]?.replace(/\r\n/g,'\n'),readFileSync(p,'utf8').replace(/\r\n/g,'\n'));}}};walk('assets/skills');});
 test('skill reads are bounded and cannot access filesystem paths',()=>{assert.throws(()=>readReference('../../.env'));assert.throws(()=>readReference('owla-ocr',-1));assert.throws(()=>readReference('owla-ocr',NaN));assert.ok(readReference('obsidian-markdown').length<1600);assert.ok(readReference('obsidian-markdown',1400).includes('(1400–'));});
 test('math reference contains actual Markdown LaTeX rather than JSON escapes',()=>{const math=readReference('owla-math');assert.ok(math.includes('\\frac{a}{b}'));assert.equal(math.includes('\\\\frac'),false);assert.ok(math.includes('\\\\ c & d'));});
 test('math requests select the actual Math section without unrelated Canvas/Bases instructions',async()=>{const {taskReference}=await import('../src/knowledge');const ref=taskReference('Solve an equation using LaTeX');assert.ok(ref?.text.includes('\\frac{a}{b}'));assert.ok(ref?.text.includes('$$'));assert.equal(taskReference('What is the title?'),null);});
@@ -50,4 +50,12 @@ test('the guide does not swallow existing references or image-content questions'
  assert.equal(taskReference('summarize the note for me'),null);
  assert.equal(taskReference('Wie sieht das Ergebnis aus?'),null);
  assert.equal(taskReference('Was steht da besser? Sieh dir die Liste an.'),null);
+});
+
+test('upkeep fits three passages and puts safety rules in the first',async()=>{
+ const {skillDefinitions}=await import('../src/knowledge');
+ const skill=skillDefinitions().find(item=>item.id==='owla-upkeep');
+ assert.ok(skill&&skill.content.length<4200);
+ assert.equal(skill.content,readFileSync('assets/skills/owla-upkeep/SKILL.md','utf8'));
+ assert.match(readReference('owla-upkeep'),/ask_user_questions.*[\s\S]*explicit answer[\s\S]*skipped card[\s\S]*propose_\*[\s\S]*continue/);
 });

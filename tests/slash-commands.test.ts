@@ -2,14 +2,14 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {BUILTIN_SLASH_COMMANDS,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext} from '../src/slash-commands';
 
-const ready:SlashContext={hasNote:true,hasImage:false,hasPdf:false,hasAttachment:false,readsImages:true,webSearch:true,canvas:true,bases:true,excalidraw:true,busy:false,awaitingReview:false,hasHistory:true,canUndo:true};
+const ready:SlashContext={vaultUpkeep:true,hasNote:true,hasImage:false,hasPdf:false,hasAttachment:false,readsImages:true,webSearch:true,canvas:true,bases:true,excalidraw:true,busy:false,awaitingReview:false,hasHistory:true,canUndo:true};
 const registry=new SlashRegistry(BUILTIN_SLASH_COMMANDS);
 const ids=(query:string,context=ready)=>matchSlashCommands(query,registry.all(),context).map(match=>match.command.id);
 const reason=(id:string,context:SlashContext)=>registry.get(id)?.unavailable?.(context)??null;
 
 test('every approved command is registered once, with a valid id',()=>{
  assert.deepEqual(registry.all().map(command=>command.id),[
-  'image-to-md','pdf-page-to-md','table-to-md','summarize','format','mermaid','math','properties','links','organize',
+  'image-to-md','pdf-page-to-md','table-to-md','summarize','format','mermaid','math','properties','links','organize','upkeep',
   'export-pdf','canvas','base','excalidraw','web','new','save','open','undo','model',
  ]);
  for(const command of registry.all())if(command.kind==='prompt')assert.ok(command.prompt?.trim(),command.id+' has a prompt');
@@ -115,4 +115,11 @@ test('an action command removes its token and leaves the rest of the draft',()=>
  const action:SlashCommand=registry.get('new')!;
  assert.deepEqual(applySlashCommand('/new',{start:0,end:4},action),{text:'',caret:0});
  assert.equal(applySlashCommand('keep this /new and that',{start:10,end:14},action).text,'keep this and that');
+});
+
+test('upkeep is discoverable, gated by settings and keeps the requested scope',()=>{
+ for(const word of ['cleanup','maintenance','orphan','broken','tidy','aufräumen'])assert.ok(ids(word).includes('upkeep'));
+ assert.equal(reason('upkeep',ready),null);
+ assert.equal(reason('upkeep',{...ready,vaultUpkeep:false}),'Turn on Vault upkeep in Smart Assist Features settings.');
+ assert.match(expandSlashPrompts('/upkeep only orphans',registry.all()),/UPKEEP REPORT.*read_reference owla-upkeep.*ask_user_questions.*propose_\*.*only orphans$/);
 });
