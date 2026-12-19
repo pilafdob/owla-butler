@@ -200,7 +200,12 @@ export function hermesChildEnv(env:NodeJS.ProcessEnv,home:string,path:string,pla
  // (or .env-re-injected) interpreter must never survive into the child.
  for(const [key,value] of Object.entries(env))if(!hermesSpawnKeyBlocked(key)&&key.toLowerCase()!=='path'&&key.toUpperCase()!=='COMSPEC')result[key]=value;
  if(platform==='win32')result.ComSpec=trustedComSpecPath(result);
- return {...result,HERMES_HOME:home,PATH:path};
+ // Hermes 0.23.3's launch check (hermes_cli/venv_sync.py prepare_launch) sees the
+ // private home's linked tools/ Python as a different interpreter and rewrites the
+ // user's real launchers (hermes-agent/.hermes/bin, through the installs link) to
+ // point into OWLA's storage; deleting that storage then breaks the user's
+ // `hermes`. This switch makes prepare_launch return before any rewrite.
+ return {...result,HERMES_HOME:home,HERMES_DISABLE_LAZY_INSTALLS:'1',PATH:path};
 }
 
 /**
