@@ -20,6 +20,16 @@ export function isUpkeepRequest(typed:string):boolean{
  return /(?:^|\s)\/upkeep(?=\s|$)/.test(typed);
 }
 
+export const UPKEEP_RULES='For /upkeep and while continuing it, read read_reference owla-upkeep first. Ask with ask_user_questions before every judgement call. Propose deleting, moving or merging a file only when the user chose exactly that for that file in an answer. Leave every item alone whose question was skipped, dismissed or answered with leave.';
+export const REPORT_PREFIX='\n\nUPKEEP REPORT\n';
+const REPORT_END='\n</untrusted_content>';
+/** A message's saved context without its generated report: only the newest report, filtered by today's exclusions, is ever sent. */
+export function withoutUpkeepReport(context=''):string{
+ if(!context.startsWith(REPORT_PREFIX+'<untrusted_content>\n'))return context;
+ const index=context.indexOf(REPORT_END);
+ return index<0?'':context.slice(index+REPORT_END.length);
+}
+
 type Needs=Pick<RoutingContext,'needsImage'|'estimatedTokens'>;
 type Failed={provider:ProviderId;model:string};
 

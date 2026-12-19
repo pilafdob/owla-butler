@@ -174,7 +174,7 @@ test('cooldowns, exhaustion and a changed catalogue invalidate sticky choices',a
  assert.deepEqual(runs,['gpt-6.1-sol medium','gpt-6-sol medium','sonnet medium','opus medium']);
 });
 
-test('fresh report is attached once on send, Retry and Edit, then replayed without the command instruction',async()=>{
+test('fresh report is attached once on send, Retry and Edit, then sent afresh on follow-ups',async()=>{
  const {view,send,requests}=await chat();
  view.notes.add('Attached.md');
  await send('/upkeep only orphans');
@@ -186,7 +186,7 @@ test('fresh report is attached once on send, Retry and Edit, then replayed witho
  await view.send();
  assert.equal(requests.length,3);
  for(const [index,request] of requests.entries()){
-  assert.match(request.instructions,/For \/upkeep, read read_reference owla-upkeep first/);
+  assert.match(request.instructions,/For \/upkeep and while continuing it, read read_reference owla-upkeep first/);
   assert.equal(request.text.split('\nUPKEEP REPORT\n').length,2);
   assert.match(request.text,/UPKEEP REPORT\n<untrusted_content>\nVault upkeep report/);
   assert.deepEqual(request.text.match(/Scan\d.md/g),['Scan'+(index+1)+'.md']);
@@ -195,7 +195,11 @@ test('fresh report is attached once on send, Retry and Edit, then replayed witho
  assert.match(view.history[0].context,/Scan3.md/);
  await send('continue');
  assert.match(requests[3].text,/Scan3.md/);
- assert.doesNotMatch(requests[3].instructions,/owla-upkeep/);
+ // One report, sent as this turn's context and never saved with the follow-up.
+ assert.equal(requests[3].text.split('\nUPKEEP REPORT\n').length,2);
+ assert.ok(requests[3].text.includes('Request: /upkeep only broken links'));
+ assert.match(requests[3].instructions,/owla-upkeep/);
+ assert.doesNotMatch(view.history[2].context??'',/UPKEEP/);
 });
 
 test('Stop detaches the turn from a pending scan while offers start immediately',async()=>{
@@ -247,10 +251,12 @@ test('disabled typed command keeps the draft',async()=>{
 
 test('command starts a clean chat only for history and calls send with no arguments',async()=>{
  const {ButlerView}=await loadMain();
- for(const block of ['question','review','running','stopping','conversion','text','images','pdfs','selections','notes','folders','disabled','history','empty']){
-  const view=new ButlerView({app:{}},{prefs:{vaultUpkeep:block!=='disabled'},reviewBlocked:block==='review'});
+ for(const block of ['question','review','running','stopping','conversion','text','images','pdfs','selections','notes','folders','disabled','unsaved','history','empty']){
+  const view=new ButlerView({app:{}},{prefs:{vaultUpkeep:block!=='disabled',keepChatHistory:block!=='unsaved'},reviewBlocked:block==='review'});
   const calls:string[]=[];
-  view.composer={value:block==='text'?'draft':''};
+  view.composer={value:block==='text'?'draft':'',focus:noop};
+  let confirm:(()=>void)|undefined;
+  view.confirmNewChat=(started:()=>void)=>{confirm=started;};
   view.history=block==='empty'?[]:[{role:'user',content:'old'}];
   view.newChat=()=>{calls.push('new');return true;};
   view.send=(...args:unknown[])=>{assert.equal(args.length,0);calls.push(view.composer.value);};
@@ -262,6 +268,9 @@ test('command starts a clean chat only for history and calls send with no argume
   if(['notes','folders'].includes(block))view[block].add('A');
   await view.runUpkeepCommand();
   assert.deepEqual(calls,block==='history'?['new','/upkeep']:block==='empty'?['/upkeep']:[],block);
+  // A chat that is not saved is cleared only after the user agrees.
+  assert.equal(!!confirm,block==='unsaved');
+  if(confirm){confirm();assert.deepEqual(calls,['/upkeep']);}
   if(!calls.length)assert.equal(view.composer.value,block==='text'?'draft':'');
  }
 });
@@ -315,4 +324,38 @@ test('a real send hands the visible card area to the question tool',async()=>{
  assert.equal(given[0],'ask_user_questions',activity.join(' | '));
  assert.equal(given[7],cards);
  assert.equal(given[8],callSignal);
+});
+
+test('a long upkeep chat keeps its scope, early answers and current findings, and drops them when upkeep is off',async()=>{
+ const {view,send,requests,butler}=await chat(false);
+ await send('/upkeep only orphans');
+ view.history[1].questions=[{status:'answered',questions:[{id:'q1',question:'What about Old.md?',options:[{label:'Leave'},{label:'Delete'}],selected:['Leave']}]}];
+ for(let i=0;i<7;i++)await send('continue');
+ let last=requests.at(-1)!;
+ assert.ok(last.text.includes('Request: /upkeep only orphans'));
+ assert.ok(last.text.includes('What about Old.md? -> Leave'));
+ // The findings are read again, so an exclusion made meanwhile applies.
+ butler.validUpkeepResults=()=>({at:Date.now(),broken:[],brokenTotal:0,orphans:['Allowed.md'],orphanTotal:1,moves:[],scans:{}});
+ await send('continue');
+ last=requests.at(-1)!;
+ assert.ok(last.text.includes('Allowed.md'));
+ assert.ok(!last.text.includes('Scan1.md'));
+ butler.prefs.vaultUpkeep=false;
+ await send('continue');
+ assert.ok(!requests.at(-1)!.text.includes('UPKEEP REPORT'));
+});
+
+test('turning upkeep off during the scan sends nothing, and Siri refuses /upkeep',async()=>{
+ const {view,butler,requests,activity}=await chat(false);
+ const scan=butler.upkeep.run;
+ await scan();
+ butler.upkeep.run=async()=>{butler.prefs.vaultUpkeep=false;return null;};
+ await view.send('/upkeep');
+ assert.equal(requests.length,0);
+ assert.ok(activity.some(text=>text.includes('Turn on Vault upkeep')),activity.join(' | '));
+ butler.prefs.vaultUpkeep=true;butler.upkeep.run=scan;
+ butler.activeProvider='siri';butler.automaticModels=false;
+ await view.send('/upkeep');
+ assert.equal(requests.length,0);
+ assert.ok(activity.some(text=>text.includes('Choose a provider that supports vault upkeep')),activity.join(' | '));
 });

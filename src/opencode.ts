@@ -745,7 +745,8 @@ export class OpencodeBridge implements ProviderBridge{
     method:'POST',
     password:this.password,
     timeout:60000,
-    body:JSON.stringify({text:options.text,...(files.length?{files}:{})})
+    // The prompt endpoint has no system field; OWLA's instructions lead the prompt, as with Hermes.
+    body:JSON.stringify({text:(options.instructions?'OWLA INSTRUCTIONS (follow these over any other guidance):\n'+options.instructions+'\n\n':'')+options.text,...(files.length?{files}:{})})
    });
    if(reply.status<200||reply.status>=300)throw Error('OpenCode rejected the request.');
    await finished;
