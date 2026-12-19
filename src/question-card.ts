@@ -441,6 +441,7 @@ export class QuestionCard{
    if(index>=0&&index<q.options.length){
     event.preventDefault();
     event.stopPropagation();
+    this.focusOption(index);
     this.chooseOption(index,true);
    }
    return;

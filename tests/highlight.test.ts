@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {calibrateTask,distilledTaskClass,heuristicTaskClass} from '../src/auto-route';
 import {predictDistilledTask} from '../src/distilled-router';
+import {highlightTask} from '../src/highlight';
 import {guideRequested,readReference,taskReference} from '../src/knowledge';
 
 const context={activeNote:true,attachments:[],recentMessages:0,previousImages:0,previousPdfs:0,selections:0,webSearch:false};
@@ -32,4 +33,16 @@ test('both local classifiers and calibration distinguish note edits from questio
  for(const prompt of ['Compare A and B and highlight the differences','Write an essay with emphasis on causes'])assert.notEqual(heuristicTaskClass(prompt,context,true)?.effort==='medium'&&heuristicTaskClass(prompt,context,true)?.kind,'edit',prompt);
  for(const prompt of ['highlight certain important things in the text itself','highlight most important words and structures'])assert.equal(heuristicTaskClass(prompt,context)?.kind,'edit',prompt);
  assert.equal(heuristicTaskClass('Fix a typo',context,true)?.effort,'low');
+});
+
+test('requests about existing marks and new writing keep their ordinary classification',()=>{
+ for(const prompt of [
+  'Find every note with a yellow highlight','Welche Begriffe sind im Text markiert?','Gib mir die markierten Stellen aus der Notiz',
+  'Compare the attached papers and highlight the most important differences','What important terms did I highlight in the attached note?',
+  'Summarise the note and highlight the key terms','Zeig mir die hervorgehobenen Begriffe im Text',
+ ])assert.equal(highlightTask(prompt,context),null,prompt);
+ for(const prompt of [
+  'Can you highlight the key terms in this note?','Kannst du die wichtigsten Begriffe markieren?','I want you to highlight the important words',
+  'Bitte markiere die Definitionen','Read the note and highlight the rules',
+ ])assert.equal(highlightTask(prompt,context)?.kind,'edit',prompt);
 });

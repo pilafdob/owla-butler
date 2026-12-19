@@ -1943,7 +1943,6 @@ export class ButlerView extends ItemView {
  composer!:HTMLTextAreaElement;private feed!:HTMLElement;private pendingArea!:HTMLElement;private chips!:HTMLElement;private status!:HTMLElement;private sendBtn!:HTMLButtonElement;private modelLabel!:HTMLElement;private automaticLabel!:HTMLButtonElement;private scrollLatestBtn!:HTMLButtonElement;
  private readonly historyRows=new WeakMap<HTMLElement,ChatMessage>();private pendingEdit?:ReplacementDraft;private editingBar?:HTMLElement;private followLatest=true;
  private nextRoute?:CodexRoute;
- private upkeepChat=false;
  private upkeepRoute?:AutoRoute;
  private lastAutomaticRoute?:CodexRoute;
  private lastAutomaticTaskKind?:TaskKind;
@@ -2323,7 +2322,7 @@ export class ButlerView extends ItemView {
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
   this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.clearWarmup();
-  this.upkeepChat=false;this.upkeepRoute=undefined;
+  this.upkeepRoute=undefined;
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.cancelActiveQuestionCard(false);this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
@@ -3241,18 +3240,18 @@ export class ButlerView extends ItemView {
   if(this.pictureCache.size>=6){const oldest=this.pictureCache.keys().next().value;if(oldest!==undefined)this.pictureCache.delete(oldest);}
   this.pictureCache.set(key,picture);
  }
- private async tool(name:string,value:unknown,log:HTMLElement,batches?:Map<string,EditBatch>,organization?:OrganizationDraft,sourcePath='',questions?:AskRecord[]):Promise<ToolOutput>{
+ private async tool(name:string,value:unknown,log:HTMLElement,batches?:Map<string,EditBatch>,organization?:OrganizationDraft,sourcePath='',questions?:AskRecord[],cardHost?:HTMLElement,callSignal?:AbortSignal):Promise<ToolOutput>{
   if(!this.offeredToolNames?.has(name))throw Error('This tool is not available in this mode.');
   const args=record(value),p=this.butler.prefs,epoch=this.attachmentEpoch;
   if(name==='ask_user_questions'){
    const decoded=decodeQuestions(args);
    const signal=this.controller?.signal;
-   if(epoch!==this.attachmentEpoch||this.closing||signal?.aborted){
+   if(epoch!==this.attachmentEpoch||this.closing||signal?.aborted||callSignal?.aborted){
     return JSON.stringify({cancelled:true} satisfies AskResult);
    }
    this.cancelActiveQuestionCard(false);
-   const reply=log.closest?.('.owla-assistant')??null;
-   const host=reply?.querySelector<HTMLElement>('.owla-tool-cards')??log;
+   // While a reply runs its activity log is out of the document, so send() passes the visible card area.
+   const host=cardHost??log.closest?.('.owla-assistant')?.querySelector<HTMLElement>('.owla-tool-cards')??log;
    const result=await new Promise<AskResult>(resolve=>{
     let settled=false;
     const holder:{card:QuestionCard|null}={card:null};
@@ -3266,13 +3265,16 @@ export class ButlerView extends ItemView {
      if(settled)return;
      settled=true;
      signal?.removeEventListener('abort',onAbort);
+     callSignal?.removeEventListener('abort',onAbort);
      if(this.activeQuestionCard?.cancel===cancelCard)this.activeQuestionCard=null;
      if(fromAbort)holder.card?.cancel(false);
      if(questions)questions.push(toAskRecord(decoded,outcome));
      resolve(outcome);
     };
     this.activeQuestionCard={cancel:cancelCard};
-    if(signal)signal.addEventListener('abort',onAbort,{once:true});
+    signal?.addEventListener('abort',onAbort,{once:true});
+    // The provider can give up on one call (timeout, interrupt) while the reply goes on.
+    callSignal?.addEventListener('abort',onAbort,{once:true});
     let mounting=true;
     const mount=()=>{
      holder.card=new QuestionCard(host,{
@@ -4738,14 +4740,16 @@ export class ButlerView extends ItemView {
  if(refs.length)userEntry.attachments=refs;
  const cards=sentCards(selected,folders,[...notes,...pdfs.map(file=>file.source)]);
  if(replayTurn&&!replayTurn.context&&!replayTurn.images)cards.unshift(...(replayTurn.attachments??[]).map(ref=>this.archiveChip(ref)));
- this.upkeepChat ||= requestedUpkeep;
- const upkeep=this.upkeepChat&&!override&&(choosesProvider||automatic);
+ // Read from the chat itself, so a failed or edited-away /upkeep leaves later messages on ordinary routing.
+ const upkeepChat=requestedUpkeep||this.history.some(m=>m.role==='user'&&isUpkeepRequest(m.display??m.content));
+ if(!upkeepChat)this.upkeepRoute=undefined;
+ const upkeep=upkeepChat&&!override&&(choosesProvider||automatic);
  const sentRow=this.userMessage(typed,images,cards,userEntry);sentRow.addClass('owla-enter');
  if(keptAttachments&&!sentRow.querySelector('.owla-sent-attachments'))sentRow.insertBefore(keptAttachments,sentRow.querySelector('.owla-message-image'));
  const answer=this.feed.createDiv('owla-assistant');
  const heading=this.replyHeading(answer,true);
  const content=answer.createDiv('owla-message-content');
- answer.createDiv('owla-tool-cards');
+ const toolCards=answer.createDiv('owla-tool-cards');
  const actions=answer.createDiv('owla-message-actions');
  const edits:EditRecord[]=[];
  const questions:AskRecord[]=[];
@@ -5164,10 +5168,11 @@ const settleReply=async(markdown:string)=>{
    }
    const attemptModel=bridge.models.find(model=>modelKey(provider,model)===route!.model);
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args)=>{
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
     toolsUsed=true;
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
+     if(callSignal?.aborted)throw Error('The provider cancelled this tool call.');
      const verdict=toolGuard.before();
      if(verdict==='stop'){
       activity.createDiv({text:'Stopped after '+MAX_TOOL_CALLS_HARD+' tool calls without an answer',cls:'owla-activity'});
@@ -5183,7 +5188,7 @@ const settleReply=async(markdown:string)=>{
       if(pluginTurn.handles(name)){
        output=pluginTurn.invoke(name,args);
        activity.createDiv({text:'Checked a Pilafdob plugin option',cls:'owla-activity'});
-      }else output=await this.tool(name,args,block.content,batches,organization,sourcePath,questions);
+      }else output=await this.tool(name,args,block.content,batches,organization,sourcePath,questions,toolCards,callSignal);
       if(name.startsWith('propose_'))toolGuard.changed();
       const repeated=toolGuard.after(name,args,typeof output==='string'?output:output.text);
       if(repeated)throw repeated;

@@ -95,7 +95,7 @@ async function chat(across=true){
   prefs:{vaultUpkeep:true,automaticProvider:across,provider:'codex',routingMode:'balance',routingThorough:true},automaticModels:true,
   activeProvider:'codex',modelPrefs:{model:'gpt-6-luna',reasoning:'low'},bridge:bridgeFor('codex'),bridgeFor,
   slashCommands:{all:()=>BUILTIN_SLASH_COMMANDS},isProviderConnected:()=>true,capture:noop,providerName:String,connect:async()=>{},
-  buildToolSpecs:()=>({specs:[],pluginTurn:{specs:[],changes:[],enabled:()=>false}}),inlineTitle:noop,visualFeatures:()=>({}),
+  buildToolSpecs:()=>({specs:[],pluginTurn:{specs:[],changes:[],enabled:()=>false,handles:()=>false}}),inlineTitle:noop,visualFeatures:()=>({}),
   automaticOffers:async()=>({offers,failed:[]}),routeCooldowns:new RouteCooldowns(),routingHistory:{},
   sessionAvailability:{available:(_:string,key:string)=>!rejected.has(key),rejectsEffort:()=>false},
   recordExhaustion:()=>({exhausted:false}),exhaustionOf:()=>({exhausted:false}),exhaustedProviders:()=>[],
@@ -133,10 +133,10 @@ test('upkeep skips classification and scoring on follow-ups, resets on new and s
  rejected.add('gpt-6.1-sol');
  await send('continue');
  assert.equal(runs.at(-1),'sonnet medium');
- assert.ok(view.newChat());assert.equal(view.upkeepChat,false);assert.equal(view.upkeepRoute,undefined);
+ assert.ok(view.newChat());assert.equal(view.upkeepRoute,undefined);
  await send('/upkeep');
  await view.openChat({id:'other',messages:[]});
- assert.equal(view.upkeepChat,false);assert.equal(view.upkeepRoute,undefined);
+ assert.equal(view.upkeepRoute,undefined);
 });
 
 test('failures and thin answers switch to another preset for the rest of the chat',async()=>{
@@ -243,7 +243,6 @@ test('disabled typed command keeps the draft',async()=>{
  await view.send();
  assert.equal(view.composer.value,'/upkeep only orphans');
  assert.deepEqual(runs,[]);
- assert.equal(view.upkeepChat,false);
 });
 
 test('command starts a clean chat only for history and calls send with no arguments',async()=>{
@@ -265,4 +264,55 @@ test('command starts a clean chat only for history and calls send with no argume
   assert.deepEqual(calls,block==='history'?['new','/upkeep']:block==='empty'?['/upkeep']:[],block);
   if(!calls.length)assert.equal(view.composer.value,block==='text'?'draft':'');
  }
+});
+
+test('a failed or edited-away /upkeep leaves the next message on ordinary routing',async()=>{
+ const {view,send,butler,activity}=await chat(false);
+ const presets=()=>activity.filter(line=>line.endsWith('vault upkeep preset')).length;
+ const scan=butler.upkeep.run;
+ butler.upkeep.run=async()=>{throw Error('offline');};
+ await view.send('/upkeep');
+ assert.equal(view.history.length,0);
+ const before=presets();
+ await send('What is 2+2?');
+ assert.equal(presets(),before);
+ butler.upkeep.run=scan;
+ await view.newChat();
+ await send('/upkeep');
+ assert.equal(presets(),before+1);
+ view.removeMessagesFrom=()=>0;
+ const turn=view.history[0];view.history=[];
+ await view.send('What is 2+2?',{row:{querySelector:()=>null},turn});
+ assert.equal(presets(),before+1);
+});
+
+test('when every provider has failed, their other models still get a turn',()=>{
+ const model=(id:string,displayName:string)=>({id,model:id,displayName,hidden:false,isDefault:false,defaultReasoningEffort:'medium',supportedReasoningEfforts:[{reasoningEffort:'medium'}],inputModalities:['text','image']});
+ const offers=[
+  {provider:'claude',models:[model('sonnet','Claude Sonnet'),model('opus','Claude Opus')]},
+  {provider:'codex',models:[model('gpt-6.1-sol','GPT-6.1 Sol'),model('gpt-6.3-astra','GPT-6.3 Astra')]},
+ ] as unknown as Parameters<typeof pickUpkeepRoute>[0];
+ const first=pickUpkeepRoute(offers,'claude')!;
+ const second=pickUpkeepRoute(offers,'claude',undefined,undefined,undefined,[first])!;
+ assert.notEqual(second.provider,first.provider);
+ const third=pickUpkeepRoute(offers,'claude',undefined,undefined,undefined,[first,second]);
+ assert.ok(third);
+ assert.ok(![first.model,second.model].includes(third.model));
+});
+
+test('a real send hands the visible card area to the question tool',async()=>{
+ const {view,butler,activity}=await chat(false);
+ view.feed.appendChild=noop;
+ const cards={marker:'cards'},answer={...view.feed,createDiv:(o?:unknown)=>o==='owla-tool-cards'?cards:view.feed.createDiv()};
+ view.feed={...view.feed,createDiv:()=>answer};
+ let given:unknown[]=[];
+ view.tool=async(...args:unknown[])=>{given=args;return '{}';};
+ const bridgeFor=butler.bridgeFor;
+ const callSignal=new AbortController().signal;
+ const wrap=(provider:string)=>{const bridge=bridgeFor(provider as never) as any;return {...bridge,run:async(options:any)=>{await options.tool('ask_user_questions',{},callSignal);return bridge.run(options);}};};
+ butler.bridgeFor=wrap as never;butler.bridge=wrap('codex') as never;
+ await view.send('/upkeep');
+ assert.equal(given[0],'ask_user_questions',activity.join(' | '));
+ assert.equal(given[7],cards);
+ assert.equal(given[8],callSignal);
 });

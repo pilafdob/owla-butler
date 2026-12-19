@@ -296,6 +296,23 @@ test('ask_user_questions mounts outside Sources & activity, blocks send with Not
   assert.equal(records[0].status,'unanswered');
  }
 
+ // While a reply runs its activity log is detached: the card goes to the area send() passes.
+ {
+  const {view,toolCards,log,disclosure}=makeViewHarness(Butler,ButlerView);
+  disclosure.remove();
+  const call=new AbortController();
+  const records:AskRecord[]=[];
+  const pending=view.tool('ask_user_questions',sampleArgs,log,new Map(),undefined,'',records,toolCards,call.signal);
+  assert.equal(toolCards.children.length,1);
+  assert.equal(log.findByClass('owla-question-card').length,0);
+  // The provider gives up on this one call; the reply itself goes on.
+  call.abort();
+  assert.deepEqual(JSON.parse(await pending),{cancelled:true});
+  assert.equal(records[0].status,'unanswered');
+  assert.equal(view.controller.signal.aborted,false);
+  assert.equal(view.activeQuestionCard,null);
+ }
+
  // Invalid args throw readable error
  {
   const {view,log}=makeViewHarness(Butler,ButlerView);

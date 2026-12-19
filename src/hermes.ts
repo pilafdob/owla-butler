@@ -502,7 +502,7 @@ export class HermesBridge implements ProviderBridge{
  private callback:Server|null=null;
  private callbackPort=0;
  private callbackToken='';
- private toolHandler:((name:string,args:unknown)=>Promise<ToolOutput>)|null=null;
+ private toolHandler:((name:string,args:unknown,signal?:AbortSignal)=>Promise<ToolOutput>)|null=null;
  private toolNames=new Set<string>();
  private mcpToken='';
  private nextId=1;
@@ -717,8 +717,11 @@ export class HermesBridge implements ProviderBridge{
   if(!messages.length){invalid(-32600,'Empty batch.');return;}
   if(messages.some(msg=>Array.isArray(msg)||typeof msg!=='object'||msg===null)){invalid(-32600,'Invalid request.');return;}
   const replies:Record<string,unknown>[]=[];
+  // A dropped request or an MCP cancellation ends a call that waits for the user.
+  const call=new AbortController();
+  response.once('close',()=>{if(!response.writableEnded)call.abort();});
   for(const msg of messages){
-   const reply=await this.dispatchMcp(msg);
+   const reply=await this.dispatchMcp(msg,call);
    if(reply!==null)replies.push(reply);
   }
   if(replies.length===0){response.writeHead(202);response.end();return;}
@@ -726,7 +729,9 @@ export class HermesBridge implements ProviderBridge{
   response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(payload));
  }
 
- private async dispatchMcp(msg:unknown):Promise<Record<string,unknown>|null>{
+ private readonly openCalls=new Map<unknown,AbortController>();
+
+ private async dispatchMcp(msg:unknown,call=new AbortController()):Promise<Record<string,unknown>|null>{
   const request=record(msg);
   const id=request.id;
   const method=typeof request.method==='string'?request.method:'';
@@ -735,6 +740,7 @@ export class HermesBridge implements ProviderBridge{
    return {jsonrpc:'2.0',id,result:{protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'owla',version:'1'}}};
   }
   if(method==='notifications/initialized'){return null;}
+  if(method==='notifications/cancelled'){this.openCalls.get(params.requestId)?.abort();return null;}
   if(method==='tools/list'){
    return {jsonrpc:'2.0',id,result:{tools:this.currentToolList()}};
   }
@@ -744,8 +750,9 @@ export class HermesBridge implements ProviderBridge{
    const handler=this.toolHandler;
    if(!handler||!this.toolNames.has(name)){return {jsonrpc:'2.0',id,error:{code:-32602,message:'Tool not offered.'}};}
    const generation=this.generation;
+   if(id!==undefined)this.openCalls.set(id,call);
    try{
-    const output=await handler(name,args);
+    const output=await handler(name,args,call.signal);
     // A disconnect while the tool ran must not deliver its result afterwards.
     if(generation!==this.generation)return {jsonrpc:'2.0',id,error:{code:-32000,message:'Hermes disconnected.'}};
     const text=typeof output==='string'?output:output.text;
@@ -755,6 +762,8 @@ export class HermesBridge implements ProviderBridge{
     return {jsonrpc:'2.0',id,result:{content,isError:false}};
    }catch(error){
     return {jsonrpc:'2.0',id,result:{content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true}};
+   }finally{
+    if(this.openCalls.get(id)===call)this.openCalls.delete(id);
    }
   }
   if(id!==undefined)return {jsonrpc:'2.0',id,error:{code:-32601,message:'Method not found.'}};

@@ -22,7 +22,7 @@ export class LoopbackMcpServer{
  private names=new Set<string>();
  private descriptions=new Map<string,string>();
  private schemas=new Map<string,unknown>();
- private handler:((name:string,args:unknown)=>Promise<ToolOutput>)|null=null;
+ private handler:((name:string,args:unknown,signal?:AbortSignal)=>Promise<ToolOutput>)|null=null;
  /** Bumped by stop() and clearTools(): a tool that finishes after either must not deliver its result. */
  private generation=0;
 
@@ -53,7 +53,7 @@ export class LoopbackMcpServer{
   this.server=null;this.port=0;this.token='';
  }
 
- setTools(tools:ToolSpec[],handler:((name:string,args:unknown)=>Promise<ToolOutput>)|null):void{
+ setTools(tools:ToolSpec[],handler:((name:string,args:unknown,signal?:AbortSignal)=>Promise<ToolOutput>)|null):void{
   this.names=new Set(tools.map(tool=>tool.name));
   this.descriptions=new Map(tools.map(tool=>[tool.name,tool.description]));
   this.schemas=new Map(tools.map(tool=>[tool.name,tool.inputSchema]));
@@ -86,15 +86,21 @@ export class LoopbackMcpServer{
   if(!messages.length){invalid(-32600,'Empty batch.');return;}
   if(messages.some(message=>Array.isArray(message)||typeof message!=='object'||message===null)){invalid(-32600,'Invalid request.');return;}
   const replies:Record<string,unknown>[]=[];
-  for(const message of messages){const reply=await this.dispatch(message);if(reply!==null)replies.push(reply);}
+  // A dropped request or an MCP cancellation ends a call that waits for the user.
+  const call=new AbortController();
+  response.once('close',()=>{if(!response.writableEnded)call.abort();});
+  for(const message of messages){const reply=await this.dispatch(message,call);if(reply!==null)replies.push(reply);}
   if(!replies.length){response.writeHead(202);response.end();return;}
   response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(replies.length===1?replies[0]:replies));
  }
 
- private async dispatch(message:unknown):Promise<Record<string,unknown>|null>{
+ private readonly openCalls=new Map<unknown,AbortController>();
+
+ private async dispatch(message:unknown,call:AbortController):Promise<Record<string,unknown>|null>{
   const request=record(message),id=request.id,params=record(request.params);
   const method=typeof request.method==='string'?request.method:'';
   if(method==='initialize')return {jsonrpc:'2.0',id,result:{protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:this.serverName,version:'1'}}};
+  if(method==='notifications/cancelled')this.openCalls.get(params.requestId)?.abort();
   if(method.startsWith('notifications/'))return null;
   if(method==='ping')return {jsonrpc:'2.0',id,result:{}};
   if(method==='tools/list')return {jsonrpc:'2.0',id,result:{tools:[...this.names].map(name=>({name,description:this.descriptions.get(name)??'',inputSchema:this.schemas.get(name)??{type:'object',properties:{}}}))}};
@@ -103,8 +109,9 @@ export class LoopbackMcpServer{
    const handler=this.handler;
    if(!handler||!this.names.has(name))return {jsonrpc:'2.0',id,error:{code:-32602,message:'Tool not offered.'}};
    const generation=this.generation;
+   if(id!==undefined)this.openCalls.set(id,call);
    try{
-    const output=await handler(name,record(params.arguments));
+    const output=await handler(name,record(params.arguments),call.signal);
     if(generation!==this.generation)return {jsonrpc:'2.0',id,error:{code:-32000,message:this.disconnectedMessage}};
     const text=typeof output==='string'?output:output.text;
     const content:Record<string,unknown>[]=[{type:'text',text:untrustedToolText(text)}];
@@ -113,6 +120,8 @@ export class LoopbackMcpServer{
     return {jsonrpc:'2.0',id,result:{content,isError:false}};
    }catch(error){
     return {jsonrpc:'2.0',id,result:{content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true}};
+   }finally{
+    if(this.openCalls.get(id)===call)this.openCalls.delete(id);
    }
   }
   return id!==undefined?{jsonrpc:'2.0',id,error:{code:-32601,message:'Method not found.'}}:null;

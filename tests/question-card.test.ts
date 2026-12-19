@@ -220,6 +220,12 @@ test('question card renders accessible radiogroup, auto-advances on reduced moti
  const multiOpts=card.findByClass('owla-question-option');
  assert.equal(multiOpts[0].getAttribute('role'),'checkbox');
  multiOpts[0].click();
+ // A number shortcut moves the focus with the choice, so Space acts on that option.
+ for(let i=0;i<2;i++){
+  card.dispatch('keydown',{key:'2'});
+  assert.equal(multiOpts[1].getAttribute('tabindex'),'0');
+  assert.equal(multiOpts[1].ownerDocument.activeElement,multiOpts[1]);
+ }
  // Multi-select never auto-advances.
  assert.equal(card.findByClass('owla-question-progress')[0].textContent,'2 of 2');
  const other=card.findByClass('owla-question-other-input')[0];

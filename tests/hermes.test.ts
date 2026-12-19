@@ -1,3 +1,4 @@
+import {LoopbackMcpServer} from '../src/mcp-loopback';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {LIMIT_ERROR} from '../src/exhaustion';
 import {HermesBridge,hermesRpcErrorMessage,hermesPrivateConfig,HERMES_PRIVATE_EXCLUDED,hermesMirrorExcluded,hermesDefaultModel,hermesFilteredEnv,hermesChildEnv,hermesEnvKeyBlocked,hermesInheritedInstructions,friendlyHermesError,hermesModelModalities,resetModelsDevCatalogCacheForTests,hermesUserHome,redactHermesErrorDetail,untrustedToolText} from '../src/hermes';
@@ -642,6 +643,38 @@ test('the MCP endpoint escapes an injected closing tag in a live tool result',as
   assert.equal(text.split('</untrusted_content>').length,2,'the injected closing tag must be escaped');
   assert.ok(text.includes('<\\/untrusted_content>'));
  }finally{bridge.disconnect();}
+});
+
+test('an MCP cancellation or a dropped request aborts the waiting tool call',async()=>{
+ const spec={type:'function' as const,name:'ask_user_questions',description:'',inputSchema:{type:'object',properties:{}}};
+ const bridge=new HermesBridge(),mcp=bridge as unknown as McpHarness;
+ const loopback=new LoopbackMcpServer('owla','Disconnected.');
+ let signal:AbortSignal|undefined,started:()=>void=()=>{};
+ const handler=async(_name:string,_args:unknown,given?:AbortSignal)=>{
+  signal=given;started();
+  await new Promise<void>(resolve=>given!.addEventListener('abort',()=>resolve(),{once:true}));
+  return 'cancelled';
+ };
+ mcp.setToolSpecs([spec]);
+ mcp.toolHandler=handler;
+ await mcp.ensureCallback();
+ await loopback.start();loopback.setTools([spec],handler);
+ try{
+  for(const [url,authorization] of [['http://127.0.0.1:'+mcp.callbackPort+'/mcp','Bearer '+mcp.mcpToken],[loopback.url,loopback.authorization]]){
+   const post=(body:unknown,abort?:AbortSignal)=>fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization},body:JSON.stringify(body),signal:abort});
+   const call={jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'ask_user_questions',arguments:{}}};
+   let ready=new Promise<void>(resolve=>{started=resolve;});
+   const reply=post(call);await ready;
+   assert.equal((await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:7}})).status,202);
+   assert.equal(signal?.aborted,true);
+   assert.equal((await reply).status,200);
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   const drop=new AbortController(),dropped=post(call,drop.signal).catch(()=>{});
+   await ready;
+   const ended=new Promise<void>(resolve=>signal!.addEventListener('abort',()=>resolve(),{once:true}));
+   drop.abort();await dropped;await ended;
+  }
+ }finally{bridge.disconnect();loopback.stop();}
 });
 
 // pathlib.glob('*.mdc') is case-insensitive on Windows: an X.MDC rule file is

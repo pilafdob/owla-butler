@@ -59,9 +59,11 @@ export function pickUpkeepRoute(offers:ProviderOffer[],home:ProviderId,context?:
  // Only providers that can accept this turn count as alternatives on retry.
  const compatible=offers.map(({provider,models})=>({provider,models:upkeepModels(provider,models,context)})).filter(item=>item.models.length);
  const entries:AutoEntry[]=[];
+ const untried=compatible.some(({provider})=>!excluded.some(item=>item.provider===provider));
  for(const {provider,models} of compatible){
   const failed=excluded.filter(item=>item.provider===provider);
-  if(failed.length&&compatible.length>1)continue;
+  // Another provider first; once each has failed, their remaining models get a turn.
+  if(failed.length&&untried)continue;
   const available=models.filter(m=>!failed.some(item=>item.model===modelKey(provider,m)));
   if(sticky?.provider===provider){
    const match=available.find(m=>modelKey(provider,m)===sticky.model);
