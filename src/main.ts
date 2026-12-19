@@ -67,7 +67,7 @@ import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalid
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
-import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
+import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -272,6 +272,7 @@ export default class Butler extends Plugin {
    onComplete:async results=>{
     this.prefs.upkeepLastRun=results.at;
     this.upkeepResults=results;
+    this.upkeepResults=this.withPathCheckCache(()=>this.validUpkeepResults());
     await this.save();
     this.view?.refreshHome();
    }
@@ -998,13 +999,14 @@ export default class Butler extends Plugin {
   let results:UpkeepResults|null;
   try{results=await this.upkeep.run();}catch(error){new Notice(friendlyError(error));return;}
   if(!results)return;
-  const broken=results.brokenTotal;
+  const shown=this.validUpkeepResults()??results;
+  const broken=shown.brokenTotal;
   const parts=[
-   results.moves.length?results.moves.length+' inbox note'+(results.moves.length===1?'':'s')+' to file':'',
+   shown.moves.length?shown.moves.length+' inbox note'+(shown.moves.length===1?'':'s')+' to file':'',
    broken?broken+' broken link'+(broken===1?'':'s'):'',
-   results.orphanTotal?results.orphanTotal+' orphan note'+(results.orphanTotal===1?'':'s'):'',
+   shown.orphanTotal?shown.orphanTotal+' orphan note'+(shown.orphanTotal===1?'':'s'):'',
    ...UPKEEP_SCANS.flatMap(scan=>{
-    const n=results.scans?.[scan.id]?.total??0;
+    const n=shown.scans?.[scan.id]?.total??0;
     return n?[n+' '+(n===1?scan.label.singular:scan.label.plural)]:[];
    })
   ].filter(Boolean);
@@ -4443,7 +4445,7 @@ export class ButlerView extends ItemView {
      if(!n||!result)continue;
      const text=n+' '+(n===1?scan.label.singular:scan.label.plural);counts.push(text);
      const row=group.createEl('button',{text,cls:'owla-home-row owla-enter',attr:{type:'button'}});
-     row.onclick=()=>new UpkeepListModal(this.app,this.butler,scan.title,result.items).open();
+     row.onclick=()=>new UpkeepListModal(this.app,this.butler,scan.title,result.items.map(item=>({path:item.path,detail:formatFindingDetail(scan.id,item)})),scan.hint).open();
     }
    }
    const status=upkeep?(counts.length?'Checked '+chatRowDate(new Date(upkeep.at).toISOString()):'No issues found'):'Not checked yet';
@@ -6434,9 +6436,10 @@ class ConfirmModal extends Modal{constructor(app:App,butler:Butler,private headi
 class ChatDeleteModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Delete saved chat?');this.contentEl.createEl('p',{text:'Delete “'+this.name+'” from local saved chats? This cannot be undone. Notes are not affected.'});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Delete chat').setDestructive().onClick(()=>{this.accept();this.close();}));}onClose(){this.contentEl.empty();}}
 
 class UpkeepListModal extends Modal{
- constructor(app:App,private butler:Butler,private heading:string,private items:{path:string;detail?:string}[]){super(app);butler.ownModal(this);}
+ constructor(app:App,private butler:Butler,private heading:string,private items:{path:string;detail?:string}[],private hint?:string){super(app);butler.ownModal(this);}
  onOpen(){
   this.setTitle(this.heading);
+  if(this.hint)this.contentEl.createDiv({text:this.hint,cls:'owla-upkeep-detail'});
   const list=this.contentEl.createDiv('owla-upkeep-list');
   const explorer=this.app.workspace.getLeavesOfType?.('file-explorer')?.[0];
   const explorerView=explorer?.view as ({revealInFolder?:(file:TAbstractFile)=>void|Promise<void>})|undefined;
