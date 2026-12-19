@@ -490,6 +490,8 @@ export class HermesBridge implements ProviderBridge{
  private connectionKey='';
  private sessionId='';
  private sessionUsed=false;
+ /** A session created in the background after a turn, so the next reply does not wait for session/new (about 8 s on the first one, measured). */
+ private spare:{generation:number;id:Promise<string|null>}|null=null;
  private active:{controller:AbortController}|null=null;
  private callback:Server|null=null;
  private callbackPort=0;
@@ -956,7 +958,26 @@ export class HermesBridge implements ProviderBridge{
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.warm.cancel();
   try{return await this.runTurn(options);}
-  finally{this.scheduleRest();}
+  finally{this.prepareSpare();this.scheduleRest();}
+ }
+
+ /** Starts the next turn's session while the process stays warm. Never throws. */
+ private prepareSpare(){
+  if(!this.child||this.connecting||this.active||!this.sessionUsed||this.spare)return;
+  const generation=this.generation;
+  const id=this.sendRpc('session/new',{cwd:this.cwd,mcpServers:[]}).then(value=>{
+   const sessionId=record(value).sessionId;
+   return generation===this.generation&&typeof sessionId==='string'&&sessionId?sessionId:null;
+  },()=>null);
+  this.spare={generation,id};
+ }
+
+ /** The spare session when it belongs to this process and was created, else a new one. */
+ private async freshSession(){
+  const spare=this.spare;this.spare=null;
+  const id=spare&&spare.generation===this.generation?await spare.id:null;
+  if(id&&spare&&spare.generation===this.generation){this.sessionId=id;return;}
+  await this.newSession(this.generation);
  }
 
  private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
@@ -1006,7 +1027,7 @@ export class HermesBridge implements ProviderBridge{
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
    // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
-   if(this.sessionUsed){await this.newSession(this.generation);sessionId=this.sessionId;}
+   if(this.sessionUsed){await this.freshSession();sessionId=this.sessionId;}
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch must fail the turn: running the session default
@@ -1076,6 +1097,7 @@ export class HermesBridge implements ProviderBridge{
 
  disconnect(status='Disconnected',keepStartup=false):void{
   this.warm.cancel();
+  this.spare=null;
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;this.child=null;this.port=0;this.sessionId='';this.sessionCwd='';this.active=null;this.toolHandler=null;this.toolNames=new Set();
