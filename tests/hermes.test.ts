@@ -72,6 +72,7 @@ test('OWLA tools are a native config server, keeping the mcp__owla__ name and no
  assert.match(config,/acp: \[web, mcp-owla\]/);
  assert.match(config,/mcp_servers:\n {2}owla:\n {4}url: "http:\/\/127\.0\.0\.1:4321\/mcp"/);
  assert.match(config,/Authorization: "Bearer secret-token"/);
+ assert.match(config,/tool_timeout: 3600/);
  // Only OWLA's toolset and the optional web toolset: never the user's shell/file tools.
  const enabled=config.split('\n')[1];
  for(const toolset of ['terminal','file','hermes-acp','browser','code','mcp-adrafinil'])assert.ok(!enabled.includes(toolset),toolset);

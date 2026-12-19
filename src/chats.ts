@@ -4,6 +4,8 @@ import type {WordDiff} from './change-cards';
 import {filterSavedChats} from './chat-ui';
 import {CHAT_RETENTION_DAYS} from './core';
 import {retryLocked} from './fs-retry';
+import {decodeAskRecord,type AskRecord} from './ask-user';
+export type {AskRecord};
 export const MAX_CHAT_TITLE_LENGTH=80;
 export const MAX_CHAT_MESSAGES=200;
 const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000;
@@ -11,7 +13,7 @@ const chatCache=new Map<string,{mtimeMs:number;size:number;chat:SavedChat}>();
 export type AttachmentRef={kind:'note'|'folder'|'image'|'pdf'|'selection';path?:string;name:string;page?:number};
 type Hunk={removed:string;added:string};
 export type EditRecord={path:string;status:'accepted'|'declined'|'pending'|'undone'|'created'|'deleted';summary?:string;diff?:Hunk[]};
-type StoredMessage={role:string;content:string;display?:string;sourcePath?:string;attachments?:AttachmentRef[];edits?:EditRecord[]};
+type StoredMessage={role:string;content:string;display?:string;sourcePath?:string;attachments?:AttachmentRef[];edits?:EditRecord[];questions?:AskRecord[]};
 export type SavedMessage=StoredMessage&{role:'user'|'assistant'};
 export type SavedChat={version:2;lastMessageAt:string;id:string;title:string;created:string;updated:string;messages:SavedMessage[];autoSaved?:boolean;truncated?:boolean};
 
@@ -53,17 +55,23 @@ function editRecord(value:unknown):EditRecord[]{
  if(hunks.length)edit.diff=hunks;
  return [edit];
 }
+function askRecord(value:unknown):AskRecord[]{
+ const decoded=decodeAskRecord(value);
+ return decoded?[decoded]:[];
+}
 /** One message of a saved chat, rejecting anything the format cannot represent. */
 function parseMessage(value:unknown):SavedMessage|null{
- const {role,content,display,sourcePath,attachments,edits}=record(value);
+ const {role,content,display,sourcePath,attachments,edits,questions}=record(value);
  if((role!=='user'&&role!=='assistant')||typeof content!=='string'||content.length>MAX_MESSAGE_CHARS)return null;
  const message:SavedMessage={role,content};
  if(role==='user'&&typeof display==='string'&&display.length<=MAX_MESSAGE_CHARS)message.display=display;
  if(role==='assistant'&&typeof sourcePath==='string'&&sourcePath.length<=1024)message.sourcePath=sourcePath;
  const refs=role==='user'?list(attachments).flatMap(attachment):[];
  const cards=role==='assistant'?list(edits).flatMap(editRecord):[];
+ const asked=role==='assistant'?list(questions).flatMap(askRecord):[];
  if(refs.length)message.attachments=refs;
  if(cards.length)message.edits=cards;
+ if(asked.length)message.questions=asked;
  return message;
 }
 function cleanTitle(title:string){return title.trim().replace(/\p{Cc}/gu,' ').slice(0,MAX_CHAT_TITLE_LENGTH);}

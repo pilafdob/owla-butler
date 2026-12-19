@@ -413,7 +413,8 @@ export const hermesPrivateConfig=(web:boolean,endpoint?:{url:string;token:string
   '    headers:',
   '      Authorization: '+JSON.stringify('Bearer '+endpoint.token),
   '    connect_timeout: 20',
-  '    tool_timeout: 300',
+  // ask_user_questions waits until the user answers or dismisses the card, which can take many minutes.
+  '    tool_timeout: 3600',
   '    lazy: false',
  ]:['mcp_servers: {}']),
  'memory:','  memory_enabled: false','  user_profile_enabled: false',
