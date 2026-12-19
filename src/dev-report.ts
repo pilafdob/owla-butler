@@ -242,7 +242,11 @@ export function renderMarkdownReport(report:DiagnosticsReport):string{
  if(!turns.length)out.push('- no recorded turns');
  for(const turn of turns){
   const ok=turn.ok===null?'running':turn.ok?'ok':'failed';
-  out.push(`- ${turn.startedAt.slice(0,19).replace('T',' ')} · ${turn.provider}/${clip(line(turn.model),60)} · ${ok} · ${turn.toolCalls.length} tool calls — ${clip(line(turn.prompt),60)}`);
+  // The JSON journal carries the arguments and results. The short report
+  // identifies interactive waits without copying the user's answers.
+  const cards=turn.toolCalls.filter(call=>call.name==='ask_user_questions');
+  const questions=cards.length?' · ask_user_questions × '+cards.length:'';
+  out.push(`- ${turn.startedAt.slice(0,19).replace('T',' ')} · ${turn.provider}/${clip(line(turn.model),60)} · ${ok} · ${turn.toolCalls.length} tool calls${questions} — ${clip(line(turn.prompt),60)}`);
  }
  out.push('','## Notes');
  for(const note of report.notes)out.push(`- ${line(note)}`);

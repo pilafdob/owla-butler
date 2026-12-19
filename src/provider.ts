@@ -65,7 +65,8 @@ export type ProviderRunOptions = {
   signal: AbortSignal;
   onText: (delta: string) => void;
   onActivity: (text: string) => void;
-  tool: (name: string, args: unknown) => Promise<ToolOutput>;
+  /** The signal ends this one call when the provider gives up on it while the turn goes on. */
+  tool: (name: string, args: unknown, signal?: AbortSignal) => Promise<ToolOutput>;
 };
 
 export type ProviderRunResult = { text: string; sources: { url: string; title: string }[] };
@@ -127,6 +128,7 @@ const OWLA_TOOL_NAMES = [
   'list_vault_paths', 'propose_organization', 'query_vault_graph', 'propose_properties', 'propose_outline',
   'export_pdf', 'propose_page_breaks', 'search_images', 'propose_image',
   'read_canvas', 'propose_canvas', 'read_base', 'propose_base', 'read_excalidraw', 'propose_excalidraw',
+  'ask_user_questions',
 ];
 
 /**

@@ -413,7 +413,8 @@ export const hermesPrivateConfig=(web:boolean,endpoint?:{url:string;token:string
   '    headers:',
   '      Authorization: '+JSON.stringify('Bearer '+endpoint.token),
   '    connect_timeout: 20',
-  '    tool_timeout: 300',
+  // ask_user_questions waits until the user answers or dismisses the card, which can take many minutes.
+  '    tool_timeout: 3600',
   '    lazy: false',
  ]:['mcp_servers: {}']),
  'memory:','  memory_enabled: false','  user_profile_enabled: false',
@@ -501,7 +502,7 @@ export class HermesBridge implements ProviderBridge{
  private callback:Server|null=null;
  private callbackPort=0;
  private callbackToken='';
- private toolHandler:((name:string,args:unknown)=>Promise<ToolOutput>)|null=null;
+ private toolHandler:((name:string,args:unknown,signal?:AbortSignal)=>Promise<ToolOutput>)|null=null;
  private toolNames=new Set<string>();
  private mcpToken='';
  private nextId=1;
@@ -716,8 +717,12 @@ export class HermesBridge implements ProviderBridge{
   if(!messages.length){invalid(-32600,'Empty batch.');return;}
   if(messages.some(msg=>Array.isArray(msg)||typeof msg!=='object'||msg===null)){invalid(-32600,'Invalid request.');return;}
   const replies:Record<string,unknown>[]=[];
+  // A dropped request or an MCP cancellation ends a call that waits for the user.
+  const calls=new Set<AbortController>();
+  response.once('close',()=>{if(!response.writableEnded)for(const call of calls)call.abort();});
   for(const msg of messages){
-   const reply=await this.dispatchMcp(msg);
+   if(response.destroyed)return;
+   const reply=await this.dispatchMcp(msg,calls);
    if(reply!==null)replies.push(reply);
   }
   if(replies.length===0){response.writeHead(202);response.end();return;}
@@ -725,7 +730,9 @@ export class HermesBridge implements ProviderBridge{
   response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify(payload));
  }
 
- private async dispatchMcp(msg:unknown):Promise<Record<string,unknown>|null>{
+ private readonly openCalls=new Map<unknown,AbortController>();
+
+ private async dispatchMcp(msg:unknown,calls=new Set<AbortController>()):Promise<Record<string,unknown>|null>{
   const request=record(msg);
   const id=request.id;
   const method=typeof request.method==='string'?request.method:'';
@@ -734,6 +741,7 @@ export class HermesBridge implements ProviderBridge{
    return {jsonrpc:'2.0',id,result:{protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'owla',version:'1'}}};
   }
   if(method==='notifications/initialized'){return null;}
+  if(method==='notifications/cancelled'){this.openCalls.get(params.requestId)?.abort();return null;}
   if(method==='tools/list'){
    return {jsonrpc:'2.0',id,result:{tools:this.currentToolList()}};
   }
@@ -743,8 +751,26 @@ export class HermesBridge implements ProviderBridge{
    const handler=this.toolHandler;
    if(!handler||!this.toolNames.has(name)){return {jsonrpc:'2.0',id,error:{code:-32602,message:'Tool not offered.'}};}
    const generation=this.generation;
+   const call=new AbortController();
+   calls.add(call);
+   if(id!==undefined)this.openCalls.set(id,call);
+   // Hermes has one transport timeout for the whole server. Keep the old
+   // five-minute execution limit for ordinary tools. End the affected turn
+   // on timeout so a late proposal cannot race a subsequent tool.
+   const active=this.active;
+   let timer:ReturnType<typeof setTimeout>|undefined;
    try{
-    const output=await handler(name,args);
+    const work=handler(name,args,call.signal);
+    const output=name==='ask_user_questions'?await work:await Promise.race([
+     work,
+     new Promise<never>((_,reject)=>{
+      timer=setTimeout(()=>{
+       reject(Error('Hermes tool timed out.'));
+       call.abort();
+       active?.controller.abort();
+      },300_000);
+     }),
+    ]);
     // A disconnect while the tool ran must not deliver its result afterwards.
     if(generation!==this.generation)return {jsonrpc:'2.0',id,error:{code:-32000,message:'Hermes disconnected.'}};
     const text=typeof output==='string'?output:output.text;
@@ -754,6 +780,9 @@ export class HermesBridge implements ProviderBridge{
     return {jsonrpc:'2.0',id,result:{content,isError:false}};
    }catch(error){
     return {jsonrpc:'2.0',id,result:{content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true}};
+   }finally{
+    clearTimeout(timer);
+    if(this.openCalls.get(id)===call)this.openCalls.delete(id);
    }
   }
   if(id!==undefined)return {jsonrpc:'2.0',id,error:{code:-32601,message:'Method not found.'}};

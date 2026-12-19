@@ -8,6 +8,9 @@ import {pdfSelectionChipLabel,type SelectionItem} from './pdf-selection';
 export const CHAT_RETENTION_DAYS:readonly number[]=[0,7,14,30,60,90,180,365];
 export type DiffView='highlights'|'none'|'split';
 export type UpkeepInboxMode='root'|'untagged'|'folder';
+export const UPKEEP_SCAN_IDS=['duplicateTitles','stubNotes','missingProperties','missingEmbeds','unusedAttachments','largeNotes','staleTasks','tagHygiene','deadAnchors','folderIssues'] as const;
+export type UpkeepScanId=typeof UPKEEP_SCAN_IDS[number];
+export const DEFAULT_UPKEEP_SCANS:Record<UpkeepScanId,boolean>=Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,true])) as Record<UpkeepScanId,boolean>;
 export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
 export interface ButlerSettings {
@@ -24,6 +27,8 @@ export interface ButlerSettings {
  tagSuggestions:boolean;
  riskyEditWarning:boolean;
  vaultUpkeep:boolean;
+ upkeepCollapsed:boolean;
+ upkeepScans:Record<UpkeepScanId,boolean>;
  upkeepInbox:UpkeepInboxMode;
  upkeepInboxFolder:string;
  upkeepLastRun:number;
@@ -93,6 +98,8 @@ export const DEFAULTS:ButlerSettings={
  tagSuggestions:true,
  riskyEditWarning:true,
  vaultUpkeep:false,
+ upkeepCollapsed:false,
+ upkeepScans:{...DEFAULT_UPKEEP_SCANS},
  upkeepInbox:'root',
  upkeepInboxFolder:'',
  upkeepLastRun:0,
@@ -172,6 +179,8 @@ export function migrateSettings(value:unknown):ButlerSettings{
   tagSuggestions:data.tagSuggestions!==false,
   riskyEditWarning:data.riskyEditWarning!==false,
   vaultUpkeep:data.vaultUpkeep===true,
+ upkeepCollapsed:data.upkeepCollapsed===true,
+  upkeepScans:(()=>{const raw=record(data.upkeepScans);return Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,raw[id]!==false])) as Record<UpkeepScanId,boolean>;})(),
   upkeepInbox:data.upkeepInbox==='untagged'||data.upkeepInbox==='folder'?data.upkeepInbox:'root',
   upkeepInboxFolder:string('upkeepInboxFolder').trim().replace(/^\/+|\/+$/g,''),
   upkeepLastRun:typeof data.upkeepLastRun==='number'&&Number.isFinite(data.upkeepLastRun)&&data.upkeepLastRun>0?data.upkeepLastRun:0,

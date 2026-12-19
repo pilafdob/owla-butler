@@ -252,3 +252,9 @@ test('task-fit notes follow model families, so new versions keep their guidance'
  assert.match(geminiTaskFit(m('gemini-4-carbon','Gemini 4 Carbon')),/Deepest/);
  assert.match(geminiTaskFit(m('claude-sonnet-5-5','Claude Sonnet 5.5 (thinking)')),/Balanced cost and capability.*separate quota/);
 });
+
+test('upkeep report characters count even when the active note fills its estimate cap',()=>{
+ const input={prompt:'/upkeep',activeNoteText:'a'.repeat(24000),attachments:[],selections:[],recentMessages:[],previousImages:0,previousPdfs:0,webSearch:false};
+ const before=buildRoutingContext(input),after=buildRoutingContext({...input,additionalContextChars:3500});
+ assert.equal(after.estimatedTokens,(before.estimatedTokens??0)+1000);
+});

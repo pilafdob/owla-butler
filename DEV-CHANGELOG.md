@@ -6,6 +6,15 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.3
+
+This prerelease includes the guided upkeep review from PR #69. In live Mac tests, Codex, Claude Code, Gemini and OpenCode opened question cards. Gemini Carbon stopped waiting for an answer after about three minutes in one test. Hermes could not reach a working model during testing. The Windows desktop interface still needs live testing.
+
+- Turn on Vault upkeep and choose **Run /upkeep** to work through findings with a model. Review the answers together before sending them. You can skip a card, stop the reply, and review proposed edits separately. Automatic selection keeps the same model while it remains available and compatible.
+- Highlight requests now tell OWLA to mark existing words in place, including in tables.
+- Retry and edited messages keep their attachments after Stop. OWLA checks replayed text against the model window and keeps the next draft separate during a usage check. Stop also works while a provider connects.
+- Developer mode lists `ask_user_questions` calls in the Markdown report. The local JSON export can include questions and answers. Check it before sharing.
+
 ### 5.0.0-dev.2
 
 A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC` (pull requests #63 to #68), with the Developer-Prerelease dev features on top. `main` stays at 4.0.0. Changes since `5.0.0-dev` (details in the "Since 5.0.0-dev" part of the 5.0.0 entry in `CHANGELOG.md`):
