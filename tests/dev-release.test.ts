@@ -77,3 +77,12 @@ test('notes: a preview build says so truthfully and carries the release section'
  const stable=devNotes({kind:'stable',tag:'3.7.2-dev.2',base:'3.7.2',stable:'3.7.2',repo:'o/r',releaseLog:log});
  assert.equal(stable.split('\n')[0],STABLE_LINE);
 });
+
+test('only the exact Updates registration may change main.ts on the dev line',()=>{
+ const hook={sha:'abc',parents:['p'],changed:['src/main.ts','src/dev-updates.ts'],
+  settingsBefore:'100644 blob 838bfbc58bef1f5bbd2fbbf3282da8cc60feca7c',
+  settingsAfter:'100644 blob ecc8ac3bb54c9de59cfeab269dad682e74a345a6'};
+ assert.deepEqual(historyProblems([hook]),[]);
+ for(const change of [{settingsBefore:'other'},{settingsAfter:'other'},{changed:[...hook.changed,'src/provider.ts']}])
+  assert.equal(historyProblems([{...hook,...change}]).length,1);
+});

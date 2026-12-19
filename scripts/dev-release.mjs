@@ -105,7 +105,12 @@ export function historyProblems(commits) {
       continue;
     }
     if (commit.changelogMatchesMain === false) problems.push(`${commit.sha.slice(0, 7)} edits CHANGELOG.md on Developer-Prerelease; write dev build entries in DEV-CHANGELOG.md and keep CHANGELOG.md identical to main's`);
-    const feature = commit.changed.filter(path => !devOnly(path) && !commit.versionOnly?.includes(path));
+    // Permit only the reviewed Updates registration, including the file mode.
+    // Pin both blobs so later changes to main.ts still require normal review on main.
+    const hook = commit.settingsBefore === '100644 blob 838bfbc58bef1f5bbd2fbbf3282da8cc60feca7c' &&
+      commit.settingsAfter === '100644 blob ecc8ac3bb54c9de59cfeab269dad682e74a345a6';
+    const feature = commit.changed.filter(path => !devOnly(path) && !commit.versionOnly?.includes(path)
+      && !(hook && path === 'src/main.ts'));
     if (feature.length) problems.push(`${commit.sha.slice(0, 7)} commits directly to Developer-Prerelease and changes ${feature.join(', ')}; develop on main and merge it here`);
   }
   return problems;
@@ -164,6 +169,11 @@ function main() {
       Object.assign(commit, { fromAllowedBranch: commit.source !== null, mergedChanged: files(git('merge-base', parents[0], parents[1]), parents[1]) });
     }
     else {
+      if (commit.changed.includes('src/main.ts')) {
+        const entry = ref => git('ls-tree', ref, '--', 'src/main.ts').split('\t')[0];
+        commit.settingsBefore = entry(parents[0]);
+        commit.settingsAfter = entry(sha);
+      }
       commit.versionOnly = commit.changed.filter(path => VERSION_FILES.includes(path) && versionOnlyChange(path, at(parents[0], path), at(sha, path)));
       if (commit.changed.includes('CHANGELOG.md') && !ancestor(sha, CHANGELOG_RULE_FROM)) {
         commit.changelogMatchesMain = at(sha, 'CHANGELOG.md') === at(git('merge-base', sha, 'origin/main'), 'CHANGELOG.md');

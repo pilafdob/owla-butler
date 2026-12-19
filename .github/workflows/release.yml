@@ -41,6 +41,17 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run guard:test
+      - name: Identify the exact developer build
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { parseDevTag } from './scripts/dev-release.mjs';
+          const tag = process.env.RELEASE_TAG;
+          if (!parseDevTag(tag)) throw Error('Invalid developer tag');
+          writeFileSync('src/dev-build.ts', 'export const devTag:string = ' + JSON.stringify(tag) + ';\n');
+          JS
       - run: npm run build
       - run: npm run check:release
       - name: Package direct-install distribution

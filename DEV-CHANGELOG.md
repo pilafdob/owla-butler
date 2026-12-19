@@ -6,6 +6,10 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### Unreleased
+
+- Switch between published developer builds from Settings → Updates. OWLA checks GitHub when the tab opens, verifies the three release assets and reloads after confirmation. Active work blocks installation.
+
 ### 5.0.0-dev.3
 
 This prerelease includes the guided upkeep review from PR #69. In live Mac tests, Codex, Claude Code, Gemini and OpenCode opened question cards. Gemini Carbon stopped waiting for an answer after about three minutes in one test. Hermes could not reach a working model during testing. The Windows desktop interface still needs live testing.
