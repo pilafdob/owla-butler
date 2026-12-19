@@ -1,3 +1,4 @@
+import {HIGHLIGHT} from './highlight';
 import references from '../assets/reference-pack.json';
 export const REFERENCE_NAMES=Object.keys(references);
 export function readReference(name:string,offset=0):string{
@@ -49,6 +50,7 @@ export function skillDefinitions():SkillDefinition[]{
 // "formatting"/"formatier" request stays with the native syntax guide, while
 // "improve the formatting" means the visual guide).
 export function guideRequested(request:string):boolean{
+ if(HIGHLIGHT.test(request))return false;
  const r=request.toLowerCase();
  if(/professional|professionel/.test(r))return true;
  if(/\blayout\b|side by side|next to each other|beside each other|nebeneinander|\b(darstellung|aussehen|optik|erscheinungsbild)\b/.test(r))return true;
@@ -60,9 +62,10 @@ export function guideRequested(request:string):boolean{
 }
 
 export function taskReference(request:string):{name:string;text:string}|null{
+ if(HIGHLIGHT.test(request))return {name:'owla-formatting',text:readReference('owla-formatting')};
  if(/\b(mermaid|diagrams?|flowcharts?|graphs?|sequence diagram|timelines?|diagramm|flussdiagramm)\b/i.test(request))return {name:'owla-mermaid',text:readReference('owla-mermaid')};
  if(guideRequested(request))return {name:'owla-obsidian-guide',text:readReference('owla-obsidian-guide')};
- if(/highlight|formatting|formatier|markier/i.test(request))return {name:'owla-formatting',text:readReference('owla-formatting')};
+ if(/highlight|formatting|formatier/i.test(request))return {name:'owla-formatting',text:readReference('owla-formatting')};
  if(/latex|math|equation|solve|algebra|gleichung|\\frac|\$/.test(request.toLowerCase())){const doc=(references as Record<string,string>)['obsidian-markdown'];const section=doc.split('## Math (LaTeX)')[1]?.split('\n## ')[0]??'';return {name:'obsidian-markdown / Math',text:section.trim().slice(0,500)};}
  if(/frontmatter|yaml|properties|wikilink|callout/.test(request.toLowerCase()))return {name:'obsidian-markdown',text:readReference('obsidian-markdown',0).slice(0,650)};
  return null;

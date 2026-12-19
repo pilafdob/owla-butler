@@ -109,7 +109,7 @@ function priceTier(model:ProviderModel):number{
  return output>30?4:output>12?3:output>4?2:1;
 }
 
-function opencodeProfile(model:ProviderModel):ModelProfile{
+function opencodeProfile(model:ProviderModel,upkeep:boolean):ModelProfile{
  const text=model.id+' '+model.displayName;
  const light=/flash|lightning|small|mini|nano|lite/i.test(text);
  // OpenCode carries models from every provider connected in the terminal app,
@@ -119,12 +119,13 @@ function opencodeProfile(model:ProviderModel):ModelProfile{
  const nativeOpenai=/\bgpt\b|openai/i.test(text)?CODEX.find(rule=>rule.match.test(text))?.profile:undefined;
  const nativeClaude=/claude/i.test(text)?CLAUDE.find(rule=>rule.match.test(text))?.profile:undefined;
  const native=nativeClaude??nativeOpenai;
+ // Only the explicit upkeep presets opt into these families. General Auto keeps its conservative proxy ratings.
  if(native){
   const strong=new Set<TaskKind>(native.strong);
   if(model.inputModalities?.includes('image'))strong.add('vision');
   if((model.context??0)>=1_000_000)strong.add('synthesis');
   if(light)strong.add('lookup');
-  return {cost:priceTier(model),capability:native.capability,strong:[...strong],weak:[...native.weak,'edit','organisation']};
+  return {cost:priceTier(model),capability:native.capability,strong:[...strong],weak:upkeep&&!light&&native.capability>=4?[...native.weak]:[...native.weak,'edit','organisation']};
  }
  const family=OPEN_FAMILIES.find(([pattern])=>pattern.test(text))?.[1];
  const strong=new Set<TaskKind>(family??[]);
@@ -138,13 +139,13 @@ function opencodeProfile(model:ProviderModel):ModelProfile{
   cost:priceTier(model),
   capability:family&&!light?3:inferredCapability(model,light),
   strong:[...strong],
-  // Tool-driven work through OWLA is unproven on these models.
-  weak:[...(light?['reasoning','synthesis','research'] as TaskKind[]:[]),'edit','organisation'],
+  // Keep light variants and unproven families out of tool-driven upkeep.
+  weak:upkeep&&!light&&/kimi/i.test(text)?[]:[...(light?['reasoning','synthesis','research'] as TaskKind[]:[]),'edit','organisation'],
  };
 }
 
-export function modelProfile(provider:ProviderId,model:ProviderModel):ModelProfile{
- if(provider==='opencode'||provider==='hermes')return opencodeProfile(model);
+export function modelProfile(provider:ProviderId,model:ProviderModel,upkeep=false):ModelProfile{
+ if(provider==='opencode'||provider==='hermes')return opencodeProfile(model,upkeep);
  const text=model.id+' '+model.displayName;
  const rules=provider==='claude'||(provider==='gemini'&&/claude/i.test(text))?CLAUDE:provider==='gemini'?GEMINI:CODEX;
  return rules.find(rule=>rule.match.test(text))?.profile
