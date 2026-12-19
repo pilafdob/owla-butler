@@ -19,6 +19,7 @@ import {randomUUID} from 'node:crypto';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout} from 'node:timers';
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
 import {runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {SYSTEM_CONTEXT_FALLBACK,startSystemContextProbe,systemContext} from './siri-context';
 import {LIMIT_ERROR,type ProviderExhaustion} from './exhaustion';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolSpec} from './provider';
 import type {UsageSnapshot} from './usage';
@@ -32,12 +33,11 @@ const MAX_TOOL_ROUNDS=50;
 const REST_MS=90_000;
 /** Context windows. Apple does not publish them; the PCC figure is an estimate that has not been measured. */
 const PCC_CONTEXT=32_768;
-const SYSTEM_CONTEXT=4_096;
 const EFFORTS=[{reasoningEffort:'default',description:'Apple chooses'}];
 
 export const SIRI_MODELS:ProviderModel[]=[
  {id:'pcc',model:'pcc',displayName:'Siri AI · Private Cloud Compute',description:'Apple Foundation Model on Private Cloud Compute. Uses your Apple Account’s usage limits.',isDefault:true,defaultReasoningEffort:'default',supportedReasoningEfforts:EFFORTS,inputModalities:['text'],context:PCC_CONTEXT},
- {id:'system',model:'system',displayName:'Apple on-device model',description:'Apple Foundation Model on this Mac. No usage limits, small context window.',isDefault:false,defaultReasoningEffort:'default',supportedReasoningEfforts:EFFORTS,inputModalities:['text'],context:SYSTEM_CONTEXT},
+ {id:'system',model:'system',displayName:'Apple on-device model',description:'Apple Foundation Model on this Mac. No usage limits, small context window.',isDefault:false,defaultReasoningEffort:'default',supportedReasoningEfforts:EFFORTS,inputModalities:['text'],get context(){return systemContext().size;}},
 ];
 
 /** Siri AI needs macOS 27 (Darwin 27) and Apple's `fm` tool. Never offered on Windows or Linux. */
@@ -99,13 +99,14 @@ export const ON_DEVICE_TOOL_RESULT=1_500;
  * shortened, and results from earlier rounds are replaced by a one-line note
  * once the model has moved on. Private Cloud Compute keeps full results.
  */
-export function compactTranscript(messages:{role:string;content?:unknown}[],model:string):void{
+export function compactTranscript(messages:{role:string;content?:unknown}[],model:string,context=SYSTEM_CONTEXT_FALLBACK):void{
  if(model!=='system')return;
+ const limit=Math.floor(ON_DEVICE_TOOL_RESULT*context/SYSTEM_CONTEXT_FALLBACK);
  const lastAssistant=messages.map(message=>message.role).lastIndexOf('assistant');
  messages.forEach((message,index)=>{
   if(message.role!=='tool'||typeof message.content!=='string')return;
   if(index<lastAssistant)message.content='[Earlier tool result omitted to fit the on-device model. Call the tool again if you still need it.]';
-  else if(message.content.length>ON_DEVICE_TOOL_RESULT)message.content=message.content.slice(0,ON_DEVICE_TOOL_RESULT)+'\n[Result shortened for the on-device model. Read a specific heading or offset for more.]';
+  else if(message.content.length>limit)message.content=message.content.slice(0,limit)+'\n[Result shortened for the on-device model. Read a specific heading or offset for more.]';
  });
 }
 /** A quota or rate-limit error from Private Cloud Compute. */
@@ -239,6 +240,7 @@ export class SiriBridge implements ProviderBridge{
  }
  async connect(executable:string):Promise<void>{
   if(!siriSupported())throw Error('Siri AI needs macOS 27 or newer with Apple Intelligence turned on.');
+  void startSystemContextProbe();
   if(this.child&&this.models.length)return;
   if(this.starting)return this.starting;
   this.executable=executable||FM_EXECUTABLE;
@@ -307,13 +309,14 @@ export class SiriBridge implements ProviderBridge{
   if(!model)throw Error('Siri AI: no Apple Foundation Model is available.');
   const messages:{role:string;content?:unknown;[key:string]:unknown}[]=[{role:'system',content:options.instructions},{role:'user',content:options.text}];
   if(options.images.length)options.onActivity('Siri AI does not read images; the attached images were not sent.');
+  const context=model.context??SYSTEM_CONTEXT_FALLBACK;
   const offered=chatTools(options.tools,model.id);
   const tools=offered.length?offered:undefined;
   let answer='';
   try{
    for(let round=0;round<=MAX_TOOL_ROUNDS;round++){
     const reader=new ChatStreamReader(delta=>{answer+=delta;options.onText(delta);});
-    await this.http('POST','/v1/chat/completions',{model:model.id,stream:true,messages,...(tools?{tools}:{})},600_000,chunk=>reader.push(chunk),options.signal);
+    await this.http('POST','/v1/chat/completions',{model:model.id,stream:true,messages,...(tools?{tools}:{}),...(options.maxOutputTokens===undefined?{}:{max_completion_tokens:options.maxOutputTokens})},600_000,chunk=>reader.push(chunk),options.signal);
     reader.push('\n');
     const calls=[...reader.calls.values()].filter(call=>call.name);
     if(!calls.length)break;
@@ -333,9 +336,11 @@ export class SiriBridge implements ProviderBridge{
      }
      messages.push({role:'tool',tool_call_id:call.id||'call_'+round+'_'+index,content});
     }
-    compactTranscript(messages,model.id);
+    compactTranscript(messages,model.id,context);
    }
   }catch(error){
+   const detail=error instanceof Error?error.message:String(error);
+   if(model.id==='system'&&context>SYSTEM_CONTEXT_FALLBACK&&SIRI_CONTEXT_ERROR.test(detail)&&/exceed/i.test(detail))systemContext().size=SYSTEM_CONTEXT_FALLBACK;
    const limit=siriExhaustion(error);
    if(limit)this.exhaustion=limit;
    throw Error(friendlySiriError(error));

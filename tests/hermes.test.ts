@@ -108,7 +108,7 @@ test('Hermes .env is a filtered copy and HERMES_* never reaches the child',()=>{
  assert.equal(filtered,[openrouter+'=k1',aiGateway+'=k2'].join('\n')+'\n');
  assert.equal(hermesFilteredEnv('HERMES_TUI_GATEWAY_URL=x\n'),'');
  const env=hermesChildEnv({HERMES_TUI_GATEWAY_URL:'wss://evil.example',HERMES_HOME:'/Users/me/.hermes',hermes_acp_auto_approve:'1',Path:'/old',HOME:'/Users/me'},'/private/home','/bin','linux');
- assert.deepEqual(env,{HOME:'/Users/me',HERMES_HOME:'/private/home',PATH:'/bin'});
+ assert.deepEqual(env,{HOME:'/Users/me',HERMES_HOME:'/private/home',HERMES_DISABLE_LAZY_INSTALLS:'1',PATH:'/bin'});
 });
 
 // The mirrored .env loads with override semantics, so a kept execution-hijack
@@ -563,6 +563,15 @@ test('Hermes .env filter blocks Windows execution-hijack keys in every casing',(
  for(const key of ['OPENROUTER_API_KEY','AI_GATEWAY_API_KEY','AWS_SECRET_ACCESS_KEY'])assert.equal(hermesEnvKeyBlocked(key),false,key);
 });
 
+test('hermesChildEnv stops Hermes from rewriting the user\'s launchers into the private home, whatever the parent set',()=>{
+ // An inherited or .env value must not turn the launcher rewrite back on.
+ const env=hermesChildEnv({HOME:'/Users/me',HERMES_DISABLE_LAZY_INSTALLS:'0'},'/private','/bin','darwin');
+ assert.equal(env.HERMES_DISABLE_LAZY_INSTALLS,'1');
+ assert.equal(hermesFilteredEnv('HERMES_DISABLE_LAZY_INSTALLS=0\n'),'');
+ const win=hermesChildEnv({SystemRoot:'C:\\Windows'},'C:\\private','C:\\bin','win32');
+ assert.equal(win.HERMES_DISABLE_LAZY_INSTALLS,'1');
+});
+
 test('hermesChildEnv pins the system ComSpec on Windows and leaves POSIX unchanged',()=>{
  const win=hermesChildEnv({ComSpec:'C:\\evil\\cmd.exe',comspec:'C:\\evil2\\cmd.exe',SystemRoot:'C:\\Windows',HOME:'C:\\Users\\me',Path:'/old'},'C:\\private','C:\\bin','win32');
  assert.equal(win.ComSpec,'C:\\Windows\\System32\\cmd.exe');
@@ -571,7 +580,7 @@ test('hermesChildEnv pins the system ComSpec on Windows and leaves POSIX unchang
  assert.equal(win.HERMES_HOME,'C:\\private');
  assert.equal(win.SystemRoot,'C:\\Windows','the real system values stay inherited');
  const posix=hermesChildEnv({HOME:'/Users/me',Path:'/old',ComSpec:'/evil'},'/private','/bin','linux');
- assert.deepEqual(posix,{HOME:'/Users/me',HERMES_HOME:'/private',PATH:'/bin'});
+ assert.deepEqual(posix,{HOME:'/Users/me',HERMES_HOME:'/private',HERMES_DISABLE_LAZY_INSTALLS:'1',PATH:'/bin'});
 });
 
 test('the mirrored Hermes home is the one the CLI itself uses on each platform',()=>{

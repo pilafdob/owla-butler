@@ -87,6 +87,9 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   assert.equal(tools[0].name,'read_note');
   const skills=JSON.parse(readFileSync(join(workdir,'owla-skills.json'),'utf8'));
   assert.ok(skills.some((skill:{id:string})=>skill.id==='owla-formatting'));
+  const read=bridge.readUsage.bind(bridge);
+  let refresh!:()=>void;
+  bridge.readUsage=async timeout=>{await new Promise<void>(done=>{refresh=done;});return read(timeout);};
   const result=await bridge.run({
    executable,cwd:workdir,model:'opencode/free-model',effort:'low',instructions:'Read the note.',text:'Read Note.md',
    images:[],tools:[{type:'function',name:'read_note',description:'Read a note',inputSchema:{type:'object',properties:{path:{type:'string'}},required:['path']}}],
@@ -103,9 +106,13 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,'read_note');
   assert.deepEqual(calls[0].args,{path:'Note.md'});
+  assert.equal(bridge.running,true);
+  refresh();
+  for(const until=Date.now()+5000;!bridge.usage&&Date.now()<until;)await new Promise(done=>setTimeout(done,20));
   assert.ok(bridge.usage);
   assert.equal(bridge.usage?.rateLimitsByLimitId?.['opencode-go-rolling']?.primary?.usedPercent,12);
-  assert.equal((bridge as unknown as {child: unknown}).child,null);
+  bridge.disconnect();
+  assert.equal(bridge.running,false);
  }finally{
   bridge.disconnect();
    await (bridge as unknown as {closing:Promise<void>}).closing;

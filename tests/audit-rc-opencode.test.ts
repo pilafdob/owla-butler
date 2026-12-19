@@ -97,12 +97,12 @@ test('a startup crash surfaces the stderr cause promptly, not "cancelled" after 
 
 test('foreign and unscoped session events cannot stream text or settle the turn',{timeout:30000},async()=>{
  const {workdir,executable,cleanup}=setup('gate');
+ const bridge=new OpencodeBridge();
  try{
-  const bridge=new OpencodeBridge();
   const seen:string[]=[];
   const result=await bridge.run({executable,cwd:workdir,model:'opencode/m',effort:'default',instructions:'',text:'hi',images:[],web:false,
    signal:new AbortController().signal,onText:(delta)=>seen.push(delta),onActivity:()=>{},tools,tool:async()=>'x'});
   assert.equal(result.text,'mine','only this session’s deltas may reach the answer');
   assert.deepEqual(seen,['mine']);
- }finally{await cleanup();}
+ }finally{bridge.disconnect();await (bridge as unknown as {closing:Promise<void>}).closing;await cleanup();}
 });
