@@ -1,8 +1,9 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,chmodSync,readFileSync,existsSync,rmSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,chmodSync,readFileSync,existsSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {OpencodeBridge} from '../src/opencode';
+import {removeTempFolder} from './helpers/remove-temp';
 
 const FAKE_SERVER=`
 import {createServer} from 'node:http';
@@ -108,7 +109,7 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
  }finally{
   bridge.disconnect();
    await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true});
+  await removeTempFolder(root);
  }
 });
 
@@ -200,7 +201,7 @@ test('a model refused for its hosting region is explained once and dropped from 
  }finally{
   bridge.disconnect();
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true});
+  await removeTempFolder(root);
  }
 });
 
@@ -220,8 +221,8 @@ test('connect waits briefly while OpenCode 2.5 still answers with an empty model
   assert.deepEqual(bridge.models.map(model=>model.id),['opencode/free-model']);
  }finally{
   bridge.disconnect();
-  // On Windows the fake server, started through a .cmd shim, holds its session folder until it exits.
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});
+  // On Windows the fake server, started through a .cmd shim, can hold its session folder after cmd.exe exits.
+  await removeTempFolder(root);
  }
 });

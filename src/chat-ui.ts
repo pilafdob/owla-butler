@@ -74,7 +74,7 @@ function plainTitle(value:string){
  return value.slice(0,2000).replace(/!?\[\[([^\]]+)\]\]/g,(_,link:string)=>link.split('|').at(-1)??link)
   .replace(/!?\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*`~[\]]/g,'').replace(/_+/g,' ')
   .replace(/^\s*[#>/-]+\s*/gm,'').replace(/#+/g,'').replace(/\s+/g,' ').replace(/^[\s"'“‘]+|[\s"'”’]+$/g,'')
-  .replace(/^(?:title|user|assistant)\s*:\s*/i,'').replace(/^[“"'‘]+/,'');
+  .replace(/^(?:title|user|assistant|request|reply)\s*:\s*/i,'').replace(/^[“"'‘]+/,'');
 }
 function topic(value:string){
  return plainTitle(value).replace(/^(?:(?:hi|hello|hey|sure|of course|i am owla butler|i['’]m owla butler|please|(?:can|could|would) you)\b[\s,.!?:–—-]*)+/i,'')
@@ -109,9 +109,35 @@ export function autoChatTitle(messages:readonly TitleMessage[]):string{
  return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text)||'New chat discussion';
 }
 const TITLE_STOPWORDS=new Set(['the','and','for','with','from','into','about','that','this','what','which','how','why','when','where','who','your','you','are','was','were','can','could','would','should','will','please','make','give','tell','show','need','want','some','any','all','new','der','die','das','und','oder','mit','von','für','wie','ist','sind','bitte','eine','einen','einer']);
-/** Word stems a title can be checked against: four-letter prefixes, so "costs" matches "cost". */
-function titleStems(text:string){
- return new Set((plainTitle(text).toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).filter(word=>word.length>=3&&!TITLE_STOPWORDS.has(word)).map(word=>word.slice(0,4)));
+// Words a title may add without the chat using them: they frame the topic and name nothing in it.
+const TITLE_FRAMING=new Set(['overview','summary','question','questions','help','discussion','guide','idea','ideas','tip','tips','review','chat','request','topic','info','information','detail','details','explanation','analysis','basics','breakdown','comparison','options','steps','note','notes','übersicht','zusammenfassung','frage','fragen','hilfe','idee','ideen','tipps','erklärung','analyse','vergleich','notiz','notizen']);
+const TITLE_SUFFIXES=['ations','ation','ings','ing','ies','ied','ers','er','es','ed','ly','s','e','y'];
+/** A light stem, so "costs", "pricing" and "planning" match "cost", "price" and "plan" but "costume" does not match "cost". */
+function titleStem(word:string){
+ if(isNumber(word))return word;
+ const suffix=TITLE_SUFFIXES.find(end=>word.endsWith(end)&&word.length-end.length>=3);
+ const stem=suffix?word.slice(0,-suffix.length):word;
+ return /([^aeiou])\1$/.test(stem)&&stem.length>3?stem.slice(0,-1):stem;
+}
+const foldTitle=(text:string)=>text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'');
+const titleWords=(text:string)=>foldTitle(plainTitle(text)).match(/[\p{L}\p{N}]+/gu)??[];
+const TITLE_IGNORED=new Set([...TITLE_STOPWORDS,...TITLE_FRAMING].map(foldTitle));
+const isNumber=(word:string)=>/^\p{N}+$/u.test(word);
+/**
+ * Whether a suggested title names what the chat is about. The title model can invent a topic ("Monthly
+ * subscription price" for "What does the plan cost in total?"), and one shared word is not enough ("Monthly plan
+ * subscription price"). So every number in the title must occur in the chat, and most of its content words (stop words and
+ * framing words like "overview" aside) must match a word of the request or the reply.
+ */
+export function titleMatchesChat(title:string,user:string,reply:string){
+ const source=[...titleWords(user),...titleWords(reply)];
+ const numbers=new Set(source.filter(isNumber)),known=new Set(source.map(titleStem));
+ const words=titleWords(title);
+ if(words.some(word=>isNumber(word)&&!numbers.has(word)))return false;
+ const content=words.filter(word=>!isNumber(word)&&word.length>=3&&!TITLE_IGNORED.has(word));
+ if(!content.length)return false;
+ const grounded=content.filter(word=>known.has(titleStem(word))).length;
+ return grounded*2>content.length;
 }
 export function suggestedChatTitle(value:string,user:string,reply:string){
  const line=value.trim().split('\n')[0],text=topic(line);
@@ -120,11 +146,7 @@ export function suggestedChatTitle(value:string,user:string,reply:string){
  if(!text||/^owla(?: butler)?$/i.test(text)||(/\bowla butler\b/i.test(plainTitle(line))&&!/\bowla butler\b/i.test(plainTitle(user))))return '';
  const title=sentenceTitle(text);
  if(!title)return '';
- // The title model sees only the first request, so it can invent a topic ("Monthly subscription
- // price" for "What does the plan cost in total?"). Keep a title only when it shares a word
- // with the request or the reply.
- const known=new Set([...titleStems(user),...titleStems(reply)]);
- if(![...titleStems(title)].some(stem=>known.has(stem)))return '';
+ if(!titleMatchesChat(title,user,reply))return '';
  const key=title.toLowerCase();
  return plainTitle(reply).toLowerCase().includes(key)&&!plainTitle(user).toLowerCase().includes(key)?'':title;
 }
