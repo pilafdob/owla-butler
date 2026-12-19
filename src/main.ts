@@ -14,7 +14,7 @@ import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
-import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel} from './provider';
+import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
@@ -4768,7 +4768,8 @@ const settleReply=async(markdown:string)=>{
  while(true){
   const attemptInstructions=prefixToolNames(baseInstructions,provider);
   this.status.setText('');
-  turnStartMs=Date.now();turnStartedAt=turnStartMs;
+  // turnStartMs times this attempt for the routing history; turnStartedAt stays the send time the label promises.
+  turnStartMs=Date.now();
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
   let connecting=choosesProvider;
@@ -4867,7 +4868,9 @@ const settleReply=async(markdown:string)=>{
    if(connecting)autoOffers=autoOffers.filter(offer=>offer.provider!==provider);
    else this.butler.recordModelRefusal(provider,route.model,friendlyError(error));
    // Remembered across turns, so the next message does not try the same dead route first.
-   if(isAutoTurn&&!signal.aborted&&!toolsUsed&&!text.trim())this.butler.routeCooldowns.recordFailure(provider,route.model,friendlyError(error));
+   // Text that was only the provider's own error (StreamedFailure) counts as no reply.
+   const nothingUsable=!text.trim()||isStreamedFailure(error);
+   if(isAutoTurn&&!signal.aborted&&!toolsUsed&&nothingUsable)this.butler.routeCooldowns.recordFailure(provider,route.model,friendlyError(error));
    if(isAutoTurn&&autoTask){
     this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{
      provider,
@@ -4883,7 +4886,7 @@ const settleReply=async(markdown:string)=>{
    // another model: a refused plan, an empty balance, a full limit or an
    // unexplained error. Work that already used tools or streamed text is not
    // repeated, so nothing runs twice.
-   const retryable=isAuto&&!signal.aborted&&autoAttempts<MAX_AUTO_RETRIES&&!toolsUsed&&!text.trim();
+   const retryable=isAuto&&!signal.aborted&&autoAttempts<MAX_AUTO_RETRIES&&!toolsUsed&&nothingUsable;
    const failedModel=route.model,failureReason=(provider==='opencode'&&this.butler.opencodeFailure?.reason)?this.butler.opencodeFailure.reason:friendlyError(error).slice(0,160);
    let next:AutoRoute|null=null;
    if(retryable){
@@ -5018,7 +5021,7 @@ const settleReply=async(markdown:string)=>{
  const footer=answer.createDiv('owla-reply-footer');
   // Collapsing the activity and the status line above the reply must not move the reply text.
   this.keepScroll(content,this.followLatest,()=>{
- finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartMs,firstTextAt));
+ finalizeActivity(firstTextAt===null?0:thoughtSeconds(turnStartedAt,firstTextAt));
  disclosure.open=false;
  summary.setText('Sources & activity');
  for(const source of this.turnSources)this.renderTurnSource(disclosure,source);

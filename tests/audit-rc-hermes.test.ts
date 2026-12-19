@@ -7,7 +7,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {HermesBridge} from '../src/hermes';
-import type {ProviderRunOptions} from '../src/provider';
+import {isStreamedFailure,type ProviderRunOptions} from '../src/provider';
 
 const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 const readPid=(file:string):number|null=>{try{return Number(readFileSync(file,'utf8'))||null;}catch{return null;}};
@@ -192,7 +192,12 @@ test('a turn Hermes fails with admitted_turn_failed reports the streamed cause a
  const {folder,pidFile,wrapper,cleanup}=setup('limit');
  try{
   const bridge=bridgeFor(folder);
-  await assert.rejects(bridge.run(options(wrapper,folder,new AbortController().signal)),/429: OpenCode Go usage limit reached/);
+  await assert.rejects(bridge.run(options(wrapper,folder,new AbortController().signal)),error=>{
+   assert.match(String(error),/429: OpenCode Go usage limit reached/);
+   // The streamed text was only the error, so Automatic selection may retry on another model.
+   assert.equal(isStreamedFailure(error),true);
+   return true;
+  });
   assert.equal(bridge.exhaustion?.exhausted,true,'a usage limit must hold Hermes back for automatic selection');
   assert.ok(await waitDead(await waitPid(pidFile),6000));
  }finally{cleanup();}

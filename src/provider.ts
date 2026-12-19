@@ -144,3 +144,16 @@ export function prefixToolNames(text: string, provider: ProviderId): string {
   }
   return result;
 }
+
+/**
+ * A turn that failed after streaming only the provider's own error as reply
+ * text (Hermes reports a refused key or a 429 that way). Nothing usable was
+ * produced, so Automatic selection may retry it like a failure without text.
+ */
+export class StreamedFailure extends Error {
+  readonly streamedFailure = true;
+}
+/** True for a StreamedFailure, also across module copies. */
+export function isStreamedFailure(error: unknown): boolean {
+  return !!error && typeof error === 'object' && (error as { streamedFailure?: unknown }).streamedFailure === true;
+}

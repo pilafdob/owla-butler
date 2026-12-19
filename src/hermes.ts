@@ -5,7 +5,7 @@ import {createServer,IncomingMessage,Server} from 'node:http';
 import {homedir} from 'node:os';
 import {dirname,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {prefixToolNames,StreamedFailure,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot} from './usage';
@@ -1068,7 +1068,7 @@ export class HermesBridge implements ProviderBridge{
    // as reply text just before it. Surface that text as the error, so the user
    // reads the cause and the limit check below can see it.
    if(/^(?:admitted_turn_failed|internal error|hermes error\.)$/i.test(failure.message.trim())&&text.trim())
-    failure=new Error(redactErrorDetail(text.trim().slice(-1500)));
+    failure=new StreamedFailure(redactErrorDetail(text.trim().slice(-1500)));
    // Hermes reports plan limits only as errors. The limit holds Hermes back for
    // a while (OWLA retries it once the time passes); the same model can still
    // be served through another provider meanwhile.
