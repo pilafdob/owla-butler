@@ -459,3 +459,17 @@ test('session ids must be real UUIDs, not 36 dashes (F7)',()=>{
   assert.throws(()=>j.removeSession(root,'-'.repeat(36)),/Invalid developer session/);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('developer session exports answered, skipped and cancelled question calls',()=>{
+ const journal=new DevJournal();
+ journal.enabled=true;
+ const id=journal.startTurn(input('/upkeep'))!;
+ const results=[{answers:[{id:'q1',selected:['Leave']}]},{skipped:true},{cancelled:true}];
+ for(const result of results){
+  const index=journal.toolStart(id,'ask_user_questions',{questions:[{question:'Keep it?'}]})!;
+  journal.toolEnd(id,index,toolOutcome({result:JSON.stringify(result)}));
+ }
+ journal.endTurn(id,turnOutcome());
+ const calls=journal.exportSession({pluginVersion:'5',vaultName:'Test',history:[]})!.turns[0].toolCalls;
+ assert.deepEqual(calls.map(c=>[c.name,JSON.parse(c.result!)]),results.map(r=>['ask_user_questions',r]));
+});

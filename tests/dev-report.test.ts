@@ -367,3 +367,12 @@ test('redactSensitive covers JWT, AWS, Google, xoxe- and unquoted compound keys 
  }
  assert.ok(redactSensitive('the task-12345678 monkey-12345678 bearer of record').includes('task-12345678'),'prose survives');
 });
+
+test('interactive tool waits appear in Markdown without copying answers',()=>{
+ const call=makeCall({name:'ask_user_questions',result:'{"answers":[{"other":"private reply"}]}'});
+ const report=buildDiagnosticsReport(makeInput({journal:{chatId:'chat-1',turns:[makeTurn({toolCalls:[call]})],events:[]}}));
+ assert.equal(report.currentSession.turns[0].toolCalls[0].result,call.result);
+ const md=renderMarkdownReport(report);
+ assert.match(md,/ask_user_questions × 1/);
+ assert.doesNotMatch(md,/private reply/);
+});
