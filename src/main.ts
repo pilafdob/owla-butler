@@ -64,7 +64,7 @@ import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalid
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
-import {UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
+import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,hasUpkeepResults,templatesFolder,upkeepDue,type UpkeepResults} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -249,6 +249,7 @@ export default class Butler extends Plugin {
    templatesFolder:()=>templatesFolder(this.app),
    assist:request=>this.assist.run('vaultUpkeep',request),
    canRunModel:()=>{
+    if(!INBOX_FILING_ENABLED)return false;
     const engine=chooseSmartAssistEngine('vaultUpkeep',process.platform,!this.prefs.smartAssistProvider&&siriSupported(),this.prefs);
     if(!engine)return false;
     if(engine==='system')return true;
@@ -945,8 +946,9 @@ export default class Butler extends Plugin {
  validUpkeepResults():UpkeepResults|null{
   if(!this.upkeepResults)return null;
   const occupied=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)));
+  // Moves stored before filing was switched off must not offer a review.
   return filterExistingUpkeepResults(
-   this.upkeepResults,
+   INBOX_FILING_ENABLED?this.upkeepResults:{...this.upkeepResults,moves:[]},
    path=>!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
    path=>!occupied.has(foldPath(path)),
    this.prefs.excludedFolders
@@ -5678,7 +5680,7 @@ class ButlerSettingsTab extends PluginSettingTab {
        });
       });
      }},
-     {name:'Inbox',desc:'Which notes inbox filing checks.',visible:this.on('automatic',()=>prefs.vaultUpkeep),render:setting=>{
+     {name:'Inbox',desc:'Which notes inbox filing checks.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep),render:setting=>{
       setting.addDropdown(control=>{
        control.selectEl.setAttr('aria-label','Inbox');
        control.addOption('root','Vault root').addOption('untagged','Untagged notes in vault root').addOption('folder','Specific folder');
@@ -5688,7 +5690,7 @@ class ButlerSettingsTab extends PluginSettingTab {
        });
       });
      }},
-     {name:'Inbox folder',desc:'Vault-relative folder path to check for notes to file.',visible:this.on('automatic',()=>prefs.vaultUpkeep&&prefs.upkeepInbox==='folder'),render:setting=>{
+     {name:'Inbox folder',desc:'Vault-relative folder path to check for notes to file.',visible:this.on('automatic',()=>INBOX_FILING_ENABLED&&prefs.vaultUpkeep&&prefs.upkeepInbox==='folder'),render:setting=>{
       setting.addText(text=>text.setPlaceholder('Inbox').setValue(prefs.upkeepInboxFolder).onChange(async value=>{
        const path=value.trim().replace(/^\/+|\/+$/g,'');
        if(path&&!allowedPath(path,this.butler.prefs.excludedFolders,null)){text.inputEl.setAttr('aria-invalid','true');return;}

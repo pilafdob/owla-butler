@@ -5,6 +5,8 @@ import type {PathMove} from './organization';
 import {record} from './validation';
 import {queryGraph,type GraphSource} from './vault-graph';
 
+/** Inbox filing is off: on 60 real notes Siri on-device picked the right folder 8 times and word matching 14 (2026-12-19). Turn on again only with a method that scores well. */
+export const INBOX_FILING_ENABLED=false as boolean;
 export const UPKEEP_CHECK_DELAY_MS=60_000;
 export const UPKEEP_RECHECK_MS=6*3_600_000;
 export const INBOX_MIN_AGE_MS=10*60_000;
