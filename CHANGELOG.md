@@ -6,13 +6,21 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.4
+
+- **Vault search finds other word endings** in English and German: "invoice" finds "invoices", "Rechnung" finds "Rechnungen", "Haus" finds "Häuser". The exact word ranks above another ending, which ranks above a compound part. Irregular forms ("ran", "went"), three-letter German plurals ("Tag", "Tage") and synonyms are still not matched. On 65 synthetic questions (`scripts/search-eval.ts`), questions whose note uses another ending went from 8 to 32 of 32 found; the questions and the rules were written together. On a real vault of 465 notes the gain was small: searching for 150 notes by their title words with the title hidden put the right note in the top five 32 times instead of 30, and anywhere in the matches 48 times instead of 41, at 9.3 ms per search instead of 8.4 ms.
+- **Notes too large to search** (over 250 KB) are now named in the search result instead of being skipped silently.
+
 ### Since 5.0.0-dev.2
 
 - **Vault upkeep** (#69) adds ten optional checks for duplicate titles, short notes, missing properties, missing embeds, potentially unused attachments, large notes, stale tasks, inconsistent tags, broken heading or block links, and folder issues. The home section remembers whether you folded it. **Check now** scans locally. **Run /upkeep** sends a report to the selected assistant.
 - **Question cards** let you choose options or write an answer, go back, review the whole set and confirm. Skip dismisses the set. Stop ends the reply. Decisions and edit reviews are separate. Automatic selection keeps the upkeep model for compatible follow-ups and can switch if a model fails or becomes unavailable. Siri does not support this command.
 - **Highlighting** requests in English and German now direct the assistant to wrap existing terms in place, including in tables.
 - **Chat fixes** keep a new draft separate during usage checks, restore attachments after an interrupted Retry or edit, include replayed text in model selection and let Stop interrupt connection waits.
+- **Undo for moves.** An accepted batch of moves or renames has an **Undo move** button, and `/undo` covers it. It uses the same checks, journal and rollback as accepting. Unchanged notes get their exact original links back; notes edited since keep the newer text.
+- **Stop during setup.** Stop no longer waits for a provider that has connected but does not answer while it prepares the reply. Before, that could take up to 20 s per request with Codex, 30 s with Hermes and 60 s with Gemini.
 - OpenCode receives OWLA’s instructions with each request. Hermes allows up to an hour for question cards and limits ordinary tool calls to five minutes.
+- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute and a half after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
 
 ### Since 5.0.0-dev (5.0.0-dev.2)
 

@@ -10,6 +10,7 @@ import {
  jumpToStep,
  nextStep,
  prevStep,
+ questionDisplayText,
  selectOption,
  setOtherText,
  toAskRecord,
@@ -52,10 +53,10 @@ function populateSummary(root:HTMLElement,record:AskRecord):void{
  for(const item of record.questions){
   const row=list.createDiv('owla-question-summary-item');
   const qLine=row.createDiv('owla-question-summary-q');
-  if(item.header)qLine.createSpan({cls:'owla-question-chip',text:item.header});
-  qLine.createSpan({text:item.question});
+  if(item.header)qLine.createSpan({cls:'owla-question-chip',text:questionDisplayText(item.header)});
+  qLine.createSpan({text:questionDisplayText(item.question)});
   if(record.status==='answered'){
-   const answer=formatAnswerSummary(item.selected,item.other);
+   const answer=formatAnswerSummary(item.selected.map(questionDisplayText),item.other);
    if(answer)row.createDiv({cls:'owla-question-summary-a',text:answer});
   }
  }
@@ -156,7 +157,7 @@ export class QuestionCard{
    return;
   }
   const q=currentQuestion(this.state);
-  if(q)this.live.textContent='Question '+(this.state.step+1)+' of '+total+': '+q.question;
+  if(q)this.live.textContent='Question '+(this.state.step+1)+' of '+total+': '+questionDisplayText(q.question);
  }
 
  private updateRovingTabindex():void{
@@ -205,13 +206,13 @@ export class QuestionCard{
 
   const header=this.body.createDiv('owla-question-header');
   const meta=header.createDiv('owla-question-meta');
-  if(q.header)meta.createSpan({cls:'owla-question-chip',text:q.header});
+  if(q.header)meta.createSpan({cls:'owla-question-chip',text:questionDisplayText(q.header)});
   meta.createSpan({cls:'owla-question-progress',text:(this.state.step+1)+' of '+total});
   const skipBtn=header.createEl('button',{cls:'owla-question-skip',text:'Skip',attr:{type:'button','aria-label':'Skip questions'}});
   const onSkip=()=>this.skip();
   skipBtn.addEventListener('click',onSkip);
 
-  this.body.createDiv({cls:'owla-question-text',text:q.question,attr:{id:this.headingId}});
+  this.body.createDiv({cls:'owla-question-text',text:questionDisplayText(q.question),attr:{id:this.headingId}});
 
   const group=this.body.createDiv({cls:'owla-question-options',attr:{role:q.multiSelect?'group':'radiogroup','aria-labelledby':this.headingId}});
   const cleanups:(()=>void)[]=[()=>skipBtn.removeEventListener('click',onSkip)];
@@ -229,8 +230,8 @@ export class QuestionCard{
    });
    btn.createSpan({cls:'owla-question-indicator'+(q.multiSelect?' is-multi':''),attr:{'aria-hidden':'true'}});
    const copy=btn.createSpan('owla-question-option-copy');
-   copy.createSpan({cls:'owla-question-option-label',text:opt.label});
-   if(opt.description)copy.createSpan({cls:'owla-question-option-desc',text:opt.description});
+   copy.createSpan({cls:'owla-question-option-label',text:questionDisplayText(opt.label)});
+   if(opt.description)copy.createSpan({cls:'owla-question-option-desc',text:questionDisplayText(opt.description)});
    btn.createSpan({cls:'owla-question-key',text:String(index+1),attr:{'aria-hidden':'true'}});
    const onClick=()=>this.chooseOption(index,true);
    btn.addEventListener('click',onClick);
@@ -296,9 +297,9 @@ export class QuestionCard{
    const draft=this.state.drafts[index];
    const btn=list.createEl('button',{cls:'owla-question-review-item',attr:{type:'button'}});
    const qLine=btn.createDiv('owla-question-review-q');
-   if(q.header)qLine.createSpan({cls:'owla-question-chip',text:q.header});
-   qLine.createSpan({text:q.question});
-   btn.createDiv({cls:'owla-question-review-a',text:formatAnswerSummary(draft.selected,draft.other)||'No answer'});
+   if(q.header)qLine.createSpan({cls:'owla-question-chip',text:questionDisplayText(q.header)});
+   qLine.createSpan({text:questionDisplayText(q.question)});
+   btn.createDiv({cls:'owla-question-review-a',text:formatAnswerSummary(draft.selected.map(questionDisplayText),draft.other)||'No answer'});
    const onJump=()=>this.jump(index);
    btn.addEventListener('click',onJump);
    cleanups.push(()=>btn.removeEventListener('click',onJump));
