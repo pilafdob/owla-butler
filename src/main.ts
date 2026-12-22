@@ -3427,7 +3427,7 @@ export class ButlerView extends ItemView {
    if(folder&&(!this.butler.allowedVaultFile(folder)||!scope))throw Error('Choose an allowed vault folder.');
    const prefix=scope?scope.path+'/':'';
    const found:{path:string;score:number}[]=[];
-   const scanned=new Map<string,string>();
+   const scanned=new Map<string,string>(),tooLarge:string[]=[];
    const files=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>(!prefix||f.path.startsWith(prefix))&&this.butler.allowedNote(f.path)));
    const openText=new Map<string,string>();
    for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,view.editor.getValue());}
@@ -3436,7 +3436,7 @@ export class ButlerView extends ItemView {
     while(queue.length){
      if(this.controller?.signal.aborted)throw Error('Stopped.');
      const file=queue.shift()!;
-     if(file.stat.size>250000)continue;
+     if(file.stat.size>250000){if(!isExcalidrawPath(file.path))tooLarge.push(file.path);continue;}
      const text=noteText(openText.has(file.path)?openText.get(file.path)!:await this.app.vault.cachedRead(file));
      const score=searchScore(file.path,text,query);
      if(score>0){found.push({path:file.path,score});scanned.set(file.path,text);}
@@ -3457,7 +3457,9 @@ export class ButlerView extends ItemView {
     const sourceText=isExcalidrawText(text)?'[This file is an Excalidraw drawing. Use read_excalidraw (visual=true to see it) instead.]':clip(text,750);
     sources.push({path:result.path,content:sourceText});
    }
-   return JSON.stringify({matches:found.map(f=>f.path),sources,note:'Top matches were read automatically. Source text may be shortened. Read a specific note for a longer passage.'});
+   // A missing match must not read as "not in the vault" when a note was never searched. Notes whose path fits come first.
+   const skipped=tooLarge.map(path=>({path,score:searchScore(path,'',query)})).sort((a,b)=>b.score-a.score);
+   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. Read a specific note for a longer passage.'});
   }
   if(name==='read_canvas'||name==='read_base'||name==='read_excalidraw'){
    const kind=name==='read_canvas'?'canvas':name==='read_base'?'base':'excalidraw';

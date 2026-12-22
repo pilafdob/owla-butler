@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {compoundSubwordHits,searchScore} from '../src/search';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {compoundSubwordHits,endingHits,searchScore} from '../src/search';import {evaluate} from '../scripts/search-eval';
 test('exact note name outranks incidental generic mentions',()=>assert.ok(searchScore('OWLA Butler Test/Related Note.md','Use the same operation.','Related Note')>searchScore('Guide.md','Many related notes.','Related Note')));
 test('unrelated notes score zero and topical content remains searchable',()=>{assert.equal(searchScore('Travel.md','Train times','equation balancing'),0);assert.ok(searchScore('Math.md','Balance an equation','equation balancing')>0);});
 test('terms match on word boundaries, not substrings',()=>{assert.equal(searchScore('English/Future.md','Write a paragraph about your hopes.','graph'),0);assert.ok(searchScore('Math/Graphs.md','Plot the graph of f(x).','graph')>0);assert.equal(searchScore('Notes.md','The paragraph ends here.','function graph derivative integral parabel'),0);});
@@ -20,4 +20,20 @@ test('German compound fallback finds subwords in longer compounds without matchi
  assert.ok(tree>0,'Diagramm matches Baumdiagramme');
  assert.ok(exact>flow&&flow>tree,'exact path outranks compound path, which outranks compound body');
  assert.ok(searchScore('Schule/Physik/Kräfte.md','Kräfteparallelogramm zur Zerlegung.','Kräfte')>0);
+});
+
+test('a term finds its other English and German endings',()=>{
+ for(const [term,text] of [['invoice','invoices'],['invoices','invoice'],['story','stories'],['battery','batteries'],['planning','planned'],['scheduling','schedule'],['box','boxes'],['class','classes'],['rechnung','rechnungen'],['prüfungen','prüfung'],['haus','häuser'],['häuser','haus'],['buch','bücher'],['apfel','äpfel'],['garten','gärten'],['klasse','klassen'],['lehrerin','lehrerinnen'],['lehrerinnen','lehrerin']])assert.ok(endingHits(text,term)>0,term+' should find '+text);
+});
+test('ending matches do not join unrelated words',()=>{
+ for(const [term,text] of [['schule','schüler'],['schüler','schule'],['evening','even'],['news','new'],['organ','organisation'],['universe','university'],['leben','leber'],['haus','hausaufgabe'],['general','generation'],['note','not'],['rat','rate'],['graph','paragraph']])assert.equal(endingHits(text,term),0,term+' must not find '+text);
+});
+test('the exact word outranks another ending, which outranks a compound part',()=>{
+ for(const place of [(word:string)=>searchScore(word+'.md','','Rechnung'),(word:string)=>searchScore('A.md',word,'Rechnung')]){
+  assert.ok(place('Rechnung')>place('Rechnungen'));assert.ok(place('Rechnungen')>place('Stromrechnungen'));assert.ok(place('Stromrechnungen')>0);
+ }
+});
+test('the scored search questions keep their level',()=>{
+ const rows=evaluate(),share=(kind:string)=>rows.filter(row=>row.kind===kind&&(row.answer?row.top.includes(row.answer):!row.top.length)).length;
+ assert.equal(share('exact'),15);assert.ok(share('ending')>=30);assert.equal(share('compound'),4);assert.ok(share('none')>=9);
 });
