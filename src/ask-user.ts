@@ -142,6 +142,12 @@ export function formatAnswerSummary(selected:readonly string[],other?:string):st
  return parts.join(' · ');
 }
 
+/** Questions are shown as plain text: a model's wikilink brackets and code ticks would only be noise. */
+export function questionDisplayText(text:string):string{
+ return text.replace(/!?\[\[([^[\]\n]+)\]\]/g,(_,link:string)=>/\|([^|]*\S[^|]*)$/.exec(link)?.[1].trim()??link)
+  .replace(/`([^`\n]+)`/g,'$1');
+}
+
 /** Formats saved question records as a compact bounded block for model replay. */
 export function formatAskReplay(records:readonly AskRecord[],maxChars=MAX_ASK_REPLAY):string{
  if(!records.length||maxChars<=0)return '';

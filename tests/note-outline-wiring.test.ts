@@ -187,3 +187,9 @@ test('propose_outline keeps the top-title guard of propose_edit',async()=>{
  const ok=await view.tool('propose_outline',{path:'Notes/A.md',op:'rename',heading:'Sub',title:'Part',reason:'r'},log,batches);
  assert.match(ok,/Outline change queued/);
 });
+
+test('a deletion must name the changes it depends on, so unrelated ones cannot block it',()=>{
+ const spec=makeButler().buildToolSpecs().specs.find((item:any)=>item.name==='propose_deletion');
+ assert.deepEqual(spec.inputSchema.required,['path','reason','requires']);
+ assert.match(spec.description,/\[\] when the deletion stands on its own/);
+});

@@ -18,6 +18,7 @@ import {
  jumpToStep,
  nextStep,
  prevStep,
+ questionDisplayText,
  selectOption,
  setOtherText,
  toAskRecord,
@@ -196,4 +197,10 @@ test('card state model handles single-select, multi-select, other cap, review st
  const answeredSingle=nextStep(selectOption(single,0));
  assert.equal(isReviewStep(answeredSingle),true);
  assert.deepEqual(buildAnswers(answeredSingle),[{id:'q1',question:'Which format do you prefer?',selected:['Markdown']}]);
+});
+
+test('question text is shown without wikilink brackets and code ticks',()=>{
+ assert.equal(questionDisplayText('What about [[Archive/Quick thought.md]] and `serves`?'),'What about Archive/Quick thought.md and serves?');
+ assert.equal(questionDisplayText('Link [[Biology/Mitosis|Mitosis]] or ![[oven.png]]'),'Link Mitosis or oven.png');
+ assert.equal(questionDisplayText('Table alias [[A\\|B]], empty alias [[A|]], open [[bracket'),'Table alias B, empty alias A|, open [[bracket');
 });
