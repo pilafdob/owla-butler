@@ -34,6 +34,54 @@ export function compoundSubwordHits(haystack:string,term:string):number{
  }
  return hits;
 }
+const UMLAUT:Record<string,string>={a:'ä',o:'ö',u:'ü'};
+const PLAIN:Record<string,string>={ä:'a',ö:'o',ü:'u'};
+const ENDING='(?:e|en|er|ern|es|em|n|nen|s|ens|ed|ing|[\'’]s)?';
+const endingCache=new Map<string,RegExp|null>();
+/** The part of a word that stays the same when its ending changes; at least four letters. */
+function stemOf(term:string):string{
+ for(const ending of ['innen','ern','en','er','es','em','ed','e','n','s'])if(term.endsWith(ending)&&term.length-ending.length>=4&&!(ending==='s'&&term.endsWith('ss'))&&!(ending==='n'&&term.endsWith('in')))return ending==='innen'?term.slice(0,-3):term.slice(0,-ending.length);
+ return term;
+}
+/** Changes the last vowel (or the a of "au") the way German umlaut plurals do: Haus, Häuser. */
+function swapVowel(word:string,map:Record<string,string>):string|null{
+ const at=/(?:[aä]u|[aeiouyäöü])[^aeiouyäöü]*$/.exec(word)?.index??-1;
+ return at>=0&&map[word[at]]?word.slice(0,at)+map[word[at]]+word.slice(at+1):null;
+}
+/**
+ * Matches the other common English and German endings of a term (invoice and
+ * invoices, Rechnung and Rechnungen, Haus and Häuser). Rules only, no word list,
+ * so irregular forms (ran, went) stay unmatched. Null for terms too short to vary.
+ */
+function endingRegex(term:string):RegExp|null{
+ const cached=endingCache.get(term);if(cached!==undefined)return cached;
+ const forms:string[]=[];
+ if(/^\p{L}{3}$/u.test(term))forms.push(term+(/[sxz]$/.test(term)?'es':'s'));
+ else if(/^\p{L}{4,}$/u.test(term)&&term!=='news'){
+  if(term.length===4&&term.endsWith('s')&&!term.endsWith('ss'))forms.push(term.slice(0,-1));
+  const y=/^(.{3,})(?:y|ies|ied)$/.exec(term),ing=/^(.{3,})ing$/.exec(term);
+  if(y)forms.push(y[1]+'(?:y|ies|ied)');
+  else if(ing){
+   // Not the bare stem: "evening" is not a form of "even". A doubled consonant proves the verb.
+   const stem=ing[1],doubled=/([bdgmnprt])\1$/.test(stem);
+   forms.push(term+'s');
+   if(doubled)forms.push(stem.slice(0,-1)+'s?',stem+'ed');else if(stem.length>=4)forms.push(stem+'(?:e|es|ed)');
+  }else{
+   const stem=stemOf(term);forms.push(stem+ENDING);
+   if(/[^aeiouyäöü][aeiou][bdgmnprt]$/.test(term))forms.push(term+term.slice(-1)+'(?:ed|ing)');
+   // Umlaut plurals, in both directions. In Apfel, Garten or Bruder the vowel before the last e changes.
+   const swap=(word:string,map:Record<string,string>)=>{const [,head,tail='']=/^(.+?)(e[lnr])?$/.exec(word)!;const changed=swapVowel(head,map);return changed&&changed+tail;};
+   if(/[äöü]/.test(term)){const singular=swap(stem,PLAIN);if(singular)forms.push(singular+'(?:e?s)?');}
+   else{const plural=swap(term,UMLAUT);if(plural)forms.push(plural+'(?:e|er|en|ern|n)?');}
+  }
+ }
+ const re=forms.length?new RegExp('(?<![\\p{L}\\p{N}])(?:'+forms.join('|')+')(?![\\p{L}\\p{N}])','giu'):null;
+ if(endingCache.size>=512)endingCache.clear();endingCache.set(term,re);return re;
+}
+/** Occurrences of a term with another ending. Callers check for the exact word first. */
+export function endingHits(haystack:string,term:string):number{
+ const re=endingRegex(term);return re?haystack.match(re)?.length??0:0;
+}
 export function searchScore(path:string,text:string,query:string):number{
  const q=query.toLowerCase().trim(),p=path.toLowerCase(),body=text.toLowerCase();
  const raw=q.split(/\s+/).filter(Boolean).slice(0,8);
@@ -48,10 +96,13 @@ export function searchScore(path:string,text:string,query:string):number{
   if(ph>0){score+=12+Math.min(ph,3)*2;pathHits++;distinct++;}
   else if(bh>0){score+=3+Math.min(bh,4);distinct++;}
   else {
+   // Another ending always scores below the same word in the same place, and a compound part below both.
+   const pe=endingHits(p,word),be=pe?0:endingHits(body,word);
+   if(pe>0){score+=8;pathHits++;distinct++;continue;}
+   if(be>0){score+=2.5+Math.min(be,2)*.5;distinct++;continue;}
    const pc=compoundSubwordHits(p,word),bc=compoundSubwordHits(body,word);
-   // A compound hit always scores below any whole-word hit, as the brief requires.
-   if(pc>0){score+=3.5;distinct++;}
-   else if(bc>0){score+=2+Math.min(bc,2);distinct++;}
+   if(pc>0){score+=2.5;distinct++;}
+   else if(bc>0){score+=1+Math.min(bc,2)*.5;distinct++;}
   }
  }
  if(score<=0)return 0;

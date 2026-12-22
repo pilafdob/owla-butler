@@ -6,6 +6,11 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.4
+
+- **Vault search finds other word endings** in English and German: "invoice" finds "invoices", "Rechnung" finds "Rechnungen", "Haus" finds "Häuser". The exact word ranks above another ending, which ranks above a compound part. Irregular forms ("ran", "went"), three-letter German plurals ("Tag", "Tage") and synonyms are still not matched. On 65 synthetic questions (`scripts/search-eval.ts`), questions whose note uses another ending went from 8 to 32 of 32 found; the questions and the rules were written together. On a real vault of 465 notes the gain was small: searching for 150 notes by their title words with the title hidden put the right note in the top five 32 times instead of 30, and anywhere in the matches 48 times instead of 41, at 9.3 ms per search instead of 8.4 ms.
+- **Notes too large to search** (over 250 KB) are now named in the search result instead of being skipped silently.
+
 ### Since 5.0.0-dev.2
 
 - **Vault upkeep** (#69) adds ten optional checks for duplicate titles, short notes, missing properties, missing embeds, potentially unused attachments, large notes, stale tasks, inconsistent tags, broken heading or block links, and folder issues. The home section remembers whether you folded it. **Check now** scans locally. **Run /upkeep** sends a report to the selected assistant.
