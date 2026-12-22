@@ -61,6 +61,8 @@ test('Hermes private home: no built-in tools, plugins, user MCP servers, memory 
  assert.match(hermesPrivateConfig(false),/tools:\n {2}tool_search:\n {4}enabled: off/);
  // A usage limit comes straight back to OWLA's fallback instead of 600 s Hermes retries.
  assert.match(hermesPrivateConfig(false),/agent:\n {2}api_max_retries: 1\n {2}auto_recovery_cycles: 0/);
+ // The gateway outlives OWLA's process tree, so it must end itself soon after the last client leaves.
+ assert.match(hermesPrivateConfig(false),/^gateway:\n {2}unmanaged_idle_exit_seconds: 60$/m);
  for(const entry of ['config.yaml','skills','plugins','hooks','memories','SOUL.md','cron','sessions','state.db','logs'])assert.ok(HERMES_PRIVATE_EXCLUDED.has(entry),entry);
  // Sign-ins stay reachable.
  for(const entry of ['auth.json','.env'])assert.ok(!HERMES_PRIVATE_EXCLUDED.has(entry),entry);

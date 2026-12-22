@@ -20,6 +20,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Undo for moves.** An accepted batch of moves or renames has an **Undo move** button, and `/undo` covers it. It uses the same checks, journal and rollback as accepting. Unchanged notes get their exact original links back; notes edited since keep the newer text.
 - **Stop during setup.** Stop no longer waits for a provider that has connected but does not answer while it prepares the reply. Before, that could take up to 20 s per request with Codex, 30 s with Hermes and 60 s with Gemini.
 - OpenCode receives OWLA’s instructions with each request. Hermes allows up to an hour for question cards and limits ordinary tool calls to five minutes.
+- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute and a half after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
 
 ### Since 5.0.0-dev (5.0.0-dev.2)
 
