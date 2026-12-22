@@ -12,8 +12,8 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Question cards** let you choose options or write an answer, go back, review the whole set and confirm. Skip dismisses the set. Stop ends the reply. Decisions and edit reviews are separate. Automatic selection keeps the upkeep model for compatible follow-ups and can switch if a model fails or becomes unavailable. Siri does not support this command.
 - **Highlighting** requests in English and German now direct the assistant to wrap existing terms in place, including in tables.
 - **Chat fixes** keep a new draft separate during usage checks, restore attachments after an interrupted Retry or edit, include replayed text in model selection and let Stop interrupt connection waits.
-- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
 - OpenCode receives OWLA’s instructions with each request. Hermes allows up to an hour for question cards and limits ordinary tool calls to five minutes.
+- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
 
 ### Since 5.0.0-dev (5.0.0-dev.2)
 
