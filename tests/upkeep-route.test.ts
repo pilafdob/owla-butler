@@ -97,7 +97,7 @@ async function chat(across=true){
   validUpkeepResults:()=>stored,
   prefs:{vaultUpkeep:true,automaticProvider:across,provider:'codex',routingMode:'balance',routingThorough:true},automaticModels:true,
   activeProvider:'codex',modelPrefs:{model:'gpt-6-luna',reasoning:'low'},bridge:bridgeFor('codex'),bridgeFor,
-  slashCommands:{all:()=>BUILTIN_SLASH_COMMANDS},isProviderConnected:()=>true,capture:noop,providerName:String,connect:async()=>{},
+  slashCommands:{all:()=>BUILTIN_SLASH_COMMANDS},isProviderConnected:()=>true,capture:noop,openNoteView:()=>null,providerName:String,connect:async()=>{},
   buildToolSpecs:()=>({specs:[],pluginTurn:{specs:[],changes:[],enabled:()=>false,handles:()=>false}}),inlineTitle:noop,visualFeatures:()=>({}),
   automaticOffers:async()=>({offers,failed:[]}),routeCooldowns:new RouteCooldowns(),routingHistory:{},
   sessionAvailability:{available:(_:string,key:string)=>!rejected.has(key),rejectsEffort:()=>false},
@@ -105,7 +105,7 @@ async function chat(across=true){
   providerExecutable:noop,providerSessionDirectory:noop,recordModelRefusal:noop,isRegionRestricted:()=>false,
   applyFallback:noop,pendingEdits:[],stagedImages:new Map(),
  };
- const view=new ButlerView({app:{workspace:{getActiveFile:noop}}},butler);
+ const view=new ButlerView({app:{workspace:{getActiveFile:noop,getMostRecentLeaf:noop}}},butler);
  const element={
   children:[],createDiv:(o?:{text?:string})=>{if(o?.text)activity.push(o.text);return element;},
   createEl:()=>element,createSpan:()=>element,addClass:noop,removeClass:noop,remove:noop,empty:noop,addEventListener:noop,
@@ -385,7 +385,7 @@ function deferredVoid(){
  return {promise,resolve};
 }
 
-test('the usage probe keeps a new draft and its attachments out of the submitted message',async()=>{
+test('a message sent during the usage probe waits its turn and stays out of the submitted message',async()=>{
  const {view,butler,requests}=await chat(false);
  const gate=deferredVoid();
  Object.assign(butler,{fallbackActive:true,probePrimaryQuota:()=>gate.promise});
@@ -400,8 +400,8 @@ test('the usage probe keeps a new draft and its attachments out of the submitted
  assert.equal(requests.length,1);
  assert.match(requests[0].text,/First.md/);
  assert.doesNotMatch(requests[0].text,/Second.md/);
- assert.equal(view.composer.value,'second');
- assert.deepEqual([...view.notes],['Second.md']);
+ assert.equal(view.queuedMessage.draft.text,'second');
+ assert.deepEqual(view.queuedMessage.draft.notes,['Second.md']);
 });
 
 test('Stop releases a turn during usage, model discovery or connection',async()=>{

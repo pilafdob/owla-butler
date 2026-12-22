@@ -8,6 +8,9 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.2
 
+- **Open file card:** the composer shows the open note, canvas, base or drawing that goes with the next message. Its × leaves the file out of this chat's messages and note suggestions. It stays out until a new chat or until it is attached with **Add note**. The assistant can still read it through vault search.
+- **One queued message:** Enter during a reply queues the message with its attachments and the files open at that moment. It is sent after the reply, and after any edit review. Stop or a failed reply holds it until you choose **Send**; it can be edited or removed. A second message has to wait.
+- **Quieter chat:** the model and effort controls are plain text until you point at them, sent messages are as wide as their text, and **Sources & activity** has no frame.
 - **Vault upkeep** (#69) adds ten optional checks for duplicate titles, short notes, missing properties, missing embeds, potentially unused attachments, large notes, stale tasks, inconsistent tags, broken heading or block links, and folder issues. The home section remembers whether you folded it. **Check now** scans locally. **Run /upkeep** sends a report to the selected assistant.
 - **Question cards** let you choose options or write an answer, go back, review the whole set and confirm. Skip dismisses the set. Stop ends the reply. Decisions and edit reviews are separate. Automatic selection keeps the upkeep model for compatible follow-ups and can switch if a model fails or becomes unavailable. Siri does not support this command.
 - **Highlighting** requests in English and German now direct the assistant to wrap existing terms in place, including in tables.
