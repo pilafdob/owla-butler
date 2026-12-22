@@ -13,7 +13,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Highlighting** requests in English and German now direct the assistant to wrap existing terms in place, including in tables.
 - **Chat fixes** keep a new draft separate during usage checks, restore attachments after an interrupted Retry or edit, include replayed text in model selection and let Stop interrupt connection waits.
 - OpenCode receives OWLA’s instructions with each request. Hermes allows up to an hour for question cards and limits ordinary tool calls to five minutes.
-- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
+- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute and a half after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
 
 ### Since 5.0.0-dev (5.0.0-dev.2)
 
