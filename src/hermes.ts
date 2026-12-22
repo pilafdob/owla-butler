@@ -5,7 +5,7 @@ import {createServer,IncomingMessage,Server} from 'node:http';
 import {homedir} from 'node:os';
 import {dirname,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,StreamedFailure,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {prefixToolNames,StreamedFailure,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot} from './usage';
@@ -976,12 +976,14 @@ export class HermesBridge implements ProviderBridge{
   this.setStatus('Connected to Hermes Agent');
  }
 
- private async newSession(generation:number){
+ /** With a signal, a session that arrives after Stop never replaces a later turn's session. */
+ private async newSession(generation:number,signal?:AbortSignal){
   // OWLA's tools come from the private config's native `owla` server, so the
   // model sees mcp__owla__<tool>. Passing them here too would register a second
   // "editor" server under a hashed name the instructions never use.
   const sessionState=record(await this.sendRpc('session/new',{cwd:this.cwd,mcpServers:[]}));
   if(generation!==this.generation)throw Error('Hermes connection cancelled.');
+  if(signal?.aborted)throw Error('Stopped.');
   this.sessionId=typeof sessionState.sessionId==='string'?sessionState.sessionId:'';
   if(!this.sessionId)throw Error('Hermes did not return a session ID.');
   return sessionState;
@@ -1007,16 +1009,18 @@ export class HermesBridge implements ProviderBridge{
  }
 
  /** The spare session when it belongs to this process and was created, else a new one. */
- private async freshSession(){
-  const spare=this.spare;this.spare=null;
-  const id=spare&&spare.generation===this.generation?await spare.id:null;
+ private async freshSession(signal:AbortSignal){
+  const spare=this.spare;
+  // Stop leaves a spare that is still starting for the next turn.
+  const id=spare&&spare.generation===this.generation?await waitForTurn(spare.id,signal):null;
+  this.spare=null;
   if(id&&spare&&spare.generation===this.generation){this.sessionId=id;return;}
-  await this.newSession(this.generation);
+  await waitForTurn(this.newSession(this.generation,signal),signal);
  }
 
  private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.lastFailure=null;
-  await this.connect(options.executable,options.cwd,options.web,options.tools);
+  await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('Hermes is already responding.');
   // After connect: a reconnect clears the handler and specs.
@@ -1061,12 +1065,12 @@ export class HermesBridge implements ProviderBridge{
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
    // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
-   if(this.sessionUsed){await this.freshSession();sessionId=this.sessionId;}
+   if(this.sessionUsed){await this.freshSession(controller.signal);sessionId=this.sessionId;}
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch must fail the turn: running the session default
    // while OWLA reports the chosen model is a silent wrong-model turn (U8).
-   try{await this.sendRpc('session/set_model',{sessionId:this.sessionId,modelId:model.id});}
+   try{await waitForTurn(this.sendRpc('session/set_model',{sessionId:this.sessionId,modelId:model.id}),controller.signal);}
    catch{if(controller.signal.aborted)throw Error('Stopped.');throw Error('Hermes could not select the chosen model. Reconnect and retry.');}
    // ACP has no system prompt field; OWLA's instructions lead the prompt, as with Codex's developer text.
    const images=options.images.map(imageBlock).filter((image):image is {mediaType:string;data:string}=>!!image);

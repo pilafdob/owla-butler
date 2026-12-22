@@ -14,7 +14,7 @@ import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
-import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure} from './provider';
+import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
@@ -51,7 +51,7 @@ import {convertFile} from './attachments';
 import {editorDiff,refreshEditorDiff} from './editor-diff';
 import {livePreview,LivePreviews} from './live-preview';
 import {BUILTIN_SLASH_COMMANDS,UPKEEP_DISABLED,SlashRegistry,applySlashCommand,expandSlashPrompts,matchSlashCommands,slashActiveIndex,slashQueryAt,type SlashCommand,type SlashContext,type SlashMatch} from './slash-commands';
-import {Organization,OrganizationReview,RemovalReview,decodeMoves,type PathMove} from './organization';
+import {Organization,OrganizationReview,type AcceptedOrganization,RemovalReview,decodeMoves,type PathMove} from './organization';
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
@@ -96,18 +96,7 @@ type PdfAttachment={name:string;source:string;file:File|TFile;page?:number};
 type TextAttachment={path?:string;name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
-const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Folder declined','Draft declined','Deletion declined','Out of date']);
-// A shared provider startup can finish for another consumer after this turn stops.
-async function waitForTurn<T>(work:Promise<T>,signal:AbortSignal):Promise<T>{
- let stop:()=>void=()=>{};
- const cancelled=new Promise<never>((_,reject)=>{
-  stop=()=>reject(Error('Stopped.'));
-  if(signal.aborted)stop();
-  else signal.addEventListener('abort',stop,{once:true});
- });
- try{return await Promise.race([work,cancelled]);}
- finally{signal.removeEventListener('abort',stop);}
-}
+const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Move undone','Folder declined','Draft declined','Deletion declined','Out of date']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
 type QuickSource=QuickInput&{leaf?:WorkspaceLeaf;doc:Document;x:number;y:number;current:()=>boolean};
 export default class Butler extends Plugin {
@@ -2527,17 +2516,28 @@ export class ButlerView extends ItemView {
   // While the edit waits for review its full card below is the one card; this row appears once it is decided.
   container.lastElementChild?.addClass?.('owla-edit-row');
  }
- private showOrganizationCards(container:HTMLElement,review:OrganizationReview,state:'pending'|'accepted'|'declined'){
+ private showOrganizationCards(container:HTMLElement,review:OrganizationReview,state:'pending'|'accepted'|'declined'|'undone',undo?:()=>Promise<boolean>){
   container.empty();
   const reviewPaths=()=>new OrganizationDiff(this.app,this.butler).open();
   for(const {from,to} of review.moves){
    const folder=this.app.vault.getFolderByPath(state==='accepted'?to:from)!==null;
    const action=state==='pending'?reviewPaths:()=>void this.openChangedPath(state==='accepted'?to:from);
-   this.changeCard(container,state==='declined'?from:to,state==='accepted'?'Moved or renamed':state==='pending'?'Proposed move · '+from:'Move declined',action,folder);
+   this.changeCard(container,state==='declined'||state==='undone'?from:to,state==='accepted'?'Moved or renamed':state==='pending'?'Proposed move · '+from:state==='undone'?'Move undone':'Move declined',action,folder);
   }
+  // The folders an undone batch created are gone again, unless something else is in them by now.
+  if(state==='undone')return;
   for(const path of review.folders){
    this.changeCard(container,path,state==='accepted'?'Folder created':state==='pending'?'Proposed folder':'Folder declined',
     state==='pending'?reviewPaths:state==='accepted'?()=>void this.openChangedPath(path):null,true);
+  }
+  if(undo){
+   // One button for the batch: its moves are accepted together and undone together.
+   const button=container.createDiv('owla-message-actions').createEl('button',{text:review.moves.length===1?'Undo move':'Undo all '+review.moves.length+' moves',attr:{type:'button'}});
+   button.onclick=()=>{
+    if(button.disabled)return;
+    button.disabled=true;
+    void undo().then(done=>{if(!done)button.disabled=false;},()=>{button.disabled=false;});
+   };
   }
  }
  private addVaultSource(label:string,path:string,fragment=''){
@@ -4079,9 +4079,31 @@ export class ButlerView extends ItemView {
   if(!this.awaitingReview)this.status.setText('');
  }
 
- organizationDecided(message:string,review?:OrganizationReview,state?:'accepted'|'declined'){
+ /** Puts an accepted batch of moves back, for the rest of the session. */
+ private organizationUndo(container:HTMLElement|undefined,accepted:AcceptedOrganization):()=>Promise<boolean>{
+  let running=false;
+  const undo=async():Promise<boolean>=>{
+   if(running)return false;
+   if(this.controller||this.awaitingReview){new Notice('Finish the current reply and resolve pending changes first.');return false;}
+   running=true;
+   this.status.setText('Undoing the move…');
+   try{
+    const kept=await this.butler.organization.undo(accepted);
+    if(this.latestUndo===latest)this.latestUndo=null;
+    if(container)this.showOrganizationCards(container,accepted.review,'undone');
+    if(kept.length)new Notice('The move was undone, but some items were left as they are: '+kept.join(', '));
+    return true;
+   }catch(error){new Notice(friendlyError(error));return false;}
+   finally{running=false;this.status.setText('');this.renderPendingEdits();}
+  };
+  const latest=async()=>{await undo();};
+  this.latestUndo=latest;
+  return undo;
+ }
+ organizationDecided(message:string,review?:OrganizationReview,state?:'accepted'|'declined',accepted?:AcceptedOrganization){
   if(review&&state){
-   if(this.organizationSummary)this.showOrganizationCards(this.organizationSummary,review,state);
+   const undo=accepted?this.organizationUndo(this.organizationSummary,accepted):undefined;
+   if(this.organizationSummary)this.showOrganizationCards(this.organizationSummary,review,state,undo);
    for(const {to} of review.moves)this.relatedReview?.decisions.set(to,state);
    if(review.reason===UPKEEP_MOVE_REASON)void this.butler.clearUpkeepMoves(state==='declined'?review.moves:[]);
   }
@@ -6576,8 +6598,8 @@ class OrganizationDiff extends Modal {
     accept.disabled=true;
     status.setText('Applying organization…');
     try{
-     await organization.accept(review);
-     this.butler.view?.organizationDecided('Organization accepted',review,'accepted');
+     const accepted=await organization.accept(review);
+     this.butler.view?.organizationDecided('Organization accepted',review,'accepted',accepted);
      this.close();
     }catch(error){status.setText(friendlyError(error));this.butler.view?.renderPendingEdits();}
    };

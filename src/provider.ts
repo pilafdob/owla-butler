@@ -159,3 +159,19 @@ export class StreamedFailure extends Error {
 export function isStreamedFailure(error: unknown): boolean {
   return !!error && typeof error === 'object' && (error as { streamedFailure?: unknown }).streamedFailure === true;
 }
+
+/**
+ * Waits for work that this turn needs but does not own, such as a shared
+ * startup or a request to a provider that stopped answering. Stop ends the
+ * wait at once; the work itself may still finish for another consumer.
+ */
+export async function waitForTurn<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let stop: () => void = () => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    stop = () => reject(Error('Stopped.'));
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
+  try { return await Promise.race([work, cancelled]); }
+  finally { signal.removeEventListener('abort', stop); }
+}

@@ -6,7 +6,7 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {OpencodeAvailability,type OpencodeFailure} from './opencode-availability';
@@ -620,7 +620,7 @@ export class OpencodeBridge implements ProviderBridge{
  }
 
  private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
-  await this.connect(options.executable,options.cwd,options.web,options.tools);
+  await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('OpenCode is already responding.');
   this.lastFailure=null;
@@ -666,7 +666,7 @@ export class OpencodeBridge implements ProviderBridge{
   }finally{
    options.signal.removeEventListener('abort',onAbort);
    if(sessionId&&this.sessionId===sessionId){
-    try{await call({port:this.port,path:'/api/session/'+sessionId,method:'DELETE',password:this.password,timeout:8000});}catch{/* The session is already gone. */}
+    try{await call({port:this.port,path:'/api/session/'+sessionId,method:'DELETE',password:this.password,timeout:controller.signal.aborted?2000:8000});}catch{/* The session is already gone. */}
    }
    this.sessionId='';
    this.active=null;

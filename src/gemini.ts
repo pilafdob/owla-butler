@@ -31,6 +31,7 @@ import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
+import {waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
 import {LIMIT_ERROR} from './exhaustion';
@@ -551,7 +552,8 @@ export class GeminiBridge implements ProviderBridge{
   this.sessionUsed=false;
  }
 
- private async newSession(cwd:string,generation:number){
+ /** With a signal, a session that arrives after Stop is remembered for cleanup but never replaces a later turn's session. */
+ private async newSession(cwd:string,generation:number,signal?:AbortSignal){
   let created:unknown;
   try{
    created=await this.sendRpc('session/new',{cwd,mcpServers:[{type:'http',name:GEMINI_MCP_SERVER,url:this.mcp.url,headers:[{name:'Authorization',value:this.mcp.authorization}]}]},60000);
@@ -561,12 +563,15 @@ export class GeminiBridge implements ProviderBridge{
   }
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   const result=record(created);
-  this.sessionId=typeof result.sessionId==='string'?result.sessionId:'';
-  if(!this.sessionId)throw Error('Antigravity did not return a session ID.');
-  this.rememberConversation(this.sessionId);
+  const sessionId=typeof result.sessionId==='string'?result.sessionId:'';
+  if(!sessionId)throw Error('Antigravity did not return a session ID.');
+  this.rememberConversation(sessionId);
+  if(signal?.aborted)throw Error('Stopped.');
+  this.sessionId=sessionId;
   const session=parseGeminiSession(result);
-  await this.ensureDefaultMode(session);
+  await this.ensureDefaultMode(session,sessionId);
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
+  if(signal?.aborted)throw Error('Stopped.');
   this.session=session;
   this.models=session.models;
   if(!this.models.length)throw Error('Antigravity returned no usable models for this account.');
@@ -579,11 +584,11 @@ export class GeminiBridge implements ProviderBridge{
   * workspace without asking, so OWLA's permission answers would never be asked
   * for. Default mode asks for each of those; OWLA refuses to run otherwise.
   */
- private async ensureDefaultMode(session:GeminiSessionState):Promise<void>{
+ private async ensureDefaultMode(session:GeminiSessionState,sessionId:string):Promise<void>{
   if(session.modeId==='default')return;
   const failure='OWLA stopped: Antigravity could not be switched to Default mode, and in Auto mode it could read files outside OWLA\'s folder without asking.';
-  try{await this.sendRpc('session/set_mode',{sessionId:this.sessionId,modeId:'default'});session.modeId='default';return;}catch{/* Try the config option. */}
-  try{await this.sendRpc('session/set_config_option',{sessionId:this.sessionId,configId:'mode',value:'default'});session.modeId='default';}
+  try{await this.sendRpc('session/set_mode',{sessionId,modeId:'default'});session.modeId='default';return;}catch{/* Try the config option. */}
+  try{await this.sendRpc('session/set_config_option',{sessionId,configId:'mode',value:'default'});session.modeId='default';}
   catch{throw Error(failure);}
  }
 
@@ -597,7 +602,7 @@ export class GeminiBridge implements ProviderBridge{
 
  private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.lastFailure=null;
-  await this.connect(options.executable,options.cwd,options.web,options.tools);
+  await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('Gemini is already responding.');
   const model=this.models.find(item=>item.id===options.model);
@@ -636,7 +641,7 @@ export class GeminiBridge implements ProviderBridge{
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
    // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
-   if(this.sessionUsed){await this.newSession(options.cwd,this.generation);sessionId=this.sessionId;}
+   if(this.sessionUsed){await waitForTurn(this.newSession(options.cwd,this.generation,controller.signal),controller.signal);sessionId=this.sessionId;}
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch fails the turn: running another model while OWLA
@@ -644,13 +649,13 @@ export class GeminiBridge implements ProviderBridge{
    const variants=this.session?.variants[model.id];
    const variant=variants?variants[options.effort]??variants[model.defaultReasoningEffort]:'';
    try{
-    if(variant)await this.sendRpc('session/set_model',{sessionId,modelId:variant});
-    else if(this.session?.modelOption==='config')await this.sendRpc('session/set_config_option',{sessionId,configId:'model',value:model.id});
-    else await this.sendRpc('session/set_model',{sessionId,modelId:model.id});
+    if(variant)await waitForTurn(this.sendRpc('session/set_model',{sessionId,modelId:variant}),controller.signal);
+    else if(this.session?.modelOption==='config')await waitForTurn(this.sendRpc('session/set_config_option',{sessionId,configId:'model',value:model.id}),controller.signal);
+    else await waitForTurn(this.sendRpc('session/set_model',{sessionId,modelId:model.id}),controller.signal);
    }catch{if(controller.signal.aborted)throw Error('Stopped.');throw Error('Antigravity could not select the chosen model. Reconnect and retry.');}
    if(!variant&&options.effort&&options.effort!==GEMINI_NO_EFFORT&&this.session?.effortOption&&model.supportedReasoningEfforts.some(item=>item.reasoningEffort===options.effort)){
-    try{await this.sendRpc('session/set_config_option',{sessionId,configId:'thought_level',value:options.effort});}
-    catch{options.onActivity('Antigravity kept its own thinking level for this model.');}
+    try{await waitForTurn(this.sendRpc('session/set_config_option',{sessionId,configId:'thought_level',value:options.effort}),controller.signal);}
+    catch{if(controller.signal.aborted)throw Error('Stopped.');options.onActivity('Antigravity kept its own thinking level for this model.');}
    }
    const images=options.images.map(imageBlock).filter((image):image is {mediaType:string;data:string}=>!!image);
    const prompt=[{type:'text',text:geminiPromptText(options.instructions,options.text,options.web)},...images.map(image=>({type:'image',data:image.data,mimeType:image.mediaType}))];

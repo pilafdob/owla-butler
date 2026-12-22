@@ -14,6 +14,13 @@ export type OrganizationReview={
  affected:string[];
  fingerprint:string;
 };
+/** What an accepted batch changed, kept in memory so it can be undone this session. */
+export type AcceptedOrganization={
+ review:OrganizationReview;
+ /** Text of every affected note before the moves (by old path) and after them (by new path). */
+ before:Record<string,string>;
+ after:Record<string,string>;
+};
 export type RemovalReview={
  path:string;
  reason:string;
@@ -35,6 +42,10 @@ const maxBytes=10_000_000;
 const key=(path:string)=>foldPath(path);
 const under=(path:string,root:string)=>key(path)===key(root)||key(path).startsWith(key(root)+'/');
 const parent=(path:string)=>path.includes('/')?path.slice(0,path.lastIndexOf('/')):'';
+const movedPath=(path:string,moves:PathMove[])=>{
+ const move=moves.find(item=>under(path,item.from));
+ return move?move.to+path.slice(move.from.length):path;
+};
 const short=(path:string)=>key(path.split('/').at(-1)??'').replace(/\.md$/,'');
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -323,8 +334,7 @@ export class Organization {
   const applied=review.moves.slice(0,completed);
   const notes:Record<string,string>=Object.create(null) as Record<string,string>;
   for(const original of review.affected){
-   const move=applied.find(item=>under(original,item.from));
-   const current=move?move.to+original.slice(move.from.length):original;
+   const current=movedPath(original,applied);
    notes[current]=await this.read(current);
   }
   const paths=review.moves.map((move,index)=>{
@@ -344,7 +354,7 @@ export class Organization {
   if(source.path!==to)throw Error('Obsidian did not complete the path change.');
  }
 
- async accept(review:OrganizationReview){
+ async accept(review:OrganizationReview):Promise<AcceptedOrganization>{
   this.symlinkCache=new Map();
   if(this.review!==review||this.busy||this.progress)throw Error('Open the current organization preview before accepting.');
   this.busy=true;
@@ -356,6 +366,7 @@ export class Organization {
    const initial=await this.checkpoint(review,0);
    // Record the original Markdown before any approved vault writes.
    progress={completed:0,created:[],before:initial.notes,checkpoint:initial.digest};
+   let after=initial.notes;
    this.save({review,progress});
    for(const folder of review.folders){
     this.assertAllowedDestination(folder);
@@ -369,10 +380,12 @@ export class Organization {
     if((await this.checkpoint(review,progress.completed)).digest!==progress.checkpoint)throw Error('The vault changed during organization.');
     await this.move(from,to);
     progress.completed++;
-    progress.checkpoint=(await this.checkpoint(review,progress.completed)).digest;
+    const reached=await this.checkpoint(review,progress.completed);
+    progress.checkpoint=reached.digest;after=reached.notes;
     this.save({review,progress});
    }
    this.save(null);
+   return {review,before:initial.notes,after};
   }catch(error){
    if(!progress||!this.progress)throw error;
    try{
@@ -385,6 +398,50 @@ export class Organization {
    }
    throw Error('Organization failed and the recorded changes were reversed. '+(error instanceof Error?error.message:String(error)));
   }finally{this.busy=false;}
+ }
+
+ /**
+  * Moves an accepted batch back through the same checks, journal and rollback
+  * as accepting it. Obsidian rewrites the links again; a note whose text has
+  * not changed since gets its exact original text back, and a note edited in
+  * the meantime keeps the newer text. Returns what was left as it is.
+  */
+ async undo(accepted:AcceptedOrganization):Promise<string[]>{
+  if(this.blocked)throw Error('Resolve the existing organization review first.');
+  const {review,before,after}=accepted;
+  const back=await this.preview(review.moves.map(({from,to})=>({from:to,to:from})),'Undo: '+review.reason);
+  const untouched:string[]=[];
+  for(const original of Object.keys(before)){
+   const current=movedPath(original,review.moves);
+   if(after[current]===before[original]||!this.app.vault.getFileByPath(current))continue;
+   if(await this.read(current)===after[current])untouched.push(original);
+  }
+  this.stage(back);
+  try{await this.accept(back);}
+  catch(error){
+   // Nothing moved or everything was reversed: drop the staged undo. A paused recovery keeps its record.
+   if(this.review===back&&!this.progress)this.save(null);
+   throw error;
+  }
+  const kept:string[]=[];
+  this.busy=true;
+  try{
+   for(const path of untouched){
+    try{
+     const current=await this.read(path);
+     if(current!==before[path])await this.restore(path,current,before[path]);
+    }catch{kept.push(path);}
+   }
+   for(const path of [...review.folders].reverse()){
+    const folder=this.app.vault.getFolderByPath(path),base=this.base();
+    if(!folder||!base)continue;
+    try{
+     if(readdirSync(join(base,path)).length)throw Error('The folder is in use.');
+     await this.app.fileManager.trashFile(folder);
+    }catch{kept.push(path);}
+   }
+  }finally{this.busy=false;}
+  return kept;
  }
 
  private async rollback(review:OrganizationReview,progress:Progress){
