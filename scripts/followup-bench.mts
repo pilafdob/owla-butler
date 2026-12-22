@@ -63,7 +63,7 @@ async function chat(arm:'replay'|'reuse',round:number){
   token=result.session;said.push('USER: '+turn.prompt,'ASSISTANT: '+result.text);
  }
 }
-const median=(values:(number|null)[])=>{const sorted=values.filter((v):v is number=>v!==null).sort((a,b)=>a-b);return sorted.length?sorted[sorted.length>>1]:null;};
+const median=(values:(number|null)[])=>{const sorted=values.filter((v):v is number=>v!==null).sort((a,b)=>a-b);const middle=sorted.length>>1;return !sorted.length?null:sorted.length%2?sorted[middle]:Math.round((sorted[middle-1]+sorted[middle])/2);};
 try{
  await bridge.connect('',cwd,false,tools);
  if(!bridge.models.some(item=>item.id===model||item.model===model))throw Error('Models: '+bridge.models.map(item=>item.model+' ['+item.supportedReasoningEfforts.map(e=>e.reasoningEffort).join()+']').join(', '));
