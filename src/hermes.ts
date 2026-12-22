@@ -424,6 +424,12 @@ export const hermesPrivateConfig=(web:boolean,endpoint?:{url:string;token:string
  // only "responding…"; a single attempt hands the limit error back, so OWLA's
  // own exhaustion tracking and fallback pick another model or provider.
  'agent:','  api_max_retries: 1','  auto_recovery_cycles: 0',
+ // `hermes acp` starts its gateway outside OWLA's process tree (a one-off
+ // launchd job on macOS), so it outlives a disconnect, a quit and a crash. It
+ // ends itself once no client is attached, after 600 s by default
+ // (gateway/run_idle_exit.py). Only OWLA's own private home gets this value,
+ // so a gateway the user runs elsewhere is never affected.
+ 'gateway:','  unmanaged_idle_exit_seconds: 60',
  '',
 ].join('\n');
 
@@ -1167,11 +1173,13 @@ export class HermesBridge implements ProviderBridge{
 // The version probe runs with the sanitized environment too: an inherited
 // execution-hijack variable must not fire before isolation applies
 // (SECURITY-AUDIT-3.6.2 L1).
+/** Hermes may record the home with its symlinks resolved, so both spellings are compared as real paths. */
+function realHomePath(path:string):string{try{return realpathSync(path);}catch{return resolve(path);}}
 /** Stops the gateway that runs from OWLA's own private Hermes home, if one is recorded there. Best effort. */
 export async function stopStalePrivateGateway(file:string,home:string,env:NodeJS.ProcessEnv):Promise<boolean>{
  let state:Record<string,unknown>;
  try{state=record(JSON.parse(readFileSync(join(home,'gateway_state.json'),'utf8')));}catch{return false;}
- if(state.gateway_state!=='running'||typeof state.hermes_home!=='string'||resolve(state.hermes_home)!==resolve(home))return false;
+ if(state.gateway_state!=='running'||typeof state.hermes_home!=='string'||realHomePath(state.hermes_home)!==realHomePath(home))return false;
  try{const {runCli}=await import('./cli');await runCli(file,['gateway','stop'],{env,timeout:15000,maxBuffer:100000});return true;}catch{return false;}
 }
 async function runCliVersion(file:string):Promise<string>{const {runCli}=await import('./cli');return runCli(file,['--version'],{env:sanitizedEnv(),timeout:10000,maxBuffer:100000});}
