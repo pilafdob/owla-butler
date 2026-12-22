@@ -977,6 +977,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Edit cards. */
 .owla-edit-path { overflow-wrap: anywhere; }
+:is(.owla-root, .owla-mini) .owla-message-actions button.owla-organization-undo { height: 28px; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-smaller); }
+:is(.owla-root, .owla-mini) .owla-message-actions button.owla-organization-undo:hover:enabled { background: var(--background-modifier-hover); }
 :is(.owla-root, .owla-mini) .owla-message-actions button.mod-cta { background: var(--interactive-accent); color: var(--text-on-accent); }
 :is(.owla-root, .owla-mini) .owla-message-actions button.mod-cta:hover:enabled { background: var(--interactive-accent-hover); }
 .owla-edit-card .owla-message-actions button, .owla-bulk-bar button { height: 25px; padding: 2px 8px; font-size: var(--font-ui-smaller); }

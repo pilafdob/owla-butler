@@ -2532,7 +2532,7 @@ export class ButlerView extends ItemView {
   }
   if(undo){
    // One button for the batch: its moves are accepted together and undone together.
-   const button=container.createDiv('owla-message-actions').createEl('button',{text:review.moves.length===1?'Undo move':'Undo all '+review.moves.length+' moves',attr:{type:'button'}});
+   const button=container.createDiv('owla-message-actions').createEl('button',{text:review.moves.length===1?'Undo move':'Undo all '+review.moves.length+' moves',cls:'owla-organization-undo',attr:{type:'button'}});
    button.onclick=()=>{
     if(button.disabled)return;
     button.disabled=true;
