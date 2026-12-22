@@ -16,6 +16,12 @@ function frontmatterKeys(body:string){
   key.trim().replace(/^(['"])(.*)\1$/,'$2')));
 }
 
+/** Links gone for good: one pointed somewhere else (a repaired link or heading) still links. */
+function removedLinks(before:string,after:string){
+ const lost=(from:string,to:string)=>removedOccurrences(from,to,WIKILINK)+removedOccurrences(from,to,MARKDOWN_LINK);
+ return Math.max(0,lost(before,after)-lost(after,before));
+}
+
 function removedOccurrences(before:string,after:string,pattern:RegExp){
  const remaining=new Map<string,number>();
  for(const match of after.matchAll(pattern))remaining.set(match[0],(remaining.get(match[0])??0)+1);
@@ -65,7 +71,7 @@ export function riskyEditReasons(before:string,after:string,path:string):string[
  const headings=Math.max(0,lostHeadings(before,after).length-lostHeadings(after,before).length);
  if(headings)reasons.push('Removes '+headings+' heading'+(headings===1?'':'s'));
 
- const links=removedOccurrences(before,after,WIKILINK)+removedOccurrences(before,after,MARKDOWN_LINK);
+ const links=removedLinks(before,after);
  if(links)reasons.push('Removes '+links+' link'+(links===1?'':'s'));
 
  const lines=lineRetention(before,after);

@@ -129,3 +129,9 @@ test('Excalidraw drawings do not produce note edit warnings',()=>{
  assert.deepEqual(riskyEditReasons('# Before\n[[link]]',drawing,'sketch.md'),[]);
  assert.ok(riskyEditReasons('# Before\n[[link]]','','sketch.md').length);
 });
+
+test('a link pointed at another target is a repair, not a removed link',()=>{
+ assert.deepEqual(riskyEditReasons('See [[Chloroplats]].','See [[Biology/Chloroplast|Chloroplast]].','note.md'),[]);
+ assert.deepEqual(riskyEditReasons('[[Cell#Protiens]] [a](b.md)','[[Cell#Proteins]] [[b]]','note.md'),[]);
+ assert.deepEqual(riskyEditReasons('[[A]] [[B]] [[C]]','[[D]]','note.md'),['Removes 2 links']);
+});
