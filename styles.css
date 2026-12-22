@@ -771,6 +771,11 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
  line-height: 1.5;
  text-align: center;
 }
+/* In the narrowest pane the number hint would break words such as "(Recommended)". The keys still work. */
+.owla-question-options { container-type: inline-size; }
+@container (max-width: 180px) {
+ .owla-question-key { display: none; }
+}
 .owla-question-other-row {
  display: flex;
  align-items: center;
