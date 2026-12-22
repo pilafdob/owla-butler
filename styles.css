@@ -682,12 +682,12 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
  display: flex;
  align-items: flex-start;
  justify-content: flex-start;
- gap: 8px;
+ gap: 6px;
  width: 100%;
  min-width: 0;
  height: auto;
  min-height: 36px;
- padding: 8px 10px;
+ padding: 8px;
  border: 1px solid var(--background-modifier-border);
  border-radius: var(--radius-s);
  background: var(--background-primary);
@@ -774,12 +774,17 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
  line-height: 1.5;
  text-align: center;
 }
+/* In the narrowest pane the number hint would break words such as "(Recommended)". The keys still work. */
+.owla-question-options { container-type: inline-size; }
+@container (max-width: 180px) {
+ .owla-question-key { display: none; }
+}
 .owla-question-other-row {
  display: flex;
  align-items: center;
- gap: 8px;
+ gap: 6px;
  min-width: 0;
- padding-inline-start: 10px;
+ padding-inline-start: 8px;
 }
 .owla-question-other-row .owla-question-indicator { margin-top: 0; }
 .owla-question-other-input {
@@ -980,6 +985,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 
 /* Edit cards. */
 .owla-edit-path { overflow-wrap: anywhere; }
+:is(.owla-root, .owla-mini) .owla-message-actions button.owla-organization-undo { height: 28px; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-smaller); }
+:is(.owla-root, .owla-mini) .owla-message-actions button.owla-organization-undo:hover:enabled { background: var(--background-modifier-hover); }
 :is(.owla-root, .owla-mini) .owla-message-actions button.mod-cta { background: var(--interactive-accent); color: var(--text-on-accent); }
 :is(.owla-root, .owla-mini) .owla-message-actions button.mod-cta:hover:enabled { background: var(--interactive-accent-hover); }
 .owla-edit-card .owla-message-actions button, .owla-bulk-bar button { height: 25px; padding: 2px 8px; font-size: var(--font-ui-smaller); }

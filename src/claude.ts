@@ -23,7 +23,7 @@ import {mkdirSync,readFileSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
@@ -388,7 +388,7 @@ export class ClaudeBridge implements ProviderBridge{
  }
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
-  await this.connect(options.executable,options.cwd);
+  await waitForTurn(this.connect(options.executable,options.cwd),options.signal);
   options.signal.throwIfAborted();
   const env=this.env(),generation=this.generation;
   const launch=shimLaunch(this.executable,claudeArguments(options.model,options.effort,options.instructions,options.tools,options.web));

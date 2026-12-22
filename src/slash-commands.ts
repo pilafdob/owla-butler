@@ -151,7 +151,7 @@ export const BUILTIN_SLASH_COMMANDS:readonly SlashCommand[]=[
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':context.hasHistory?null:'Send a message before saving.'},
  {id:'open',title:'Open saved chat',kind:'action',description:'Open a saved chat',keywords:['history','load','saved'],
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':null},
- {id:'undo',title:'Undo last edit',kind:'action',description:'Undo the last accepted edit',keywords:['revert','restore'],
+ {id:'undo',title:'Undo last edit',kind:'action',description:'Undo the last accepted edit or move',keywords:['revert','restore'],
   unavailable:context=>context.awaitingReview?'Accept or decline pending changes first.':context.canUndo?null:'No accepted edit to undo in this chat.'},
  {id:'model',title:'Choose model',kind:'action',description:'Choose the model and reasoning effort',keywords:['provider','effort','reasoning'],
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':null},
