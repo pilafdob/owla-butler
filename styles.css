@@ -679,12 +679,12 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
  display: flex;
  align-items: flex-start;
  justify-content: flex-start;
- gap: 8px;
+ gap: 6px;
  width: 100%;
  min-width: 0;
  height: auto;
  min-height: 36px;
- padding: 8px 10px;
+ padding: 8px;
  border: 1px solid var(--background-modifier-border);
  border-radius: var(--radius-s);
  background: var(--background-primary);
@@ -774,9 +774,9 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-question-other-row {
  display: flex;
  align-items: center;
- gap: 8px;
+ gap: 6px;
  min-width: 0;
- padding-inline-start: 10px;
+ padding-inline-start: 8px;
 }
 .owla-question-other-row .owla-question-indicator { margin-top: 0; }
 .owla-question-other-input {
