@@ -61,6 +61,19 @@ export type ProviderRunOptions = {
   tools: ToolSpec[];
   web: boolean;
   requireWeb?: boolean;
+  /**
+   * Set for a chat turn whose session may serve the follow-up. `text` and
+   * `images` are what a kept session still needs; the replayed chat in the
+   * fields above is for a fresh session. A provider without support ignores it.
+   */
+  chat?: {
+    /** From the previous turn's result; absent when there is no previous turn to continue. */
+    token?: string;
+    /** The instructions that stay the same from turn to turn. */
+    instructions: string;
+    text: string;
+    images: string[];
+  };
   maxOutputTokens?: number;
   signal: AbortSignal;
   onText: (delta: string) => void;
@@ -69,7 +82,7 @@ export type ProviderRunOptions = {
   tool: (name: string, args: unknown, signal?: AbortSignal) => Promise<ToolOutput>;
 };
 
-export type ProviderRunResult = { text: string; sources: { url: string; title: string }[] };
+export type ProviderRunResult = { text: string; sources: { url: string; title: string }[]; /** Continues this session on the next turn of the same chat. */ session?: string };
 
 export interface ProviderBridge {
   readonly id: ProviderId;

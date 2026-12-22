@@ -32,6 +32,7 @@ import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
 import {waitForTurn} from './provider';
+import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
 import {LIMIT_ERROR} from './exhaustion';
@@ -425,7 +426,9 @@ export class GeminiBridge implements ProviderBridge{
 
  private warm=new WarmTimer();
  constructor(private readonly warmMs=PROVIDER_WARM_MS){}
- private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.warmMs);}
+ private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.live.size?Math.max(this.warmMs,LIVE_SESSION_MS):this.warmMs);}
+ /** Sessions of finished chat turns. They end, and their saved conversations are removed, with the process. */
+ private live=new LiveSessions<{id:string;state:GeminiSessionState|null}>();
  hold():()=>Promise<void>{
   this.warm.cancel();
   const owner=Symbol();this.holders.add(owner);
@@ -596,17 +599,21 @@ export class GeminiBridge implements ProviderBridge{
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.warm.cancel();
-  try{return await this.runTurn(options);}
+  try{return await runWithReplayFallback(options,turn=>this.runTurn(turn),()=>!!this.exhaustion?.exhausted);}
   finally{this.scheduleRest();}
  }
 
- private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
+ private async runTurn(requested:ProviderRunOptions):Promise<ProviderRunResult>{
+  let options=requested;
   this.lastFailure=null;
   await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('Gemini is already responding.');
   const model=this.models.find(item=>item.id===options.model);
   if(!model)throw Error('The selected Gemini model is unavailable. Choose a model and retry.');
+  const sessionKey=liveSessionKey(options),kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
+  if(kept&&options.chat)options={...options,text:options.chat.text,images:options.chat.images};
+  const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
   const controller=new AbortController();
   const onAbort=()=>controller.abort();
   options.signal.addEventListener('abort',onAbort,{once:true});
@@ -640,8 +647,9 @@ export class GeminiBridge implements ProviderBridge{
   };
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
-   // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
-   if(this.sessionUsed){await waitForTurn(this.newSession(options.cwd,this.generation,controller.signal),controller.signal);sessionId=this.sessionId;}
+   // Only this chat's own last turn is continued; anything else gets a new session and the replayed history.
+   if(kept){this.sessionId=kept.value.id;this.session=kept.value.state;sessionId=this.sessionId;}
+   else if(this.sessionUsed){await waitForTurn(this.newSession(options.cwd,this.generation,controller.signal),controller.signal);sessionId=this.sessionId;}
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch fails the turn: running another model while OWLA
@@ -658,7 +666,7 @@ export class GeminiBridge implements ProviderBridge{
     catch{if(controller.signal.aborted)throw Error('Stopped.');options.onActivity('Antigravity kept its own thinking level for this model.');}
    }
    const images=options.images.map(imageBlock).filter((image):image is {mediaType:string;data:string}=>!!image);
-   const prompt=[{type:'text',text:geminiPromptText(options.instructions,options.text,options.web)},...images.map(image=>({type:'image',data:image.data,mimeType:image.mediaType}))];
+   const prompt=[{type:'text',text:kept?options.text:geminiPromptText(options.instructions,options.text,options.web)},...images.map(image=>({type:'image',data:image.data,mimeType:image.mediaType}))];
    if(controller.signal.aborted)throw Error('Stopped.');
    const reply=await Promise.race([
     this.sendRpc('session/prompt',{sessionId,prompt},null),
@@ -691,7 +699,8 @@ export class GeminiBridge implements ProviderBridge{
   if(options.requireWeb&&!usedWeb)throw Error('Gemini did not run live web search. No online answer was verified.');
   const sources:{url:string;title:string}[]=[];
   for(const match of text.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g)){if(sources.length>=20)break;if(!sources.some(source=>source.url===match[2]))sources.push({url:match[2],title:match[1]});}
-  return {text,sources};
+  const session=options.chat&&this.child?this.live.keep({id:sessionId,state:this.session},sessionKey,counted.chars()):undefined;
+  return {text,sources,...(session?{session}:{})};
  }
 
  /** Plan meters come from `agy usage --json`; ACP reports none. Unavailable with a Gemini API key. */
@@ -765,6 +774,7 @@ export class GeminiBridge implements ProviderBridge{
 
  disconnect(status='Disconnected',keepStartup=false):void{
   this.warm.cancel();
+  this.live.clear();
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;this.child=null;this.sessionId='';this.session=null;this.active=null;

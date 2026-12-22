@@ -2,7 +2,8 @@
  * Claude Code provider.
  *
  * OWLA runs the Claude Code CLI in print mode with the stream-json protocol,
- * one process per turn. The OWLA vault tools are offered as an in-process
+ * one process per chat turn, kept for a few minutes so the chat's next turn can
+ * continue it (live-session.ts). The OWLA vault tools are offered as an in-process
  * ("sdk") MCP server: Claude Code sends each MCP message to OWLA over stdio
  * as a control request, so no port or extra file is needed.
  *
@@ -28,6 +29,7 @@ import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
+import {countingTurn,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import {defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 
 export const CLAUDE_MCP_SERVER='owla';
@@ -217,6 +219,7 @@ export function claudeArguments(model:string,effort:string,instructions:string,t
 }
 
 type Message=Record<string,unknown>;
+type ClaudeSession={child:ChildProcessWithoutNullStreams;lines:RecordSplitter};
 
 /**
  * Sources are the links the reply cites, as with Codex. Search results that
@@ -243,7 +246,9 @@ export class ClaudeBridge implements ProviderBridge{
  private children=new Set<ChildProcessWithoutNullStreams>();private generation=0;
 
  get ready(){return this.loggedIn&&this.models.length>0;}
- /** Claude Code has no resident process; it runs only while a reply or check is under way. */
+ /** Processes of finished chat turns, waiting for the follow-up. The conversation exists only in their memory (`--no-session-persistence`). */
+ private live=new LiveSessions<ClaudeSession>(({child})=>{this.untrack(child);this.release(child);});
+ /** Claude Code runs while a reply or check is under way, and for a few minutes after a chat reply. */
  get running(){return this.children.size>0;}
  get selectableModels(){return this.models;}
  private track(child:ChildProcessWithoutNullStreams){this.children.add(child);this.onStatus(this.status);}
@@ -388,20 +393,37 @@ export class ClaudeBridge implements ProviderBridge{
  }
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
+  return runWithReplayFallback(options,turn=>this.runTurn(turn),()=>!!this.exhaustion?.exhausted);
+ }
+
+ private async runTurn(requested:ProviderRunOptions):Promise<ProviderRunResult>{
+  let options=requested;
   await waitForTurn(this.connect(options.executable,options.cwd),options.signal);
   options.signal.throwIfAborted();
   const env=this.env(),generation=this.generation;
-  const launch=shimLaunch(this.executable,claudeArguments(options.model,options.effort,options.instructions,options.tools,options.web));
-  const child=spawnCli(launch.file,launch.args,{cwd:options.cwd||homedir(),env,detached:process.platform!=='win32'});
-  this.track(child);
+  const sessionKey=liveSessionKey(options,[options.effort,this.environmentSignIn]);
+  const kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
+  let child:ChildProcessWithoutNullStreams,lines:RecordSplitter;
+  if(kept&&options.chat){
+   ({child,lines}=kept.value);
+   child.removeAllListeners();child.stdout.removeAllListeners('data');child.stderr.removeAllListeners('data');child.stdin.removeAllListeners('error');
+   options={...options,text:options.chat.text,images:options.chat.images};
+  }else{
+   const launch=shimLaunch(this.executable,claudeArguments(options.model,options.effort,options.instructions,options.tools,options.web));
+   child=spawnCli(launch.file,launch.args,{cwd:options.cwd||homedir(),env,detached:process.platform!=='win32'});
+   lines=new RecordSplitter('\n',MAX_CLAUDE_LINE);
+   this.track(child);
+  }
+  const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
+  let resting=false;
   const sources=new Map<string,string>();
   // Bounded so a long turn with many searches cannot grow the map without limit.
   const addSource=(url:string,title:string)=>{if(sources.size<500||sources.has(url))sources.set(url,title.slice(0,200));};
   let streamed='',lastAssistant='',stderr='',usedWeb=false;
   this.exhaustion=null;
   try{
-   return await new Promise<ProviderRunResult>((resolve,reject)=>{
-    const lines=new RecordSplitter('\n',MAX_CLAUDE_LINE);let settled=false;
+   const result=await new Promise<ProviderRunResult>((resolve,reject)=>{
+    let settled=false;
     const send=(value:unknown)=>{if(settled||child.stdin.destroyed||child.stdin.writableEnded)return;child.stdin.write(JSON.stringify(value)+'\n');};
     const finish=(error:Error|null,result?:ProviderRunResult)=>{
      if(settled)return;settled=true;
@@ -445,6 +467,10 @@ export class ClaudeBridge implements ProviderBridge{
       send({type:'control_response',response:{subtype:'success',request_id:requestId,response:{mcp_response:id===undefined?{}:{jsonrpc:'2.0',id,result}}}});
      }
     };
+    const ask=()=>{
+     const images=options.images.flatMap(url=>{const image=imageBlock(url);return image?[{type:'image',source:{type:'base64',media_type:image.mediaType,data:image.data}}]:[];});
+     send({type:'user',message:{role:'user',content:[{type:'text',text:options.text},...images]},parent_tool_use_id:null,session_id:''});
+    };
     const handle=(message:Message)=>{
      if(settled)return;
      const type=message.type;
@@ -460,8 +486,7 @@ export class ClaudeBridge implements ProviderBridge{
       const response=record(message.response);
       if(response.request_id==='owla-init'){
        if(response.subtype!=='success'){finish(Error(typeof response.error==='string'?response.error:'Claude Code refused the session.'));return;}
-       const images=options.images.flatMap(url=>{const image=imageBlock(url);return image?[{type:'image',source:{type:'base64',media_type:image.mediaType,data:image.data}}]:[];});
-       send({type:'user',message:{role:'user',content:[{type:'text',text:options.text},...images]},parent_tool_use_id:null,session_id:''});
+       ask();
       }
       return;
      }
@@ -532,10 +557,37 @@ export class ClaudeBridge implements ProviderBridge{
      finish(Error(detail?friendlyClaudeError(detail):'Claude Code exited before replying. Your draft is preserved; try again.'));
     });
     child.stdin.on('error',()=>{});
-    send({type:'control_request',request_id:'owla-init',request:{subtype:'initialize',sdkMcpServers:[CLAUDE_MCP_SERVER]}});
+    if(kept)ask();
+    else send({type:'control_request',request_id:'owla-init',request:{subtype:'initialize',sdkMcpServers:[CLAUDE_MCP_SERVER]}});
    });
+   // Only a turn that completed is continued; a stopped or failed one is replayed.
+   if(!options.chat||generation!==this.generation||child.exitCode!==null||child.signalCode!==null||child.stdin.destroyed)return result;
+   const session=this.keepSession({child,lines},sessionKey,counted.chars());
+   resting=true; // keepSession owns the process now, also when it refused to keep it.
+   return session?{...result,session}:result;
   }finally{
-   this.untrack(child);
+   if(!resting){this.untrack(child);this.release(child);}
+  }
+ }
+
+ /** Keeps a finished turn's process for the follow-up. One that exits, or asks for anything while no turn runs, is dropped. */
+ private keepSession(session:ClaudeSession,key:string,chars:number):string|undefined{
+  const {child,lines}=session,drop=()=>this.live.remove(session);
+  child.removeAllListeners();child.stdin.removeAllListeners('error');
+  child.on('error',drop);child.on('exit',drop);child.stdin.on('error',drop);
+  child.stderr.on('data',()=>{/* Drained so the process cannot block. */});
+  child.stdout.on('data',(chunk:string)=>{
+   for(const raw of lines.push(chunk)){
+    let message:Message;try{message=record(JSON.parse(raw));}catch{continue;}
+    if(message.type==='control_request'){drop();return;}
+   }
+   if(lines.overflow)drop();
+  });
+  return this.live.keep(session,key,chars);
+ }
+
+ /** Ends a process that serves no turn any more. */
+ private release(child:ChildProcessWithoutNullStreams){
    if(!child.stdin.destroyed)child.stdin.end();
    // A child that never spawned (no PID) or already exited needs no grace timer:
    // on POSIX a failed spawn never emits 'exit', so the timer would linger dead.
@@ -545,7 +597,6 @@ export class ClaudeBridge implements ProviderBridge{
     const timer=setTimeout(()=>this.stopChild(child),2000);
     child.once('exit',()=>clearTimeout(timer));
    }
-  }
  }
 
  async signIn():Promise<void>{throw Error('Claude Code uses your existing sign-in. Run claude in your terminal and log in, then reconnect.');}
@@ -594,6 +645,7 @@ export class ClaudeBridge implements ProviderBridge{
  disconnect(status='Not connected'):void{
   this.generation++;
   for(const child of this.children)this.stopChild(child);
+  this.live.clear();
   this.children.clear();
   this.loggedIn=false;this.models=[];this.accountType='';this.connectionKey='';this.connecting=null;
   this.setStatus(status);
