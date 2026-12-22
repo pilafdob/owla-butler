@@ -253,4 +253,26 @@ test('the model hears which notes changed since it read them, until it reads the
  await view.send('after excluding B');
  assert.equal(requests[5].chat?.token,undefined,'a session that read a note now excluded is not continued');
  assert.ok(!requests[5].text.includes('B.md'));
+ await view.send('next');
+ assert.equal(requests[6].chat?.token,'session-6','only the session that had read it is dropped');
+ view.leftOutFiles.add('A.md');texts.set('A.md','budget 3');
+ await view.send('after leaving A out of the chat');
+ assert.equal(requests[7].chat?.token,undefined);
+ assert.ok(!requests[7].text.includes('A.md'));
+});
+
+test('a message queued during a reply continues that reply’s session',async()=>{
+ const {view,requests}=await chat();
+ const run=view.butler.bridge.run;
+ view.renderQueued=noop;
+ view.butler.bridge.run=async(options:ProviderRunOptions)=>{
+  if(!requests.length)view.queuedMessage={held:false,open:[],draft:{text:'queued',images:[],pdfs:[],selections:[],notes:[],folders:[]}};
+  return run(options);
+ };
+ await view.send('one');
+ view.sendQueued();
+ for(let i=0;i<200&&view.history.length<4;i++)await delay(10);
+ assert.equal(requests.length,2);
+ assert.match(requests[1].text,/REQUEST: queued/);
+ assert.equal(requests[1].chat?.token,'session-1');
 });
