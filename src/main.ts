@@ -95,6 +95,8 @@ type Attachment={name:string;url:string;path?:string};
 type PdfAttachment={name:string;source:string;file:File|TFile;page?:number};
 type TextAttachment={path?:string;name:string;source:string;text:string};
 type DocumentAttachment=PdfAttachment|TextAttachment;
+/** A message written while a reply runs. It waits for that reply, and is held back if the reply is stopped or fails. */
+type QueuedMessage={draft:Draft;open:string[];held:boolean};
 type Draft={text:string;images:Attachment[];pdfs:DocumentAttachment[];selections:SelectionItem[];notes:string[];folders:string[]};
 const REDUNDANT_CARD_LABELS=new Set(['Edited','Edit declined','Edit undone','Applied','Declined','Undone','Failed','Move declined','Move undone','Folder declined','Draft declined','Deletion declined','Out of date']);
 type ReplacementDraft={row:HTMLElement;turn?:ChatMessage};
@@ -918,13 +920,21 @@ export default class Butler extends Plugin {
   try{const line=main.offsetToPos(mainView.posAtDOM(widget)).line;return tableAt(main.getValue(),line)?line:null;}catch{return null;}
  }
  async table(editor:Editor,file:TFile|null,line=editor.getCursor().line){if(!file)return;const at=tableAt(editor.getValue(),line);if(!at){new Notice('Place the cursor inside a table to add it to the chat.');return;}const v=await this.open();v.selections.push({path:file.path,text:clip(at.text,3000)});v.renderAttachments();v.composer.focus();}
- capture():Captured|null {
+ /** The open note as it is now, or, with `paths`, one of those notes if it is still open. */
+ capture(paths?:readonly string[]):Captured|null {
+  const v=paths
+   ?this.app.workspace.getLeavesOfType('markdown').map(l=>l.view).find((view):view is MarkdownView=>view instanceof MarkdownView&&!!view.file&&paths.includes(view.file.path)&&this.allowedNote(view.file.path))
+   :this.openNoteView();
+  if(!v?.file)return null;
+  return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
+ }
+ /** The Markdown note that goes with the next message: the last one focused that is still open. */
+ openNoteView():MarkdownView|null {
   const leaves=this.app.workspace.getLeavesOfType('markdown');
   const current=this.app.workspace.getActiveViewOfType(MarkdownView);if(current)this.last=current;
   if(this.last&&!leaves.some(l=>l.view===this.last))this.last=null;
   if(!this.last){const active=this.app.workspace.getActiveFile();this.last=(leaves.map(l=>l.view).find(v=>v instanceof MarkdownView&&v.file?.path===active?.path) as MarkdownView|undefined)??null;}
-  const v=this.last;if(!v?.file||!this.allowedNote(v.file.path))return null;
-  return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
+  const v=this.last;return v?.file&&this.allowedNote(v.file.path)?v:null;
  }
  async open(){let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];if(!leaf){leaf=this.app.workspace.getRightLeaf(false)!;if(!leaf)throw Error('Could not open the sidebar.');await leaf.setViewState({type:VIEW,active:true});}await this.app.workspace.revealLeaf(leaf);return leaf.view as ButlerView;}
  save(){const snapshot=structuredClone(this.prefs),results=structuredClone(this.upkeepResults),declined=[...this.upkeepDeclined];this.saveQueue=this.saveQueue.catch(()=>{}).then(async()=>{const next=writeSettings(snapshot,await this.loadData());if(results)next.upkeepResults=results;if(declined.length)next.upkeepDeclined=declined;await this.saveData(next);});return this.saveQueue;}
@@ -1975,6 +1985,10 @@ export class ButlerView extends ItemView {
  private readonly imageResults=new Map<string,ImageResult>();
  imageUserAgent(){return 'OWLA-Butler/'+this.butler.manifest.version+' (https://github.com/pilafdob/owla-butler)';}
  private replyCleanupRegistered=false;
+ /** Open files the user left out of this chat's messages with ×. */
+ private readonly leftOutFiles=new Set<string>();
+ private openFilesKey='';
+ private queuedMessage?:QueuedMessage;private queuedBar?:HTMLElement;private queuedShown?:{message:QueuedMessage;held:boolean;review:boolean};
  private noteSuggestionTimer?:ReturnType<typeof nodeTimeout>;
  private noteSuggestionAbort?:AbortController;
  private noteSuggestionRow?:HTMLElement;
@@ -2041,10 +2055,16 @@ export class ButlerView extends ItemView {
    this.freshnessTimers.set(path,window.setTimeout(()=>{this.freshnessTimers.delete(path);for(const batch of this.butler.pendingEdits)if(batch.edit.path===path)void this.checkPendingFreshness(batch);},250));
   }));
   this.registerEvent(this.app.vault.on('create',()=>{this.mentionVault=null;}));
-  this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;}));
-  this.registerEvent(this.app.vault.on('rename',()=>{this.mentionVault=null;}));
-  this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{this.syncSidebar();this.scheduleNoteSuggestions();}));
-  this.registerEvent(this.app.workspace.on('file-open',()=>this.scheduleNoteSuggestions()));
+  this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;this.refreshOpenFiles();}));
+  this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
+   this.mentionVault=null;
+   if(this.leftOutFiles.delete(oldPath))this.leftOutFiles.add(file.path);
+   if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(path=>path===oldPath?file.path:path);
+   this.refreshOpenFiles();
+  }));
+  this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{this.syncSidebar();this.scheduleNoteSuggestions();this.refreshOpenFiles();}));
+  this.registerEvent(this.app.workspace.on('file-open',()=>{this.scheduleNoteSuggestions();this.refreshOpenFiles();}));
+  this.registerEvent(this.app.workspace.on('layout-change',()=>this.refreshOpenFiles()));
   // No header bar: New chat and Chat history live in the + menu, and the empty chat shows
   // OWLA's name and recent chats. The name stays for screen readers, as it labels the chat log.
   const titleId = 'owla-title-' + randomUUID();
@@ -2066,6 +2086,7 @@ export class ButlerView extends ItemView {
   this.editingBar.createSpan({text:'Editing a sent message. Sending replaces it and the replies after it.'});
   const cancelEditing = this.editingBar.createEl('button',{text:'Cancel',attr:{type:'button'}});
   cancelEditing.onclick = () => { this.cancelMessageEdit(true); this.composer.focus(); };
+  this.queuedBar = composerWrap.createDiv({cls:'owla-editing-bar owla-queued-bar owla-hidden',attr:{role:'status'}});
   this.chips = composerWrap.createDiv('owla-chips');
   const composerLabel = composerWrap.createEl('label');
   composerLabel.createSpan({cls:'owla-visually-hidden',text:'Message OWLA Butler'});
@@ -2074,6 +2095,8 @@ export class ButlerView extends ItemView {
    attr:{placeholder:'Ask about your note, or paste a screenshot…',rows:'3','aria-label':'Message OWLA Butler'}
   });
   this.composer.addEventListener('input',()=>{this.resizeComposer();this.scheduleWarmup();});
+  // An exclusion changed in settings shows as soon as the user comes back to write.
+  this.composer.addEventListener('focus',()=>this.refreshOpenFiles());
   this.composer.addEventListener('blur',()=>this.deferWarmupRelease());
   const ownerWindow=this.contentEl.ownerDocument.defaultView;
   if(ownerWindow)this.registerDomEvent(ownerWindow,'blur',()=>this.clearWarmup());
@@ -2114,7 +2137,7 @@ export class ButlerView extends ItemView {
   this.automaticLabel=modelControls.createEl('button',{text:'Automatic selection',cls:'owla-automatic-model',attr:{type:'button','aria-haspopup':'dialog'}});
   this.automaticLabel.onclick=()=>void this.chooseNextRoute();
   const composerActions=toolbar.createDiv('owla-composer-actions');
-  const add=composerActions.createEl('button',{cls:'owla-add-button',attr:{type:'button','aria-label':'New chat, history, context or command','aria-haspopup':'menu'}});setIcon(add,'plus');setTooltip(add,'New chat, history, files, notes, folders or a command');this.addButton=add;add.onclick=event=>this.showAddMenu(event,add);this.sendBtn=composerActions.createEl('button',{cls:'mod-cta owla-send',attr:{type:'button','aria-label':'Send message'}});this.sendBtn.onclick=()=>this.controller?this.stop(true):void this.send();this.setSendBusy(false);
+  const add=composerActions.createEl('button',{cls:'owla-add-button',attr:{type:'button','aria-label':'New chat, history, context or command','aria-haspopup':'menu'}});setIcon(add,'plus');setTooltip(add,'New chat, history, files, notes, folders or a command');this.addButton=add;add.onclick=event=>this.showAddMenu(event,add);this.sendBtn=composerActions.createEl('button',{cls:'mod-cta owla-send',attr:{type:'button','aria-label':'Send message'}});this.sendBtn.onclick=()=>this.controller?this.stop(true):void this.send();this.setSendBusy(false);this.refreshOpenFiles();
   this.status=this.contentEl.createDiv({cls:'owla-status'});this.refreshModel();this.renderConnection();this.renderPendingEdits();this.resizeComposer();
   if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>this.resizeComposer());observer.observe(this.contentEl);this.register(()=>observer.disconnect());}
   this.scheduleNoteSuggestions();
@@ -2147,7 +2170,14 @@ export class ButlerView extends ItemView {
   this.feed.scrollTo({top:this.feed.scrollHeight,behavior:smooth&&!reduced?'smooth':'auto'});
   if(!smooth||reduced){this.followLatest=true;this.updateScrollLatest();}
  }
+ private updatePlaceholder(waiting:boolean){
+  if(!this.composer)return;
+  this.composer.placeholder = this.activeQuestionCard ? 'Answer or skip the questions to continue…' : waiting
+   ? this.converting ? 'Preparing attachments…' : 'Accept or decline pending changes to continue…'
+   : this.controller ? 'Queue your next message…' : 'Ask about your note, or paste a screenshot…';
+ }
  private setSendBusy(busy:boolean){
+  this.updatePlaceholder(this.awaitingReview||this.converting>0);
   if(!busy&&this.resetPrompt)this.dismissNewChatPrompt(this.resetPrompt.contains(this.resetPrompt.ownerDocument.activeElement));
   if(!this.sendBtn)return;
   this.sendBtn.empty();setIcon(this.sendBtn,busy?'square':'arrow-up');
@@ -2299,15 +2329,16 @@ export class ButlerView extends ItemView {
   }
   const unsavedHistory=!this.butler.prefs.keepChatHistory&&this.history.length>0;
   // Chats save themselves to history when Keep chat history is on; otherwise clearing loses the messages too.
-  if(!this.controller&&this.canRestoreDraft()&&!this.converting&&!unsavedHistory){if(this.newChat())started();return;}
+  if(!this.controller&&this.canRestoreDraft()&&!this.queuedMessage&&!this.converting&&!unsavedHistory){if(this.newChat())started();return;}
   this.resetPrompt?.remove();
   const promptId='owla-prompt-'+randomUUID();
   const panel=createDiv({cls:'owla-new-chat-prompt',attr:{role:'dialog','aria-labelledby':promptId}});
   this.resetPrompt=panel;
   // Sits right above the composer, next to the + menu it was opened from.
   this.composerWrap.before(panel);
-  const hasDraft=!this.canRestoreDraft()||this.converting;
-  const prompt=this.controller?'Stop the current reply and start a new chat?':unsavedHistory&&hasDraft?'Start a new chat? This chat is not saved automatically, and your draft and attachments will be cleared.':unsavedHistory?'Start a new chat? Keep chat history is off, so this chat will not be saved.':'Start a new chat? Your draft and attachments will be cleared.';
+  const hasDraft=!this.canRestoreDraft()||!!this.queuedMessage||this.converting;
+  const cleared=this.queuedMessage?this.canRestoreDraft()&&!this.converting?'your waiting message':'your waiting message, draft and attachments':'your draft and attachments';
+  const prompt=this.controller?'Stop the current reply and start a new chat?'+(this.queuedMessage?' Your waiting message will not be sent.':''):unsavedHistory&&hasDraft?'Start a new chat? This chat is not saved automatically, and '+cleared+' will be cleared.':unsavedHistory?'Start a new chat? Keep chat history is off, so this chat will not be saved.':'Start a new chat? Y'+cleared.slice(1)+' will be cleared.';
   panel.createEl('p',{text:prompt,attr:{id:promptId}});
   const close=()=>this.dismissNewChatPrompt(true);
   const row=panel.createDiv('owla-prompt-actions');
@@ -2324,7 +2355,7 @@ export class ButlerView extends ItemView {
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
   this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.clearWarmup();
-  this.upkeepRoute=undefined;
+  this.upkeepRoute=undefined;this.leftOutFiles.clear();this.queuedMessage=undefined;this.renderQueued();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.cancelActiveQuestionCard(false);this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
   this.renderHome();
@@ -2602,7 +2633,8 @@ export class ButlerView extends ItemView {
   content.on('click', 'a.internal-link', openNote, true);
   content.on('auxclick', 'a.internal-link', openNote, true);
  }
- private canRestoreDraft(){return !this.composer.value&&!this.images.length&&!this.pdfs.length&&!this.selections.length&&!this.notes.size&&!this.folders.size;}
+ private hasAttachments(){return !!(this.images.length||this.pdfs.length||this.selections.length||this.notes.size||this.folders.size);}
+ private canRestoreDraft(){return !this.composer.value&&!this.hasAttachments();}
  private restoreDraft(draft:Draft){this.composer.value=draft.text;this.images=draft.images;this.pdfs=draft.pdfs;this.selections=draft.selections;this.notes=new Set(draft.notes);this.folders=new Set(draft.folders);this.renderAttachments();this.resizeComposer();}
  chatStore(){return new ChatStore(this.butler.vaultStorage());}
  saveChat(afterSave?:()=>void){
@@ -2631,6 +2663,7 @@ export class ButlerView extends ItemView {
  }
  async openChat(chat:ChatSummary){
   if(this.controller){new Notice('Finish or stop this reply first.');return;}
+  if(this.queuedMessage){new Notice('Send or remove the waiting message first.');return;}
   // An unsent draft and its attachments come along to the opened chat instead of being cleared.
   const draft:Draft|null=this.canRestoreDraft()?null:{text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]};
   if(!this.newChat())return;
@@ -2722,6 +2755,9 @@ export class ButlerView extends ItemView {
   menu.addSeparator();
   menu.addItem(item=>item.setTitle('Attach file…').setIcon('paperclip').onClick(()=>this.pickImage()));
   menu.addItem(item=>item.setTitle('Add note…').setIcon('file-text').onClick(()=>new NotePicker(this.app,this.butler,f=>void this.attachNote(f)).open()));
+  // Add note lists Markdown only; this also brings back a canvas, base or drawing removed with ×.
+  if(this.leftOutFiles.size)for(const path of this.openFiles(true).filter(open=>this.leftOutFiles.has(open)))
+   menu.addItem(item=>item.setTitle('Include '+(path.split('/').pop()??path)+' again').setIcon('eye').onClick(()=>this.includeAgain(path)));
   menu.addItem(item=>item.setTitle('Add folder…').setIcon('folder').onClick(()=>new FolderPicker(this.app,this.butler,folder=>void this.attachVaultEntries([folder])).open()));
   menu.addItem(item=>item.setTitle(selected?'Add current selection':'Add current selection (select text in a note first)').setIcon('text-select').setDisabled(!selected).onClick(()=>{if(last&&file)void this.butler.selection(last.editor,file);}));
   menu.addItem(item=>item.setTitle('Commands…').setIcon('terminal').onClick(()=>this.openSlash()));
@@ -2963,7 +2999,7 @@ export class ButlerView extends ItemView {
     try {
      if(entry instanceof TFile&&!this.butler.allowedVaultFile(entry.path))continue;
      if(entry instanceof TFile&&(this.butler.allowedNote(entry.path)||(/\.(canvas|base|excalidraw)$/i.test(entry.path)&&this.butler.prefs.pluginInterconnectivity&&this.butler.allowedEditable(entry.path)))){
-      this.notes.add(entry.path);
+      this.leftOutFiles.delete(entry.path);this.notes.add(entry.path);
       this.renderAttachments();
       continue;
      }
@@ -3038,9 +3074,10 @@ export class ButlerView extends ItemView {
   this.chips.empty();
   // A chip added while a reply is running waits for the next message; it says so.
   const waiting=!!this.controller;
-  const chip=(label:string,remove:()=>void,icon:string,options:{image?:string;pending?:boolean;path?:string;prefix?:string;suffix?:string;full?:string}={})=>{
+  const chip=(label:string,remove:()=>void,icon:string,options:{image?:string;pending?:boolean;path?:string;prefix?:string;suffix?:string;full?:string;open?:boolean}={})=>{
    const full=options.full??label;
    const e=this.chips.createDiv('owla-chip');
+   if(options.open)e.addClass('owla-open-chip');
    if(options.image)e.createEl('img',{attr:{src:options.image,alt:full}});
    else setIcon(e.createSpan({cls:'owla-attachment-icon',attr:{'aria-hidden':'true'}}),icon);
    if(options.path){
@@ -3049,10 +3086,14 @@ export class ButlerView extends ItemView {
     body.createSpan({text:(options.prefix??'')+name+(options.suffix??''),cls:'owla-chip-name'});
     if(folder)body.createSpan({text:folder,cls:'owla-chip-folder'});
    }else e.createSpan({text:label,cls:'owla-chip-name'});
+   if(options.open)e.createSpan({text:'Open',cls:'owla-chip-open'});
    if(options.pending&&waiting)e.createSpan({text:'next message',cls:'owla-chip-pending'});
    const b=e.createEl('button',{text:'×',attr:{type:'button','aria-label':'Remove '+full}});
    b.onclick=()=>{remove();this.renderAttachments();};
   };
+  const open=this.openFiles();
+  this.openFilesKey=open.join('\n');
+  for(const path of open)if(!this.notes.has(path))chip(path,()=>this.leaveOut(path),'file-text',{path,open:true,full:'open file '+path+' from this chat\u2019s messages'});
   this.selections.forEach((s,i)=>{
    if(s.pdf){
     const short=pdfSelectionChipLabel(s.path,s.pdf.page,s.text);
@@ -3061,13 +3102,87 @@ export class ButlerView extends ItemView {
     chip(short,()=>this.selections.splice(i,1),'text-select',{pending:true,full});
    }else chip('Selection · '+s.path,()=>this.selections.splice(i,1),'text-select',{pending:true,path:s.path,prefix:'Selection · ',full:'Selection · '+s.path});
   });
-  for(const path of this.notes)chip(path,()=>this.notes.delete(path),'file-text',{path});
+  // Removing an added note that is also the open one leaves it out altogether.
+  for(const path of this.notes)chip(path,()=>{this.notes.delete(path);if(open.includes(path))this.leaveOut(path);},'file-text',{path});
   for(const path of this.folders)chip(path,()=>this.folders.delete(path),'folder',{path});
   this.pdfs.forEach((file,i)=>{
    const suffix=file.source.startsWith(file.name)?file.source.slice(file.name.length):'';
    chip(file.source,()=>this.pdfs.splice(i,1),'file-text',{path:file.name,suffix,full:file.source});
   });
   this.images.forEach((im,i)=>chip(im.name,()=>this.images.splice(i,1),'image',{image:im.url}));
+ }
+ /** The open files the next message names, as shown in the composer: the active drawing, canvas or base, and the open note. `all` also names those left out. */
+ private openFiles(all=false):string[]{
+  const include=(path:string)=>all||!this.leftOutFiles.has(path);
+  const note=this.butler.openNoteView()?.file?.path;
+  const visual=this.activeVisual(note,include)?.path;
+  return [...new Set([visual,note&&!isExcalidrawPath(note)?note:undefined])].filter((path):path is string=>!!path&&include(path));
+ }
+ private includeAgain(path:string){this.leftOutFiles.delete(path);this.refreshOpenFiles();this.scheduleNoteSuggestions();this.composer.focus();}
+ private leaveOut(path:string){this.leftOutFiles.add(path);this.clearNoteSuggestions();}
+ /** Redraws the chips only when the open file changed, so a focused chip button is not replaced for nothing. */
+ private refreshOpenFiles(){
+  if(this.closing||!this.chips||this.openFiles().join('\n')===this.openFilesKey)return;
+  this.renderAttachments();
+ }
+ /** Keeps the composer's message for when the running reply ends. One message at a time. */
+ private queueDraft(){
+  if(!this.composer.value.trim()&&!this.hasAttachments())return;
+  if(this.queuedMessage){new Notice('One message is already waiting. Edit or remove it first.');return;}
+  this.queuedMessage={
+   draft:{text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]},
+   open:this.openFiles(),held:false
+  };
+  this.closeSlash();this.closeMention();
+  this.restoreDraft({text:'',images:[],pdfs:[],selections:[],notes:[],folders:[]});
+  this.renderQueued();
+ }
+ private renderQueued(){
+  const bar=this.queuedBar,queued=this.queuedMessage;
+  if(!bar)return;
+  const review=this.awaitingReview,shown=this.queuedShown;
+  // Rebuilding would take the focus from its buttons and announce it again.
+  if(shown?.message===queued&&shown?.held===queued?.held&&shown?.review===review)return;
+  this.queuedShown=queued&&{message:queued,held:queued.held,review};
+  bar.empty();bar.toggleClass('owla-hidden',!queued);
+  if(!queued)return;
+  const {draft}=queued,count=draft.images.length+draft.pdfs.length+draft.selections.length+draft.notes.length+draft.folders.length;
+  const attached=count?count+' attachment'+(count===1?'':'s'):'';
+  const text=draft.text.trim().replace(/\s+/g,' ')||attached;
+  const state=queued.held?'Not sent':review?'Sends after your review':'Next';
+  bar.createSpan({text:state+': '+text+(attached&&text!==attached?' · '+attached:''),cls:'owla-queued-text',attr:{title:draft.text}});
+  const actions=bar.createDiv('owla-queued-actions');
+  if(queued.held){
+   const send=actions.createEl('button',{text:'Send',attr:{type:'button'}});
+   send.onclick=()=>{
+    if(this.isBusy()||this.converting){new Notice('Wait for the current reply to finish.');return;}
+    if(this.pendingEdit){new Notice('Send or cancel the message you are editing first.');return;}
+    if(this.awaitingReview){new Notice('Accept or decline pending changes before sending another message.');return;}
+    queued.held=false;this.sendQueued();
+   };
+  }
+  const edit=actions.createEl('button',{text:'Edit',attr:{type:'button','aria-label':'Edit the waiting message'}});
+  edit.onclick=()=>{
+   if(!this.canRestoreDraft()){new Notice('Send or clear the current draft first.');return;}
+   this.queuedMessage=undefined;this.restoreDraft(draft);this.renderQueued();this.composer.focus();
+  };
+  const remove=actions.createEl('button',{text:'×',attr:{type:'button','aria-label':'Remove the waiting message'}});
+  remove.onclick=()=>{this.queuedMessage=undefined;this.renderQueued();this.composer.focus();};
+ }
+ /** Sends the waiting message once nothing blocks it. What the user is typing meanwhile stays in the composer. */
+ private sendQueued(){
+  const queued=this.queuedMessage;
+  if(!queued||queued.held||this.closing||this.controller||this.converting||this.awaitingReview||this.activeQuestionCard||this.pendingEdit)return;
+  const {draft}=queued;
+  const typing:Draft={text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]};
+  this.queuedMessage=undefined;
+  this.images=draft.images;this.pdfs=draft.pdfs;this.selections=draft.selections;this.notes=new Set(draft.notes);this.folders=new Set(draft.folders);
+  // send() takes the attachments before its first await, so the draft being written can go straight back.
+  void this.send(draft.text,undefined,queued.open).catch(error=>new Notice(friendlyError(error)));
+  if(!this.isBusy()){queued.held=true;this.queuedMessage=queued;}
+  this.images=typing.images;this.pdfs=typing.pdfs;this.selections=typing.selections;this.notes=new Set(typing.notes);this.folders=new Set(typing.folders);
+  if(this.composer.value!==typing.text){this.composer.value=typing.text;this.resizeComposer();}
+  this.renderAttachments();this.renderQueued();
  }
  private cancelActiveQuestionCard(restoreFocus=false){
   const active=this.activeQuestionCard;
@@ -3079,6 +3194,8 @@ export class ButlerView extends ItemView {
   this.previews.clear();
   this.cancelActiveQuestionCard(restoreFocus);
   this.controller?.abort();
+  // Stop also holds the waiting message; one queued after Stop still goes out.
+  if(this.queuedMessage){this.queuedMessage.held=true;this.renderQueued();}
   this.pdfCache.destroyAll();
   this.feed?.querySelector('.owla-reply-heading.is-working')?.removeClass('is-working');
   void this.releaseReply?.();
@@ -3189,6 +3306,15 @@ export class ButlerView extends ItemView {
   return (kind==='canvas'||kind==='excalidraw')&&this.butler.allowedEditable(path);
  }
 
+ /** The canvas, base or drawing that counts as the current file, among the paths `include` allows. */
+ private activeVisual(capturedPath:string|undefined,include:(path:string)=>boolean):{path:string;kind:'canvas'|'base'|'excalidraw'}|null{
+  const recentLeaf=this.app.workspace.getMostRecentLeaf();
+  const recentView=recentLeaf?.view as {file?:TFile;getViewType?:()=>string}|undefined;
+  const recent=recentView?.file?.path??this.app.workspace.getActiveFile()?.path;
+  if(recent&&include(recent)&&this.butler.allowedEditable(recent)){const kind=this.visualKindOf(recent,recentView);if(kind)return {path:recent,kind};}
+  if(capturedPath&&include(capturedPath)&&this.butler.allowedEditable(capturedPath)){const kind=this.visualKindOf(capturedPath);if(kind)return {path:capturedPath,kind};}
+  return null;
+ }
  /**
   * Context for Canvas, Bases and Excalidraw files: the file open in the
   * workspace and attached ones, each with the tool that reads it. A drawing is
@@ -3196,15 +3322,10 @@ export class ButlerView extends ItemView {
   * that can read the pictures these tools return. `active` is the path named
   * as the current file, so the caller does not name it twice.
   */
- private visualContext(capturedPath:string|undefined,notes:string[]):{context:string;attached:string[];needsImage:boolean;active:string|undefined}{
+ private visualContext(capturedPath:string|undefined,notes:string[],include:(path:string)=>boolean=()=>true):{context:string;attached:string[];needsImage:boolean;active:string|undefined}{
   const hint={canvas:'read_canvas (visual=true to see it)',base:'read_base',excalidraw:'read_excalidraw (visual=true to see it)'} as const;
-  const recentLeaf=this.app.workspace.getMostRecentLeaf();
-  const recentView=recentLeaf?.view as {file?:TFile;getViewType?:()=>string}|undefined;
-  const recent=recentView?.file?.path??this.app.workspace.getActiveFile()?.path;
-  const kindOf=(path:string,view?:{getViewType?:()=>string}|null)=>this.visualKindOf(path,view);
-  let active:string|undefined,activeKind:'canvas'|'base'|'excalidraw'|null=null;
-  if(recent&&this.butler.allowedEditable(recent)){const kind=kindOf(recent,recentView);if(kind){active=recent;activeKind=kind;}}
-  if(!active&&capturedPath&&this.butler.allowedEditable(capturedPath)){const kind=kindOf(capturedPath);if(kind){active=capturedPath;activeKind=kind;}}
+  const kindOf=(path:string)=>this.visualKindOf(path);
+  const current=this.activeVisual(capturedPath,include),active=current?.path,activeKind=current?.kind??null;
   const attached=notes.filter(path=>!!kindOf(path));
   let context='';
   if(active&&activeKind){context+='\nACTIVE FILE: '+active+' (Obsidian '+activeKind+'). Read it with '+hint[activeKind]+'.';this.addVaultSource('Current '+activeKind+': '+active,active);}
@@ -3280,11 +3401,13 @@ export class ButlerView extends ItemView {
      signal?.removeEventListener('abort',onAbort);
      callSignal?.removeEventListener('abort',onAbort);
      if(this.activeQuestionCard?.cancel===cancelCard)this.activeQuestionCard=null;
+     this.updatePlaceholder(this.awaitingReview||this.converting>0);
      if(fromAbort)holder.card?.cancel(false);
      if(questions)questions.push(toAskRecord(decoded,outcome));
      resolve(outcome);
     };
     this.activeQuestionCard={cancel:cancelCard};
+    this.updatePlaceholder(this.awaitingReview||this.converting>0);
     signal?.addEventListener('abort',onAbort,{once:true});
     // The provider can give up on one call (timeout, interrupt) while the reply goes on.
     callSignal?.addEventListener('abort',onAbort,{once:true});
@@ -4249,9 +4372,9 @@ export class ButlerView extends ItemView {
   const waiting = this.awaitingReview || this.converting>0;
   this.composer.disabled = waiting;
   this.contentEl?.toggleClass?.('owla-composer-locked', waiting);
-  this.composer.placeholder = waiting
-   ? this.converting ? 'Preparing attachments…' : 'Accept or decline pending changes to continue…'
-   : 'Ask about your note, or paste a screenshot…';
+  this.updatePlaceholder(waiting);
+  this.renderQueued();
+  if(this.queuedMessage)queueMicrotask(()=>this.sendQueued());
   this.sendBtn.disabled = waiting && !this.controller;
   this.refreshMessageActions();
   if(this.awaitingReview)this.clearWarmup();
@@ -4579,7 +4702,7 @@ export class ButlerView extends ItemView {
   this.noteSuggestionIdentity=identity;
   this.clearNoteSuggestions();
   if(!file||!view||!this.butler.prefs.smartAssist||!this.butler.prefs.noteSuggestions||
-   !this.butler.allowedNote(file.path)||isExcalidrawPath(file.path)||this.hasChatMessages()||this.controller||this.closing)return;
+   !this.butler.allowedNote(file.path)||this.leftOutFiles.has(file.path)||isExcalidrawPath(file.path)||this.hasChatMessages()||this.controller||this.closing)return;
   this.noteSuggestionTimer=nodeTimeout(()=>{
    this.noteSuggestionTimer=undefined;
    const cached=this.noteSuggestionCache.get(file.path);
@@ -4687,6 +4810,7 @@ export class ButlerView extends ItemView {
   if(this.controller){new Notice(this.controller.signal.aborted?'Wait for the reply to stop.':'Wait for the current reply to finish.');return;}
   if(this.converting){new Notice('Wait for attachment conversion to finish.');return;}
   if(!this.canRestoreDraft()||this.pendingEdit){new Notice('Send or clear your draft first.');return;}
+  if(this.queuedMessage){new Notice('Send or remove the waiting message first.');return;}
   if(!this.butler.prefs.vaultUpkeep){new Notice(UPKEEP_DISABLED);return;}
   // A chat that is not saved is only cleared after the usual question.
   if(this.history.length&&!this.butler.prefs.keepChatHistory){this.confirmNewChat(()=>void this.sendUpkeep());return;}
@@ -4727,7 +4851,8 @@ export class ButlerView extends ItemView {
   if(!results)throw Error('Could not check the vault and no previous upkeep report is available. Try again.');
   return untrustedToolText((fresh?'':'The scan failed. These results may be out of date.\n')+upkeepReport(results));
  }
- async send(request?:string,replacement?:ReplacementDraft){
+ /** `openPaths` names the files that were open when a queued message was written; otherwise the files open now go along. */
+ async send(request?:string,replacement?:ReplacementDraft,openPaths?:readonly string[]){
  if (this.activeQuestionCard) {
   new Notice('Answer or dismiss the questions first.');
   return;
@@ -4736,6 +4861,7 @@ export class ButlerView extends ItemView {
   new Notice('Accept or decline pending changes before sending another message.');
   return;
  }
+ if(this.controller&&!this.converting&&request===undefined&&!replacement){this.queueDraft();return;}
  if(this.controller||this.converting)return;let turnStartedAt=Date.now();const replacing=replacement??(request===undefined?this.pendingEdit:undefined);if(request!==undefined)this.setMessageEdit(undefined);const draftText=request??this.composer.value;const typed=draftText.trim()?draftText:(this.images.length?'Transcribe the attached image into Obsidian Markdown and LaTeX.':this.pdfs.length||this.notes.size||this.folders.size?'Summarise the attached files and cite their filenames.':'');if(!typed)return;
  const requestedUpkeep=isUpkeepRequest(typed);
  if(requestedUpkeep&&!this.butler.prefs.vaultUpkeep){new Notice(UPKEEP_DISABLED);return;}
@@ -4768,7 +4894,9 @@ export class ButlerView extends ItemView {
  let toolQueue:Promise<unknown>=Promise.resolve();
  const toolGuard=new ToolGuard();
  // Edit and resend also sends what the user attached while editing; Retry replays the turn as it was.
- const replayTurn=replacing?.turn,editing=!!replayTurn&&request===undefined,fresh=!replayTurn||editing,captured=this.butler.capture(),pdfs:DocumentAttachment[]=fresh?[...this.pdfs]:[],images:Attachment[]=[...(replayTurn?.images??[]).map((url,index)=>({name:'Image '+(index+1),url})),...(fresh?this.images:[])],selected:SelectionItem[]=fresh?[...this.selections]:[],notes=fresh?[...this.notes]:[],folders=fresh?[...this.folders]:[],epoch=this.attachmentEpoch;
+ const replayTurn=replacing?.turn,editing=!!replayTurn&&request===undefined,fresh=!replayTurn||editing,live=openPaths?this.butler.capture(openPaths):this.butler.capture(),includeOpen=(path:string)=>openPaths?openPaths.includes(path):!this.leftOutFiles.has(path),captured=live&&includeOpen(live.path)?live:null,pdfs:DocumentAttachment[]=fresh?[...this.pdfs]:[],images:Attachment[]=[...(replayTurn?.images??[]).map((url,index)=>({name:'Image '+(index+1),url})),...(fresh?this.images:[])],selected:SelectionItem[]=fresh?[...this.selections]:[],notes=fresh?[...this.notes]:[],folders=fresh?[...this.folders]:[],epoch=this.attachmentEpoch;
+ // A file that was open when a queued message was written and is not the current one any more goes along as an attached note.
+ if(openPaths?.length){const visual=this.activeVisual(captured?.path,includeOpen)?.path;for(const path of openPaths)if(path!==captured?.path&&path!==visual&&!notes.includes(path)&&this.butler.allowedEditable(path)&&this.app.vault.getAbstractFileByPath(path) instanceof TFile)notes.push(path);}
  const sourcePath=captured?.path??this.app.workspace.getActiveFile()?.path??'';
  const draft:Draft={text:draftText,images:images.slice(replayTurn?.images?.length??0),pdfs,selections:[...selected],notes,folders};
  const previousPdfs=new Map(this.pdfAttachments),previousText=new Map(this.textAttachments);
@@ -4951,7 +5079,7 @@ const settleReply=async(markdown:string)=>{
  if(requestedUpkeep)[report]=await waitForTurn(Promise.all([this.liveUpkeepReport(signal),connection]),signal);
  else if(connection)await waitForTurn(connection,signal);
  signal.throwIfAborted();
- const visual=this.visualContext(captured?.path,notes);
+ const visual=this.visualContext(captured?.path,notes,includeOpen);
  // The PDF selection's page images are rendered before routing so the model
  // choice, the size buckets and the token estimate all count them honestly.
  const pdfSelectionTargets=pdfSelectionRenderPages(selected);
@@ -5513,7 +5641,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  if(switched)this.switchNotice(content,switched);
  if(this.followLatest){const scroll=()=>{if(this.followLatest)this.feed.scrollTop=this.feed.scrollHeight;this.updateScrollLatest();};if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(scroll);else window.setTimeout(scroll,0);}
 
- }catch(e){if(epoch!==this.attachmentEpoch||this.closing)return;this.pdfAttachments=previousPdfs;this.textAttachments=previousText;const message=signal.aborted?'Stopped.':friendlyError(e);
+ }catch(e){if(epoch!==this.attachmentEpoch||this.closing)return;if(this.queuedMessage&&!signal.aborted)this.queuedMessage.held=true;this.pdfAttachments=previousPdfs;this.textAttachments=previousText;const message=signal.aborted?'Stopped.':friendlyError(e);
  this.butler.recordExhaustion(provider);
  const current=this.butler.exhaustionOf(provider),states=this.butler.exhaustedProviders();
  const switched=current.exhausted?this.butler.applyFallback():null;

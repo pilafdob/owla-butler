@@ -77,7 +77,7 @@ test('word diff container is focusable and keeps focus when a gap button expands
 
 test('new chat focuses the composer and confirms before clearing unsaved history',async()=>{
  const {Butler,ButlerView}=await loadMain();
- const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[],getActiveViewOfType:()=>null},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
+ const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[],getActiveViewOfType:()=>null,getActiveFile:()=>null,getMostRecentLeaf:()=>null},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
  const butler=new Butler(app,{id:'owla-butler',version:'t'});
  butler.app=app;
  butler.organization={blocked:false,review:undefined,progress:undefined,busy:false,loadError:''};
@@ -149,7 +149,7 @@ test('effort select sizes to its labels instead of a fixed 70px or 66px width',(
  const css=readFileSync('styles.css','utf8');
  assert.equal(/\.owla-(?:effort|mode)[^{]*\{[^}]*width:\s*(?:70|66)px/.test(css),false,'no fixed 70px or 66px width clips effort labels');
  assert.match(css,/\.owla-toolbar\s+select\.owla-effort\s*\{[^}]*width:\s*auto[^}]*min-width:[^}]*max-width:[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/);
- assert.match(css,/\.owla-composer-models>\.owla-model[^{]*\{[^}]*flex:\s*1/);
+ assert.match(css,/\.owla-composer-models>\.owla-model[^{]*\{[^}]*flex:\s*0 1 auto/);
 });
 
 test('the edit-and-resend bar stays hidden until a sent message is being edited',()=>{
