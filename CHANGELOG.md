@@ -6,6 +6,11 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.4
+
+- **Vault search finds other word endings** in English and German: "invoice" finds "invoices", "Rechnung" finds "Rechnungen", "Haus" finds "Häuser". The exact word ranks above another ending, which ranks above a compound part. Irregular forms ("ran", "went"), three-letter German plurals ("Tag", "Tage") and synonyms are still not matched. On 65 synthetic questions (`scripts/search-eval.ts`), questions whose note uses another ending went from 8 to 32 of 32 found; the questions and the rules were written together. On a real vault of 465 notes the gain was small: searching for 150 notes by their title words with the title hidden put the right note in the top five 32 times instead of 30, and anywhere in the matches 48 times instead of 41, at 9.3 ms per search instead of 8.4 ms.
+- **Notes too large to search** (over 250 KB) are now named in the search result instead of being skipped silently.
+
 ### Since 5.0.0-dev.2
 
 - **Vault upkeep** (#69) adds ten optional checks for duplicate titles, short notes, missing properties, missing embeds, potentially unused attachments, large notes, stale tasks, inconsistent tags, broken heading or block links, and folder issues. The home section remembers whether you folded it. **Check now** scans locally. **Run /upkeep** sends a report to the selected assistant.
@@ -17,6 +22,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Follow-ups continue the provider's session.** With Claude Code, Codex and Gemini, a reply's session stays in the provider's memory for up to five minutes, and the next message in that chat continues it with the notes already read. Before, every message replayed the last 12 messages as text into a new session, and tool results were lost. Retry, an edited message, Stop, a failed reply, a new or reopened chat, another model or provider, changed instructions, tools or web access, a newly excluded note, `/upkeep` chats and sessions above 200,000 characters all use the replay as before. Codex and Gemini can keep their process for five minutes instead of 90 s after a chat reply. A waiting Claude Code process used 149 MB in one check on Linux; OWLA keeps at most two. Measured with Claude Sonnet, medium effort, on Linux through OWLA's bridge with two made-up notes (median of 4, `scripts/followup-bench.mts`): a question about a note read in the previous reply went from 1.83 s to 0.69 s, a question that needs another note from 2.16 s to 1.86 s.
 - **Changed notes are named.** OWLA tells the assistant which notes changed since the chat last read them. Without this, Claude repeated the old value from the chat in 8 of 8 tries after the note changed; with it, it read the note again and was right in 8 of 8.
 - OpenCode receives OWLA’s instructions with each request. Hermes allows up to an hour for question cards and limits ordinary tool calls to five minutes.
+- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute and a half after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link.
 
 ### Since 5.0.0-dev (5.0.0-dev.2)
 

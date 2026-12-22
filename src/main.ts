@@ -509,7 +509,7 @@ export default class Butler extends Plugin {
   specs.push(...pluginTurn.specs,VAULT_GRAPH_TOOL,
    {type:'function',name:'propose_properties',description:'Stage frontmatter property changes for review without rewriting the note body. set maps property names to values (text, number, true/false checkbox, YYYY-MM-DD date text, list or null); remove lists property names to delete; rename maps old names to new names, keeping the value. Names match case-insensitively. Untouched properties, comments and order are kept, and an existing checkbox, number or list keeps its type. Read the note first.',inputSchema:{type:'object',properties:{path:{type:'string'},set:{type:'object',additionalProperties:true},remove:{type:'array',items:{type:'string'}},rename:{type:'object',additionalProperties:{type:'string'}},reason:{type:'string'}},required:['path','reason'],additionalProperties:false}},
    {type:'function',name:'propose_outline',description:'Stage one structural change to a note\'s headings for review. op rename: heading gets title. op level: set level (1-6) or shift (-1 promotes, 1 demotes); subsections move with it. op move: position up/down swaps with the neighbouring sibling; before/after target makes it a sibling of target; under target makes it target\'s last subsection (to make it the first, move before target\'s first subsection, e.g. target Parent#Child); the whole section moves and is re-levelled. op insert: adds title (optional level and content) before/after/under target, or at the end without target. Name headings like read_note heading (nested Parent#Child); for duplicate titles add occurrence or targetOccurrence (1-based). Reports heading links a rename breaks. Read the note first.',inputSchema:{type:'object',properties:{path:{type:'string'},op:{type:'string',enum:['rename','level','move','insert']},heading:{type:'string'},title:{type:'string'},level:{type:'integer'},shift:{type:'integer'},position:{type:'string',enum:['up','down','before','after','under','end']},target:{type:'string'},content:{type:'string'},occurrence:{type:'integer'},targetOccurrence:{type:'integer'},reason:{type:'string'}},required:['path','op','reason'],additionalProperties:false}},
-   {type:'function',name:'propose_deletion',description:'Suggest moving an existing vault path to Trash. Use requires to list exact note or move destination paths that must be accepted first. Without it all note and move steps in this reply are required.',inputSchema:{type:'object',properties:{path:{type:'string'},reason:{type:'string'},requires:{type:'array',items:{type:'string'}}},required:['path','reason'],additionalProperties:false}},
+   {type:'function',name:'propose_deletion',description:'Suggest moving an existing vault path to Trash. In requires, list the exact note or move destination paths that must be accepted first, such as the note a merge moved the content into. Use [] when the deletion stands on its own, so that declining an unrelated change does not block it. Without it all note and move steps in this reply are required.',inputSchema:{type:'object',properties:{path:{type:'string'},reason:{type:'string'},requires:{type:'array',items:{type:'string'}}},required:['path','reason','requires'],additionalProperties:false}},
    {type:'function',name:'read_attachment',description:'Read an attached document by its exact name. Follow the returned offset for more extracted text.',inputSchema:{type:'object',properties:{name:{type:'string'},offset:{type:'integer'}},required:['name'],additionalProperties:false}},
    {type:'function',name:'list_vault_paths',description:'List allowed files and folders directly inside a vault folder. Omit folder to list the root. Follow nextOffset for more entries.',inputSchema:{type:'object',properties:{folder:{type:'string'},offset:{type:'integer'}},required:['folder'],additionalProperties:false}},
    {type:'function',name:'propose_organization',description:'Stage a single batch of vault file and folder moves or renames for review. Include missing folders in destination paths. No paths change before acceptance.',inputSchema:{type:'object',properties:{reason:{type:'string'},moves:{type:'array',items:{type:'object',properties:{from:{type:'string'},to:{type:'string'}},required:['from','to'],additionalProperties:false}}},required:['reason','moves'],additionalProperties:false}}
@@ -2532,7 +2532,7 @@ export class ButlerView extends ItemView {
   }
   if(undo){
    // One button for the batch: its moves are accepted together and undone together.
-   const button=container.createDiv('owla-message-actions').createEl('button',{text:review.moves.length===1?'Undo move':'Undo all '+review.moves.length+' moves',attr:{type:'button'}});
+   const button=container.createDiv('owla-message-actions').createEl('button',{text:review.moves.length===1?'Undo move':'Undo all '+review.moves.length+' moves',cls:'owla-organization-undo',attr:{type:'button'}});
    button.onclick=()=>{
     if(button.disabled)return;
     button.disabled=true;
@@ -3442,7 +3442,7 @@ export class ButlerView extends ItemView {
    if(folder&&(!this.butler.allowedVaultFile(folder)||!scope))throw Error('Choose an allowed vault folder.');
    const prefix=scope?scope.path+'/':'';
    const found:{path:string;score:number}[]=[];
-   const scanned=new Map<string,string>();
+   const scanned=new Map<string,string>(),tooLarge:string[]=[];
    const files=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>(!prefix||f.path.startsWith(prefix))&&this.butler.allowedNote(f.path)));
    const openText=new Map<string,string>();
    for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,view.editor.getValue());}
@@ -3451,7 +3451,7 @@ export class ButlerView extends ItemView {
     while(queue.length){
      if(this.controller?.signal.aborted)throw Error('Stopped.');
      const file=queue.shift()!;
-     if(file.stat.size>250000)continue;
+     if(file.stat.size>250000){if(!isExcalidrawPath(file.path))tooLarge.push(file.path);continue;}
      const text=noteText(openText.has(file.path)?openText.get(file.path)!:await this.app.vault.cachedRead(file));
      const score=searchScore(file.path,text,query);
      if(score>0){found.push({path:file.path,score});scanned.set(file.path,text);}
@@ -3472,7 +3472,9 @@ export class ButlerView extends ItemView {
     const sourceText=isExcalidrawText(text)?'[This file is an Excalidraw drawing. Use read_excalidraw (visual=true to see it) instead.]':clip(text,750);
     sources.push({path:result.path,content:sourceText});
    }
-   return JSON.stringify({matches:found.map(f=>f.path),sources,note:'Top matches were read automatically. Source text may be shortened. Read a specific note for a longer passage.'});
+   // A missing match must not read as "not in the vault" when a note was never searched. Notes whose path fits come first.
+   const skipped=tooLarge.map(path=>({path,score:searchScore(path,'',query)})).sort((a,b)=>b.score-a.score);
+   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. Read a specific note for a longer passage.'});
   }
   if(name==='read_canvas'||name==='read_base'||name==='read_excalidraw'){
    const kind=name==='read_canvas'?'canvas':name==='read_base'?'base':'excalidraw';
