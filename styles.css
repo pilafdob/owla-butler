@@ -1153,10 +1153,12 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 .owla-current-model { display: flex; align-items: center; gap: var(--size-4-2); }
 .owla-current-mark { display: inline-flex; margin-inline-start: auto; color: var(--interactive-accent); }
 .owla-current-mark svg { width: 14px; height: 14px; }
-/* Edit and resend: the message being replaced and the bar above the composer. */
 /* The message waiting for the running reply. */
-.owla-queued-bar .owla-queued-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.owla-chip.owla-open-chip{border-style:dashed}.owla-chip .owla-chip-open{flex:none;min-width:0;color:var(--text-faint)}
+.owla-queued-bar{flex-wrap:wrap}.owla-queued-actions{display:flex;flex:none;gap:8px;margin-left:auto}
+/* In a narrow pane the buttons go below, so the message stays readable. */
+.owla-queued-bar .owla-queued-text{flex:1 1 150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.owla-chip.owla-open-chip{border-style:dashed}.owla-chip .owla-chip-open{flex:none;min-width:0;color:var(--text-muted)}
+/* Edit and resend: the message being replaced and the bar above the composer. */
 .owla-editing-bar{display:flex;align-items:center;gap:8px;font-size:var(--font-ui-smaller);color:var(--text-muted);margin-bottom:5px}.owla-editing-bar span{flex:1;min-width:0}.owla-editing-bar button{flex:none;height:22px;padding:0 8px;font-size:var(--font-ui-smaller);box-shadow:none}.owla-user.owla-editing{outline:1px dashed var(--interactive-accent);outline-offset:2px;border-radius:8px}
 .owla-editing-bar.owla-hidden{display:none}
 

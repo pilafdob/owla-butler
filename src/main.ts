@@ -2182,12 +2182,13 @@ export class ButlerView extends ItemView {
   if(!smooth||reduced){this.followLatest=true;this.updateScrollLatest();}
  }
  private updatePlaceholder(waiting:boolean){
-  this.composer.placeholder = waiting
+  if(!this.composer)return;
+  this.composer.placeholder = this.activeQuestionCard ? 'Answer or skip the questions to continue…' : waiting
    ? this.converting ? 'Preparing attachments…' : 'Accept or decline pending changes to continue…'
    : this.controller ? 'Queue your next message…' : 'Ask about your note, or paste a screenshot…';
  }
  private setSendBusy(busy:boolean){
-  if(this.composer)this.updatePlaceholder(this.awaitingReview||this.converting>0);
+  this.updatePlaceholder(this.awaitingReview||this.converting>0);
   if(!busy&&this.resetPrompt)this.dismissNewChatPrompt(this.resetPrompt.contains(this.resetPrompt.ownerDocument.activeElement));
   if(!this.sendBtn)return;
   this.sendBtn.empty();setIcon(this.sendBtn,busy?'square':'arrow-up');
@@ -2347,7 +2348,8 @@ export class ButlerView extends ItemView {
   // Sits right above the composer, next to the + menu it was opened from.
   this.composerWrap.before(panel);
   const hasDraft=!this.canRestoreDraft()||!!this.queuedMessage||this.converting;
-  const prompt=this.controller?'Stop the current reply and start a new chat?':unsavedHistory&&hasDraft?'Start a new chat? This chat is not saved automatically, and your draft and attachments will be cleared.':unsavedHistory?'Start a new chat? Keep chat history is off, so this chat will not be saved.':'Start a new chat? Your draft and attachments will be cleared.';
+  const cleared=this.queuedMessage?this.canRestoreDraft()&&!this.converting?'your waiting message':'your waiting message, draft and attachments':'your draft and attachments';
+  const prompt=this.controller?'Stop the current reply and start a new chat?'+(this.queuedMessage?' Your waiting message will not be sent.':''):unsavedHistory&&hasDraft?'Start a new chat? This chat is not saved automatically, and '+cleared+' will be cleared.':unsavedHistory?'Start a new chat? Keep chat history is off, so this chat will not be saved.':'Start a new chat? Y'+cleared.slice(1)+' will be cleared.';
   panel.createEl('p',{text:prompt,attr:{id:promptId}});
   const close=()=>this.dismissNewChatPrompt(true);
   const row=panel.createDiv('owla-prompt-actions');
@@ -2753,6 +2755,9 @@ export class ButlerView extends ItemView {
   menu.addSeparator();
   menu.addItem(item=>item.setTitle('Attach file…').setIcon('paperclip').onClick(()=>this.pickImage()));
   menu.addItem(item=>item.setTitle('Add note…').setIcon('file-text').onClick(()=>new NotePicker(this.app,this.butler,f=>void this.attachNote(f)).open()));
+  // Add note lists Markdown only; this also brings back a canvas, base or drawing removed with ×.
+  if(this.leftOutFiles.size)for(const path of this.openFiles(true).filter(open=>this.leftOutFiles.has(open)))
+   menu.addItem(item=>item.setTitle('Include '+(path.split('/').pop()??path)+' again').setIcon('eye').onClick(()=>this.includeAgain(path)));
   menu.addItem(item=>item.setTitle('Add folder…').setIcon('folder').onClick(()=>new FolderPicker(this.app,this.butler,folder=>void this.attachVaultEntries([folder])).open()));
   menu.addItem(item=>item.setTitle(selected?'Add current selection':'Add current selection (select text in a note first)').setIcon('text-select').setDisabled(!selected).onClick(()=>{if(last&&file)void this.butler.selection(last.editor,file);}));
   menu.addItem(item=>item.setTitle('Commands…').setIcon('terminal').onClick(()=>this.openSlash()));
@@ -3106,12 +3111,14 @@ export class ButlerView extends ItemView {
   });
   this.images.forEach((im,i)=>chip(im.name,()=>this.images.splice(i,1),'image',{image:im.url}));
  }
- /** The open files the next message names, as shown in the composer: the active drawing, canvas or base, and the open note. */
- private openFiles():string[]{
+ /** The open files the next message names, as shown in the composer: the active drawing, canvas or base, and the open note. `all` also names those left out. */
+ private openFiles(all=false):string[]{
+  const include=(path:string)=>all||!this.leftOutFiles.has(path);
   const note=this.butler.openNoteView()?.file?.path;
-  const visual=this.activeVisual(note,path=>!this.leftOutFiles.has(path))?.path;
-  return [...new Set([visual,note&&!isExcalidrawPath(note)?note:undefined])].filter((path):path is string=>!!path&&!this.leftOutFiles.has(path));
+  const visual=this.activeVisual(note,include)?.path;
+  return [...new Set([visual,note&&!isExcalidrawPath(note)?note:undefined])].filter((path):path is string=>!!path&&include(path));
  }
+ private includeAgain(path:string){this.leftOutFiles.delete(path);this.refreshOpenFiles();this.scheduleNoteSuggestions();this.composer.focus();}
  private leaveOut(path:string){this.leftOutFiles.add(path);this.clearNoteSuggestions();}
  /** Redraws the chips only when the open file changed, so a focused chip button is not replaced for nothing. */
  private refreshOpenFiles(){
@@ -3144,8 +3151,9 @@ export class ButlerView extends ItemView {
   const text=draft.text.trim().replace(/\s+/g,' ')||attached;
   const state=queued.held?'Not sent':review?'Sends after your review':'Next';
   bar.createSpan({text:state+': '+text+(attached&&text!==attached?' · '+attached:''),cls:'owla-queued-text',attr:{title:draft.text}});
+  const actions=bar.createDiv('owla-queued-actions');
   if(queued.held){
-   const send=bar.createEl('button',{text:'Send',attr:{type:'button'}});
+   const send=actions.createEl('button',{text:'Send',attr:{type:'button'}});
    send.onclick=()=>{
     if(this.isBusy()||this.converting){new Notice('Wait for the current reply to finish.');return;}
     if(this.pendingEdit){new Notice('Send or cancel the message you are editing first.');return;}
@@ -3153,12 +3161,12 @@ export class ButlerView extends ItemView {
     queued.held=false;this.sendQueued();
    };
   }
-  const edit=bar.createEl('button',{text:'Edit',attr:{type:'button','aria-label':'Edit the waiting message'}});
+  const edit=actions.createEl('button',{text:'Edit',attr:{type:'button','aria-label':'Edit the waiting message'}});
   edit.onclick=()=>{
    if(!this.canRestoreDraft()){new Notice('Send or clear the current draft first.');return;}
    this.queuedMessage=undefined;this.restoreDraft(draft);this.renderQueued();this.composer.focus();
   };
-  const remove=bar.createEl('button',{text:'×',attr:{type:'button','aria-label':'Remove the waiting message'}});
+  const remove=actions.createEl('button',{text:'×',attr:{type:'button','aria-label':'Remove the waiting message'}});
   remove.onclick=()=>{this.queuedMessage=undefined;this.renderQueued();this.composer.focus();};
  }
  /** Sends the waiting message once nothing blocks it. What the user is typing meanwhile stays in the composer. */
@@ -3393,11 +3401,13 @@ export class ButlerView extends ItemView {
      signal?.removeEventListener('abort',onAbort);
      callSignal?.removeEventListener('abort',onAbort);
      if(this.activeQuestionCard?.cancel===cancelCard)this.activeQuestionCard=null;
+     this.updatePlaceholder(this.awaitingReview||this.converting>0);
      if(fromAbort)holder.card?.cancel(false);
      if(questions)questions.push(toAskRecord(decoded,outcome));
      resolve(outcome);
     };
     this.activeQuestionCard={cancel:cancelCard};
+    this.updatePlaceholder(this.awaitingReview||this.converting>0);
     signal?.addEventListener('abort',onAbort,{once:true});
     // The provider can give up on one call (timeout, interrupt) while the reply goes on.
     callSignal?.addEventListener('abort',onAbort,{once:true});

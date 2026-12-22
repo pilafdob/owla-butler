@@ -47,7 +47,7 @@ async function chat(t:TestContext){
   remove:noop,empty:noop,addEventListener:noop,setText:noop,getText:()=>'',appendText:noop,append:noop,querySelector:()=>null,focus:noop};
  // The bar above the composer, recorded so a test can read it and press its buttons.
  const bar={text:'',hidden:true,buttons:[] as Button[],empty(){bar.text='';bar.buttons=[];},toggleClass(_:string,on:boolean){bar.hidden=on;},
-  createSpan(o:{text:string}){bar.text=o.text;},createEl(_:string,o:any){const button:Button={text:o.text,label:o.attr['aria-label']??o.text};bar.buttons.push(button);return button;}};
+  createDiv(){return bar;},createSpan(o:{text:string}){bar.text=o.text;},createEl(_:string,o:any){const button:Button={text:o.text,label:o.attr['aria-label']??o.text};bar.buttons.push(button);return button;}};
  const press=(text:string)=>bar.buttons.find(button=>button.text===text)!.onclick!();
  const composer={value:'',placeholder:'',disabled:false,focus:noop};
  Object.assign(view,{feed:{...element},composer,automaticLabel:element,status:element,queuedBar:bar,userMessage:()=>element,replyHeading:()=>element,
@@ -177,9 +177,12 @@ test('an open canvas is shown and left out on its own',async t=>{
  assert.deepEqual(view.openFiles(),['Board.canvas','A.md']);
  view.leaveOut('Board.canvas');
  assert.deepEqual(view.openFiles(),['A.md']);
+ assert.deepEqual(view.openFiles(true),['Board.canvas','A.md']);
  void type('first');await settle();
  assert.doesNotMatch(requestOf(replies[0]),/Board\.canvas/);
  assert.match(requestOf(replies[0]),/ACTIVE NOTE: A\.md/);
+ view.includeAgain('Board.canvas');
+ assert.deepEqual(view.openFiles(),['Board.canvas','A.md']);
 });
 
 test('controls stay quiet, the sent bubble fits its text and sources have no frame',()=>{
