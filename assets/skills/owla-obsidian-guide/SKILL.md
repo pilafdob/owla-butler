@@ -62,6 +62,7 @@ Snippets go under Settings → Appearance → CSS snippets. This is a snippet, n
 - Markdown has no columns. A table is the native stand-in; CSS snippets or a columns plugin are the plugin-level fix.
 - Collapsible callouts: `> [!note]-` starts folded, `> [!note]+` starts open.
 - Embed another note with `![[Some note]]` or one section with `![[Some note#Heading]]`. Embedded PDFs use `![[file.pdf#page=3]]`.
+- From Obsidian 1.16, `#invert` inverts an image in dark mode, so black ink on a transparent background stays readable: `![[sketch.png#invert]]`, with a size `![[sketch.png#invert|300]]`. Older versions show the image unchanged.
 - Separate unrelated parts with `---` and navigate long notes with the Outline pane.
 
 ## Native first

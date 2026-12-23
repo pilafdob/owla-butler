@@ -1,6 +1,6 @@
 # Mermaid in Obsidian
 
-Put each diagram inside a Markdown fence labelled `mermaid`. Write the diagram source inside the fence so Obsidian renders it in Reading view and Live Preview. Use a flowchart for relationships and decisions, a sequence diagram for interactions, or a timeline for ordered events. Use short, unique IDs and quote labels that contain punctuation. Keep diagrams small enough to read in a note.
+Put each diagram inside a Markdown fence labelled `mermaid`. Write the diagram source inside the fence so Obsidian renders it in Reading view and Live Preview. Use a flowchart for relationships and decisions, a sequence diagram for interactions, or a timeline for ordered events. Use short, unique IDs and quote labels that contain punctuation. Keep diagrams small enough to read in a note. Do not use image nodes (`img:`), HTML tags other than `<br/>`, or custom CSS (`themeCSS`, `url(...)`): since 1.15 Obsidian draws diagrams with its own Mermaid-compatible library, and OWLA shows diagrams that could load a file from the web as code.
 
 ```mermaid
 flowchart TD
