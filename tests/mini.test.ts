@@ -1,5 +1,8 @@
-import {test} from 'node:test';
+import {after,test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {DEFAULTS,type Proposal} from '../src/core';
 import {insertBelow,miniPosition,miniStack,miniTransition} from '../src/mini';
 import {SmartAssist} from '../src/smart-assist';
@@ -47,7 +50,13 @@ class El{
  tagName='div';
  attributes=[];
  motion=false;
- querySelectorAll():El[]{return this.children.flatMap(child=>[child,...child.querySelectorAll()]);}
+ onerror?:()=>void;
+ classList={contains:(name:string)=>this.cls.split(' ').includes(name)};
+ querySelectorAll(selector='*'):El[]{
+  const all=(el:El):El[]=>el.children.flatMap(child=>[child,...all(child)]);
+  return all(this).filter(el=>selector==='*'||el.tagName===selector);
+ }
+ dispatchEvent(event:Event){if(event.type==='error')this.onerror?.();return true;}
  dataset:Record<string,string>={};
  cls='';text='';label='';
  onclick=()=>{};
@@ -71,6 +80,9 @@ class El{
  }
  querySelector(sel:string){return this.find(sel.slice(1));}
 }
+/** Accepted edits are recorded for undo; keep those files out of the real storage folder. */
+const storage=mkdtempSync(join(tmpdir(),'owla-mini-'));
+after(()=>rmSync(storage,{recursive:true,force:true}));
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(){
  const {Butler}=await loadMain();
@@ -90,7 +102,7 @@ async function fixture(){
   allowedNote:(path:string)=>path==='A.md',currentText:async()=>note,inlineTitle:()=>false,
   assist:{run:async()=>'#math'},
   apply:async(edit:Proposal)=>{assert.equal(edit.before,note);note=edit.after;},
-  restoreEdit:async(edit:Proposal)=>{assert.equal(edit.after,note);note=edit.before;}});
+  restoreEdit:async(edit:Proposal)=>{assert.equal(edit.after,note);note=edit.before;},vaultStorage:()=>storage});
  const run=(action='tags',path='A.md',extra={})=>plugin.quickAction(action,{path,before:note,selection:'Bo',cursor:0,end:2,doc,x:20,y:60,current:()=>true,...extra});
  return {body,doc,observers,hide,feed,plugin,run,note:()=>note,setNote:(value:string)=>note=value};
 }
@@ -283,8 +295,10 @@ test('mini Markdown is sanitized before attachment, observed until close and dis
  t.mock.method(obsidian.MarkdownRenderer,'render',async(_:unknown,text:string,content:El)=>{
   rendered=content;
   content.createEl('strong',{text:'safe'});
-  content.createEl('img',{text:'unsafe'});
+  const image=content.createEl('img',{text:'unsafe'});
   attached=!!body.find('safe');
+  // Obsidian waits for every image, and one in an inert document never loads.
+  await new Promise<void>(resolve=>image.onerror=resolve);
  });
  run('explain');await tick();
  assert.ok(!attached);

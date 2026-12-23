@@ -47,10 +47,10 @@ export function decodeQuestions(value:unknown):AskQuestion[]{
    const opt=record(rawOption);
    const label=typeof opt.label==='string'?opt.label.trim().slice(0,MAX_ASK_LABEL):'';
    if(!label)continue;
-   const key=label.toLowerCase();
    // Check duplicates after trimming and capping so truncated labels cannot collide.
-   if(seenLabels.has(key))throw Error('Question '+(i+1)+' has duplicate option label "'+label+'".');
-   seenLabels.add(key);
+   // Case counts: /upkeep asks which spelling to keep, such as #todo or #Todo.
+   if(seenLabels.has(label))throw Error('Question '+(i+1)+' has duplicate option label "'+label+'".');
+   seenLabels.add(label);
    const description=typeof opt.description==='string'?opt.description.trim().slice(0,MAX_ASK_DESCRIPTION):'';
    options.push(description?{label,description}:{label});
   }
@@ -140,6 +140,12 @@ export function formatAnswerSummary(selected:readonly string[],other?:string):st
  const trimmed=other?.trim()??'';
  if(trimmed)parts.push('Other: '+trimmed);
  return parts.join(' · ');
+}
+
+/** Questions are shown as plain text: a model's wikilink brackets and code ticks would only be noise. */
+export function questionDisplayText(text:string):string{
+ return text.replace(/!?\[\[([^[\]\n]+)\]\]/g,(_,link:string)=>/\|([^|]*\S[^|]*)$/.exec(link)?.[1].trim()??link)
+  .replace(/`([^`\n]+)`/g,'$1');
 }
 
 /** Formats saved question records as a compact bounded block for model replay. */

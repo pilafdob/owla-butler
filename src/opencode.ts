@@ -6,7 +6,7 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {OpencodeAvailability,type OpencodeFailure} from './opencode-availability';
@@ -14,7 +14,7 @@ import {UsageSnapshot,decodeOpencodeUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {skillDefinitions} from './knowledge';
 import {OPENCODE_PLUGIN_SOURCE} from './opencode-plugin';
-import {defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {RecordSplitter} from './stream';
 
 export const OPENCODE_TOOL_NAMESPACE='owla_';
@@ -474,7 +474,7 @@ export class OpencodeBridge implements ProviderBridge{
    let stderrTail='';child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
    const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
    child.on('error',error=>{if(this.child===child)this.fail(Error('OpenCode could not be started: '+error.message+stderrCause()));});
-   child.on('exit',()=>{if(this.child===child)this.fail(Error('OpenCode disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));});
+   child.on('exit',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('OpenCode disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));}));
    await this.waitUntilReady(port,this.password);
    if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
    // OpenCode 2.5 answers its model catalogue with an empty list for the first
@@ -620,7 +620,7 @@ export class OpencodeBridge implements ProviderBridge{
  }
 
  private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
-  await this.connect(options.executable,options.cwd,options.web,options.tools);
+  await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('OpenCode is already responding.');
   this.lastFailure=null;
@@ -666,7 +666,7 @@ export class OpencodeBridge implements ProviderBridge{
   }finally{
    options.signal.removeEventListener('abort',onAbort);
    if(sessionId&&this.sessionId===sessionId){
-    try{await call({port:this.port,path:'/api/session/'+sessionId,method:'DELETE',password:this.password,timeout:8000});}catch{/* The session is already gone. */}
+    try{await call({port:this.port,path:'/api/session/'+sessionId,method:'DELETE',password:this.password,timeout:controller.signal.aborted?2000:8000});}catch{/* The session is already gone. */}
    }
    this.sessionId='';
    this.active=null;

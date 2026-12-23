@@ -67,7 +67,8 @@ export function editorDiff(getState:()=>{enabled:boolean;pending:readonly EditBa
   private markBlocks(){
    this.view.requestMeasure({key:this,read:view=>{
     const added=new Set<number>();
-    const cursor=view.state.field(field).iter();
+    // A measure queued before the plugin was unloaded runs after its field is gone.
+    const cursor=(view.state.field(field,false)??Decoration.none).iter();
     for(;cursor.value;cursor.next()){const spec=cursor.value.spec as {class?:unknown};if(typeof spec.class==="string"&&spec.class.startsWith("owla-editor-added"))added.add(cursor.from);}
     return [...view.contentDOM.querySelectorAll<HTMLElement>('.cm-embed-block')].map(el=>{
      let on=false;

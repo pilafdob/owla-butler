@@ -28,8 +28,8 @@ Read the remaining passages for category guidance. Find more examples with query
 - Stale tasks — ask whether each is still relevant, done or should be dropped.
 - Tag spelling — ask once per group which spelling to keep and use it consistently.
 - Dead heading or block links — inspect the destination and fix to the closest current heading or block only when unambiguous.
-- Folders — inspect empty folders and case twins. OWLA can move notes. Explain any manual steps when no tool fits.
+- Folders — inspect empty folders and case twins. OWLA can move notes, and propose_deletion also takes an empty folder once the user chose that. Explain any manual steps when no tool fits.
 
-Use propose_organization for one batch of independent moves or renames with exact source and destination paths. For an explicitly chosen deletion, use propose_deletion with the exact path and reason to offer moving it to Trash. Include required note paths or move destinations in requires when a deletion depends on them.
+Use propose_organization for one batch of independent moves or renames with exact source and destination paths. For an explicitly chosen deletion, use propose_deletion with the exact path and reason to offer moving it to Trash. In requires, list only the notes or move destinations this deletion depends on, such as the note a merge moved the content into. Otherwise pass []: declining an unrelated fix must not block a chosen deletion.
 
 Accepted text edits can be undone in OWLA. A deleted file is recovered from the Trash and a move by moving it back, so never promise more.

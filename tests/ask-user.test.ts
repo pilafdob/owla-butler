@@ -18,6 +18,7 @@ import {
  jumpToStep,
  nextStep,
  prevStep,
+ questionDisplayText,
  selectOption,
  setOtherText,
  toAskRecord,
@@ -73,6 +74,11 @@ test('decodeQuestions assigns collision-free q1, q2... ids when missing, blank o
  assert.deepEqual(result.map(item=>item.id),['q2','q1','q3','custom','q4']);
 });
 
+test('decodeQuestions accepts labels that differ only by case, as tag upkeep asks which spelling to keep',()=>{
+ const [question]=decodeQuestions({questions:[q({options:[{label:'#todo'},{label:'#Todo'}]})]});
+ assert.deepEqual(question.options.map(item=>item.label),['#todo','#Todo']);
+});
+
 test('decodeQuestions enforces question count, option count, non-empty text and unique labels after trim/cap',()=>{
  assert.throws(()=>decodeQuestions(null),/1-6 questions each with 2-4 options/);
  assert.throws(()=>decodeQuestions({questions:[]}),/1-6 questions each with 2-4 options/);
@@ -80,7 +86,7 @@ test('decodeQuestions enforces question count, option count, non-empty text and 
  assert.throws(()=>decodeQuestions({questions:[q({question:'   '})]}),/question text/i);
  assert.throws(()=>decodeQuestions({questions:[q({options:[{label:'Only'},{label:'  '}]})]}),/2-4 options/);
  assert.throws(()=>decodeQuestions({questions:[q({options:[{label:'A'},{label:'B'},{label:'C'},{label:'D'},{label:'E'}]})]}),/2-4 options/);
- assert.throws(()=>decodeQuestions({questions:[q({options:[{label:' Yes '},{label:'yes'}]})]}),/duplicate option label/i);
+ assert.throws(()=>decodeQuestions({questions:[q({options:[{label:' Yes '},{label:'Yes'}]})]}),/duplicate option label/i);
  const prefix='A'.repeat(MAX_ASK_LABEL);
  assert.throws(()=>decodeQuestions({questions:[q({options:[{label:prefix+'1'},{label:prefix+'2'}]})]}),/duplicate option label/i);
  const six=decodeQuestions({questions:Array.from({length:6},(_,i)=>q({question:'Question '+(i+1)}))});
@@ -196,4 +202,10 @@ test('card state model handles single-select, multi-select, other cap, review st
  const answeredSingle=nextStep(selectOption(single,0));
  assert.equal(isReviewStep(answeredSingle),true);
  assert.deepEqual(buildAnswers(answeredSingle),[{id:'q1',question:'Which format do you prefer?',selected:['Markdown']}]);
+});
+
+test('question text is shown without wikilink brackets and code ticks',()=>{
+ assert.equal(questionDisplayText('What about [[Archive/Quick thought.md]] and `serves`?'),'What about Archive/Quick thought.md and serves?');
+ assert.equal(questionDisplayText('Link [[Biology/Mitosis|Mitosis]] or ![[oven.png]]'),'Link Mitosis or oven.png');
+ assert.equal(questionDisplayText('Table alias [[A\\|B]], empty alias [[A|]], open [[bracket'),'Table alias B, empty alias A|, open [[bracket');
 });

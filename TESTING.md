@@ -1,5 +1,22 @@
 # OWLA Butler verification
 
+## 5.0 RC — macOS live check of /upkeep, the question card and the highlight rule (2026-12-22, macOS 27.4)
+
+- **Tree:** branch `claude/upkeep-live-fixes`, cut from 5.0.0-RC at `60ca588` (PR #69 merged). The checks started on `60ca588` and went on with each fix installed; the last code commit is `8ee1024` (`main.js` 1,484,029 bytes, SHA-256 `83c08daa…`).
+- **Gates** (Node 24.15.0, normal user uid 501, not root): `npm test` **1,392 tests / 1,386 pass / 0 fail / 6 skipped**, `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** a separate copy of Obsidian 1.15.1 with its own profile and only a disposable vault of 22 invented notes, driven over the DevTools protocol with real key and mouse events. It ran in the background and never came to the front. No owner vault was opened.
+- **Vault upkeep section:** broken links, orphans and all ten scans reported exactly the seeded defects. With 4,022 notes, **Check now** took 0.5 s and blocked the app for at most 0.1 s. Folding is saved and survives a reload, and focus stays on the button. **Run /upkeep** starts and sends. No overflow at 240, 280, 360 and 600 px, light and dark. Straight after the first "trust this vault" dialog the summary notice did not appear; after a reload it did every time. The cause was not found.
+- **Settings:** switching off **Stale tasks** removes its row on the next check and switching it on brings it back. With Vault upkeep off, the section and scan switches disappear, `/upkeep` is greyed out with the reason, and sending it by hand is refused with the draft kept.
+- **Codex** (`gpt-6.2-sol`, medium): card after 39 s. Number keys, Back, a changed answer, the free-text row, review, Confirm (three answers in one result) and Esc work. Accept, Decline, an accepted move and Undo work. `continue` kept the same model and did not repeat skipped questions. `/upkeep only …` stayed in scope. An empty folder was moved to the vault's trash.
+- **Claude Code** (`sonnet`, medium): card after 16 s, still live after 109 s without an answer. Edits, a declined fix, a move, a deletion and Undo work.
+- **Gemini** (`gemini-4-carbon`, medium): card after 220 s; answers arrived and a second card followed. **Stop** on that card ended the turn in 54 ms, showed "Not answered", and no late tool call came. Proposals, Accept and Undo of a Gemini /upkeep turn were not reached.
+- **Siri AI** refuses `/upkeep` with a clear message and keeps the draft.
+- **Hermes: not verified.** It connects, but its Nous sign-in on this Mac has expired, so it refused every model. With automatic provider selection on, that turn went on with Codex.
+- **Closing the chat with a card open** cancels the question and the turn. As with every stopped turn, that turn is not in the chat history, so its earlier answers are lost.
+- **Highlighting** a German note with a table ("highlight most important words and structures", with Claude Code "Markiere die wichtigsten Wörter und Strukturen"): Codex, Claude Code and Gemini put `==…==` around 9 to 10 existing terms and changed nothing else; Undo restored the note byte for byte.
+- **Found and fixed here:** declining an unrelated fix blocked a deletion the user had chosen; every repaired link was flagged "This edit may be destructive"; the playbook did not say that an empty folder can be deleted; the card showed raw `[[…]]` and code ticks; "(Recommended)" was split at 240 px; the Hermes model error did not say what to check.
+- **Not run:** OpenCode, Windows, the automatic daily run, a multi-select question, and the card with a screen reader.
+
 ## 5.0 RC — macOS `npm test` at `c679363` (2026-12-19, macOS 27.4)
 
 - **Tree:** 5.0.0-RC at `e5f0d28` (everything in 5.0.0-dev, plus PRs 58 to 61) with PR #63 (`c679363`: chat-title check, Smart Assist instruction length, OpenCode test cleanup), in a temporary worktree.

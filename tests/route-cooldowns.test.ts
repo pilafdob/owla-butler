@@ -8,7 +8,7 @@ test('signed-out and missing CLIs are told apart from one model failing',()=>{
   assert.equal(providerOutageKind(message),'signed-out',message);
  for(const message of ['Codex could not be started: spawn codex ENOENT','agy: command not found','Hermes Agent is not installed'])
   assert.equal(providerOutageKind(message),'missing',message);
- for(const message of ['Hermes could not select the chosen model. Reconnect and retry.','Stopped.','The model returned an empty reply.'])
+ for(const message of ['Hermes could not select the chosen model. Run hermes model in a terminal to check its account, then reconnect and retry.','Stopped.','The model returned an empty reply.'])
   assert.equal(providerOutageKind(message),null,message);
 });
 
@@ -35,7 +35,7 @@ test('OpenCode sign-in refusals block one account, not every OpenCode model',()=
 
 test('a model that failed before answering is left out of the next offers, unless it is the only one',()=>{
  const cooldowns=new RouteCooldowns(),now=1_000_000,key=(m:string)=>m;
- cooldowns.recordFailure('hermes','opencode-go:iceman','Hermes could not select the chosen model. Reconnect and retry.',now);
+ cooldowns.recordFailure('hermes','opencode-go:iceman','Hermes could not select the chosen model. Run hermes model in a terminal to check its account, then reconnect and retry.',now);
  assert.equal(cooldowns.providerOutage('hermes',now),null);
  assert.deepEqual(cooldowns.usable('hermes',['opencode-go:iceman','kimi'],key,now),['kimi']);
  assert.deepEqual(cooldowns.usable('hermes',['opencode-go:iceman'],key,now),['opencode-go:iceman']);

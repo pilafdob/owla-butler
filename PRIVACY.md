@@ -26,6 +26,8 @@ Smart Assist is on by default. Disable it or individual features under **Setting
 
 If you choose a provider, it can receive bounded reply text for follow-ups and summaries and edit reasons and diff excerpts when review cards appear, including restored pending changes. Note suggestions send the open note's title and first 4000 characters. Editor Quick Actions can send a section, selection or note text, including unsaved edits. **Automatic** chooses among compatible connected providers. Their terms and usage limits apply. Smart Assist has no vault tools or web search, never uses Private Cloud Compute and does not add requests to chat history.
 
+After a reply from Claude Code, Codex or Gemini, the provider's session stays open for up to five minutes so your next message in that chat can continue it. OWLA saves no copy of it. Claude Code and Codex hold it in memory only. Antigravity (Gemini) saves its own conversation file, as it does for every OWLA message, and OWLA deletes that when the process ends.
+
 ## Who receives it
 
 The assistant you choose sends your data to its own service, under your account with that service and under its terms and privacy policy, not OWLA's:

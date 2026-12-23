@@ -5,13 +5,15 @@
 // behaviour must stay byte-identical.
 import {test,before} from 'node:test';
 import assert from 'node:assert/strict';
+import {EditorState} from '@codemirror/state';
 import type {DecorationSet} from '@codemirror/view';
 import {stubObsidian} from './helpers/load-main';
 
+let editorDiff:typeof import('../src/editor-diff').editorDiff;
 let diffDecorations:(docText:string,before:string,after:string)=>DecorationSet;
 before(async()=>{
  stubObsidian();
- ({diffDecorations}=await import('../src/editor-diff'));
+ ({diffDecorations,editorDiff}=await import('../src/editor-diff'));
 });
 
 /** The decorations as plain ranges; removed widgets carry their text. */
@@ -86,4 +88,22 @@ test('a multi-line addition decorates every added line, marking the first and la
 test('a one-line addition without a final newline is both first and last',()=>{
  const before='alpha\n',after='alpha\nomega';
  assert.deepEqual(lineClasses(diffDecorations(after,before,after)),[{from:6,cls:'owla-editor-added owla-editor-added-first owla-editor-added-last'}]);
+});
+
+test('a measure still queued when the plugin is unloaded finds no field and clears the marks',()=>{
+ type Measure={read:(view:unknown)=>{el:unknown;on:boolean}[];write:(blocks:{el:unknown;on:boolean}[])=>void};
+ const scope=globalThis as unknown as {window?:unknown};
+ const saved=scope.window;scope.window=new EventTarget();
+ try{
+  const [,updates]=editorDiff(()=>({enabled:true,pending:[]}));
+  const queued:Measure[]=[];
+  const toggled:unknown[]=[];
+  const el={toggleClass:(...args:unknown[])=>toggled.push(args)};
+  // The state after a reload no longer holds the extension's field.
+  const view={state:EditorState.create({doc:LF_AFTER}),requestMeasure:(measure:Measure)=>queued.push(measure),contentDOM:{querySelectorAll:()=>[el]},posAtDOM:()=>0};
+  (updates as unknown as {create:(view:unknown)=>{destroy():void}}).create(view).destroy();
+  assert.equal(queued.length,1);
+  queued[0].write(queued[0].read(view));
+  assert.deepEqual(toggled,[['owla-editor-added-block',false]]);
+ }finally{scope.window=saved;}
 });

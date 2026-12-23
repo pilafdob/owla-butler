@@ -61,6 +61,19 @@ export type ProviderRunOptions = {
   tools: ToolSpec[];
   web: boolean;
   requireWeb?: boolean;
+  /**
+   * Set for a chat turn whose session may serve the follow-up. `text` and
+   * `images` are what a kept session still needs; the replayed chat in the
+   * fields above is for a fresh session. A provider without support ignores it.
+   */
+  chat?: {
+    /** From the previous turn's result; absent when there is no previous turn to continue. */
+    token?: string;
+    /** The instructions that stay the same from turn to turn. */
+    instructions: string;
+    text: string;
+    images: string[];
+  };
   maxOutputTokens?: number;
   signal: AbortSignal;
   onText: (delta: string) => void;
@@ -69,7 +82,7 @@ export type ProviderRunOptions = {
   tool: (name: string, args: unknown, signal?: AbortSignal) => Promise<ToolOutput>;
 };
 
-export type ProviderRunResult = { text: string; sources: { url: string; title: string }[] };
+export type ProviderRunResult = { text: string; sources: { url: string; title: string }[]; /** Continues this session on the next turn of the same chat. */ session?: string };
 
 export interface ProviderBridge {
   readonly id: ProviderId;
@@ -158,4 +171,23 @@ export class StreamedFailure extends Error {
 /** True for a StreamedFailure, also across module copies. */
 export function isStreamedFailure(error: unknown): boolean {
   return !!error && typeof error === 'object' && (error as { streamedFailure?: unknown }).streamedFailure === true;
+}
+
+/** A turn OWLA itself ended because the provider went outside what OWLA allows. It is never sent again by itself. */
+export class TurnRefused extends Error {}
+
+/**
+ * Waits for work that this turn needs but does not own, such as a shared
+ * startup or a request to a provider that stopped answering. Stop ends the
+ * wait at once; the work itself may still finish for another consumer.
+ */
+export async function waitForTurn<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let stop: () => void = () => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    stop = () => reject(Error('Stopped.'));
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
+  try { return await Promise.race([work, cancelled]); }
+  finally { signal.removeEventListener('abort', stop); }
 }

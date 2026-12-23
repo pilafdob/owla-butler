@@ -31,11 +31,13 @@ import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
+import {TurnRefused,waitForTurn} from './provider';
+import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
 import {LIMIT_ERROR} from './exhaustion';
 import type {LimitBucket,UsageSnapshot} from './usage';
-import {defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {imageBlock} from './claude';
 import {LoopbackMcpServer} from './mcp-loopback';
 import {RecordSplitter} from './stream';
@@ -424,7 +426,9 @@ export class GeminiBridge implements ProviderBridge{
 
  private warm=new WarmTimer();
  constructor(private readonly warmMs=PROVIDER_WARM_MS){}
- private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.warmMs);}
+ private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.live.size?Math.max(this.warmMs,LIVE_SESSION_MS):this.warmMs);}
+ /** Sessions of finished chat turns. They end, and their saved conversations are removed, with the process. */
+ private live=new LiveSessions<{id:string;state:GeminiSessionState|null}>();
  hold():()=>Promise<void>{
   this.warm.cancel();
   const owner=Symbol();this.holders.add(owner);
@@ -542,7 +546,7 @@ export class GeminiBridge implements ProviderBridge{
   let stderrTail='';child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
   const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
   child.on('error',error=>{if(this.child===child)this.fail(Error('Antigravity could not be started: '+error.message+stderrCause()));});
-  child.on('exit',()=>{if(this.child===child)this.fail(Error('Gemini disconnected.'+stderrCause()));});
+  child.on('exit',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('Gemini disconnected.'+stderrCause()));}));
   const init=record(await this.sendRpc('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'owla_butler',title:'OWLA Butler',version:'1'}}));
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   const capabilities=record(init.agentCapabilities),mcpCapabilities=record(capabilities.mcpCapabilities??capabilities.mcp_capabilities);
@@ -551,7 +555,8 @@ export class GeminiBridge implements ProviderBridge{
   this.sessionUsed=false;
  }
 
- private async newSession(cwd:string,generation:number){
+ /** With a signal, a session that arrives after Stop is remembered for cleanup but never replaces a later turn's session. */
+ private async newSession(cwd:string,generation:number,signal?:AbortSignal){
   let created:unknown;
   try{
    created=await this.sendRpc('session/new',{cwd,mcpServers:[{type:'http',name:GEMINI_MCP_SERVER,url:this.mcp.url,headers:[{name:'Authorization',value:this.mcp.authorization}]}]},60000);
@@ -561,12 +566,15 @@ export class GeminiBridge implements ProviderBridge{
   }
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   const result=record(created);
-  this.sessionId=typeof result.sessionId==='string'?result.sessionId:'';
-  if(!this.sessionId)throw Error('Antigravity did not return a session ID.');
-  this.rememberConversation(this.sessionId);
+  const sessionId=typeof result.sessionId==='string'?result.sessionId:'';
+  if(!sessionId)throw Error('Antigravity did not return a session ID.');
+  this.rememberConversation(sessionId);
+  if(signal?.aborted)throw Error('Stopped.');
+  this.sessionId=sessionId;
   const session=parseGeminiSession(result);
-  await this.ensureDefaultMode(session);
+  await this.ensureDefaultMode(session,sessionId);
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
+  if(signal?.aborted)throw Error('Stopped.');
   this.session=session;
   this.models=session.models;
   if(!this.models.length)throw Error('Antigravity returned no usable models for this account.');
@@ -579,11 +587,11 @@ export class GeminiBridge implements ProviderBridge{
   * workspace without asking, so OWLA's permission answers would never be asked
   * for. Default mode asks for each of those; OWLA refuses to run otherwise.
   */
- private async ensureDefaultMode(session:GeminiSessionState):Promise<void>{
+ private async ensureDefaultMode(session:GeminiSessionState,sessionId:string):Promise<void>{
   if(session.modeId==='default')return;
   const failure='OWLA stopped: Antigravity could not be switched to Default mode, and in Auto mode it could read files outside OWLA\'s folder without asking.';
-  try{await this.sendRpc('session/set_mode',{sessionId:this.sessionId,modeId:'default'});session.modeId='default';return;}catch{/* Try the config option. */}
-  try{await this.sendRpc('session/set_config_option',{sessionId:this.sessionId,configId:'mode',value:'default'});session.modeId='default';}
+  try{await this.sendRpc('session/set_mode',{sessionId,modeId:'default'});session.modeId='default';return;}catch{/* Try the config option. */}
+  try{await this.sendRpc('session/set_config_option',{sessionId,configId:'mode',value:'default'});session.modeId='default';}
   catch{throw Error(failure);}
  }
 
@@ -591,17 +599,21 @@ export class GeminiBridge implements ProviderBridge{
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.warm.cancel();
-  try{return await this.runTurn(options);}
+  try{return await runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted);}
   finally{this.scheduleRest();}
  }
 
- private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
+ private async runTurn(requested:ProviderRunOptions,continued:()=>void):Promise<ProviderRunResult>{
+  let options=requested;
   this.lastFailure=null;
-  await this.connect(options.executable,options.cwd,options.web,options.tools);
+  await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('Gemini is already responding.');
   const model=this.models.find(item=>item.id===options.model);
   if(!model)throw Error('The selected Gemini model is unavailable. Choose a model and retry.');
+  const sessionKey=liveSessionKey(options),kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
+  if(kept&&options.chat){continued();options={...options,text:options.chat.text,images:options.chat.images};}
+  const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
   const controller=new AbortController();
   const onAbort=()=>controller.abort();
   options.signal.addEventListener('abort',onAbort,{once:true});
@@ -623,7 +635,7 @@ export class GeminiBridge implements ProviderBridge{
      usedWeb=true;
      // Antigravity's web search runs without asking for permission (agy 1.5.30),
      // so OWLA cannot decline it; with web search off it stops the turn instead.
-     if(!this.web&&!webRefused){webRefused=true;failure=Error('Gemini started a web search although web search is off in OWLA, so OWLA stopped the reply. Antigravity runs its web search without asking, so OWLA cannot block the search itself.');controller.abort();}
+     if(!this.web&&!webRefused){webRefused=true;failure=new TurnRefused('Gemini started a web search although web search is off in OWLA, so OWLA stopped the reply. Antigravity runs its web search without asking, so OWLA cannot block the search itself.');controller.abort();}
     }
    }
   };
@@ -635,8 +647,9 @@ export class GeminiBridge implements ProviderBridge{
   };
   controller.signal.addEventListener('abort',stop,{once:true});
   try{
-   // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
-   if(this.sessionUsed){await this.newSession(options.cwd,this.generation);sessionId=this.sessionId;}
+   // Only this chat's own last turn is continued; anything else gets a new session and the replayed history.
+   if(kept){this.sessionId=kept.value.id;this.session=kept.value.state;sessionId=this.sessionId;}
+   else if(this.sessionUsed){await waitForTurn(this.newSession(options.cwd,this.generation,controller.signal),controller.signal);sessionId=this.sessionId;}
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch fails the turn: running another model while OWLA
@@ -644,16 +657,16 @@ export class GeminiBridge implements ProviderBridge{
    const variants=this.session?.variants[model.id];
    const variant=variants?variants[options.effort]??variants[model.defaultReasoningEffort]:'';
    try{
-    if(variant)await this.sendRpc('session/set_model',{sessionId,modelId:variant});
-    else if(this.session?.modelOption==='config')await this.sendRpc('session/set_config_option',{sessionId,configId:'model',value:model.id});
-    else await this.sendRpc('session/set_model',{sessionId,modelId:model.id});
+    if(variant)await waitForTurn(this.sendRpc('session/set_model',{sessionId,modelId:variant}),controller.signal);
+    else if(this.session?.modelOption==='config')await waitForTurn(this.sendRpc('session/set_config_option',{sessionId,configId:'model',value:model.id}),controller.signal);
+    else await waitForTurn(this.sendRpc('session/set_model',{sessionId,modelId:model.id}),controller.signal);
    }catch{if(controller.signal.aborted)throw Error('Stopped.');throw Error('Antigravity could not select the chosen model. Reconnect and retry.');}
    if(!variant&&options.effort&&options.effort!==GEMINI_NO_EFFORT&&this.session?.effortOption&&model.supportedReasoningEfforts.some(item=>item.reasoningEffort===options.effort)){
-    try{await this.sendRpc('session/set_config_option',{sessionId,configId:'thought_level',value:options.effort});}
-    catch{options.onActivity('Antigravity kept its own thinking level for this model.');}
+    try{await waitForTurn(this.sendRpc('session/set_config_option',{sessionId,configId:'thought_level',value:options.effort}),controller.signal);}
+    catch{if(controller.signal.aborted)throw Error('Stopped.');options.onActivity('Antigravity kept its own thinking level for this model.');}
    }
    const images=options.images.map(imageBlock).filter((image):image is {mediaType:string;data:string}=>!!image);
-   const prompt=[{type:'text',text:geminiPromptText(options.instructions,options.text,options.web)},...images.map(image=>({type:'image',data:image.data,mimeType:image.mediaType}))];
+   const prompt=[{type:'text',text:kept?options.text:geminiPromptText(options.instructions,options.text,options.web)},...images.map(image=>({type:'image',data:image.data,mimeType:image.mediaType}))];
    if(controller.signal.aborted)throw Error('Stopped.');
    const reply=await Promise.race([
     this.sendRpc('session/prompt',{sessionId,prompt},null),
@@ -686,7 +699,8 @@ export class GeminiBridge implements ProviderBridge{
   if(options.requireWeb&&!usedWeb)throw Error('Gemini did not run live web search. No online answer was verified.');
   const sources:{url:string;title:string}[]=[];
   for(const match of text.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g)){if(sources.length>=20)break;if(!sources.some(source=>source.url===match[2]))sources.push({url:match[2],title:match[1]});}
-  return {text,sources};
+  const session=options.chat&&this.child?this.live.keep({id:sessionId,state:this.session},sessionKey,counted.chars()):undefined;
+  return {text,sources,...(session?{session}:{})};
  }
 
  /** Plan meters come from `agy usage --json`; ACP reports none. Unavailable with a Gemini API key. */
@@ -760,6 +774,7 @@ export class GeminiBridge implements ProviderBridge{
 
  disconnect(status='Disconnected',keepStartup=false):void{
   this.warm.cancel();
+  this.live.clear();
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;this.child=null;this.sessionId='';this.session=null;this.active=null;
