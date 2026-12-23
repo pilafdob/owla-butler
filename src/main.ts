@@ -1766,6 +1766,8 @@ function commonChange(before:string,after:string){let start=0;while(start<before
  * reads are normalized the same way so the model's oldText matches and freshness
  * checks compare content, not line endings. Drawings, canvases and bases keep
  * their exact bytes. */
+/** Where a file is after `oldPath` (the file or a folder above it) became `path`, or null when it did not move. */
+function renamedPath(from:string,path:string,oldPath:string){return from===oldPath||from.startsWith(oldPath+'/')?path+from.slice(oldPath.length):null;}
 function noteText(text:string){return text.replace(/\r\n?/g,'\n');}
 class NotePicker extends FuzzySuggestModal<TFile>{constructor(app:App,private butler:Butler,private accept:(f:TFile)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a note as context…');}/** Obsidian asks for the items on every keystroke; the vault is checked once per opening (PERFORMANCE-AUDIT.md, finding 2). Attaching checks the chosen note again. */
 private items:TFile[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>this.butler.allowedNote(f.path)));}getItemText(f:TFile){return f.path;}onChooseItem(f:TFile){this.accept(f);}}
@@ -2019,7 +2021,7 @@ export class ButlerView extends ItemView {
  private conversionAbort=new AbortController();private pdfCache=new PdfDocumentCache(2);private pdfAttachments=new Map<string,File|TFile>();private textAttachments=new Map<string,TextAttachment>();private annotationDrafts=new Map<string,{comments:PdfComment[];card:HTMLElement}>();private converting=0;private conversionQueue:Promise<void>=Promise.resolve();private pdfSelectionImageCache=new Map<string,string>();
  /** Export cards waiting for the user, and the PDF read-back findings for the next message. */
  private pdfExportDrafts=new Map<string,HTMLElement>();private pdfExportFindings=new Map<string,string>();
- pdfs:DocumentAttachment[]=[];selections:SelectionItem[]=[];private notes=new Set<string>();private folders=new Set<string>();private images:Attachment[]=[];private history:ChatMessage[]=[];private historyShortened=false;private controller:AbortController|null=null;private closing=false;private imageInput!:HTMLInputElement;private snapshots=new Map<string,string>();/** The provider session behind the last reply, usable only while that reply is still the end of the chat. */private liveChat:{token:string;provider:ProviderId;after:ChatMessage}|null=null;/** What this chat has read: a digest per note, to tell the model which ones changed since, and null for a file that is only checked for exclusion, such as a PDF. */private readNotes=new Map<string,string|null>();private turnSources=new Set<string>();private attachmentEpoch=0;private effortSelect!:HTMLSelectElement;private connectButton!:HTMLButtonElement;private latestUndo:(()=>Promise<void>)|null=null;
+ pdfs:DocumentAttachment[]=[];selections:SelectionItem[]=[];private notes=new Set<string>();private folders=new Set<string>();private images:Attachment[]=[];private history:ChatMessage[]=[];private historyShortened=false;private controller:AbortController|null=null;private closing=false;private imageInput!:HTMLInputElement;private snapshots=new Map<string,string>();/** The provider session behind the last reply, usable only while that reply is still the end of the chat. */private liveChat:{token:string;provider:ProviderId;after:ChatMessage}|null=null;/** What this chat has read: a digest per note, to tell the model which ones changed since, and null for a file that is only checked for exclusion, such as a PDF. */private readNotes=new Map<string,string|null>();/** Renames while a reply runs; what that reply read is recorded only when it ends. */private replyRenames:[path:string,oldPath:string][]=[];private turnSources=new Set<string>();private attachmentEpoch=0;private effortSelect!:HTMLSelectElement;private connectButton!:HTMLButtonElement;private latestUndo:(()=>Promise<void>)|null=null;
  constructor(leaf:WorkspaceLeaf,public butler:Butler){super(leaf);}
  getViewType(){return VIEW;}getDisplayText(){return 'OWLA';}getIcon(){return 'owla-bird';}
  private sidebar:HTMLElement|null=null;
@@ -3121,11 +3123,15 @@ export class ButlerView extends ItemView {
  private leaveOut(path:string){this.leftOutFiles.add(path);this.clearNoteSuggestions();}
  /** Keeps what this chat knows about a file when the file or its folder is renamed or moved. */
  private followRename(path:string,oldPath:string){
-  const renamed=(from:string)=>from===oldPath||from.startsWith(oldPath+'/')?path+from.slice(oldPath.length):null;
+  const renamed=(from:string)=>renamedPath(from,path,oldPath);
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
-  // The session still holds the text under the old name. No digest matches '', so the model also hears the new name.
-  for(const [from,digest] of [...this.readNotes]){const to=renamed(from);if(to!==null){this.readNotes.delete(from);this.readNotes.set(to,digest===null?null:'');}}
+  this.renameRead(path,oldPath);
+  if(this.controller)this.replyRenames.push([path,oldPath]);
   if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(open=>renamed(open)??open);
+ }
+ /** The session still holds the text under the old name. No digest matches '', so the model also hears the new name. */
+ private renameRead(path:string,oldPath:string){
+  for(const [from,digest] of [...this.readNotes]){const to=renamedPath(from,path,oldPath);if(to!==null){this.readNotes.delete(from);this.readNotes.set(to,digest===null?null:'');}}
  }
  /** Redraws the chips only when the open file changed, so a focused chip button is not replaced for nothing. */
  private refreshOpenFiles(){
@@ -5023,7 +5029,7 @@ export class ButlerView extends ItemView {
   summary.setText('Sources & activity');
   disclosure.open=false;
  };
- this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
+ this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();this.replyRenames=[];if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
 const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
 const win=content.ownerDocument?.defaultView;
 let frame:number|undefined,lastPaint=0,deadline=0,finish: (()=>void)|undefined;
@@ -5655,7 +5661,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}

@@ -279,6 +279,31 @@ test('a note renamed after it was read still counts as read when it leaves the c
  }
 });
 
+test('a file renamed while the reply that reads it runs still counts as read',async()=>{
+ for(const [from,to] of [['A.md','Private/A.md'],['x.pdf','Private/x.pdf']]){
+  const {view,requests,texts,hidden,read}=await chat();
+  const run=view.butler.bridge.run,pdf=from.endsWith('.pdf');
+  view.butler.allowedNote=view.butler.allowedEditable=(path:string)=>path.endsWith('.md')&&!hidden.has(path);
+  view.butler.allowedVaultFile=(path:string)=>!hidden.has(path);
+  if(!pdf){texts.set(from,'secret');read(from);}
+  view.butler.bridge.run=async(options:ProviderRunOptions)=>{
+   if(requests.length)return run(options);
+   if(pdf)view.addVaultSource('PDF: '+from,from);
+   const result=await run(options);
+   if(!pdf){texts.delete(from);texts.set(to,'secret');}
+   view.followRename(to,from);
+   return result;
+  };
+  await view.send('read it');
+  await view.send('after the rename');
+  assert.equal(requests[1].chat?.token,'session-1');
+  if(!pdf)assert.match(requests[1].text,/CHANGED SINCE[^\n]*\["Private\/A\.md"\]/);
+  hidden.add(to);
+  await view.send('after excluding it');
+  assert.equal(requests[2].chat?.token,undefined,from+' is still in the session');
+ }
+});
+
 test('a session that read a PDF now excluded is not continued',async()=>{
  const {view,requests,hidden}=await chat();
  const run=view.butler.bridge.run;
