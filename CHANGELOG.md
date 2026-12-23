@@ -8,6 +8,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.4
 
+- **Security: replies can no longer load anything from the web by being shown.** HTML in a reply (an image, video or SVG image) and an image inside a Mermaid diagram contacted their web address before OWLA removed them, and on Obsidian 1.16 an `<iframe>` stayed in the chat as a live web page. A note with hidden instructions could have used that to send text out. Replies are now cleaned in a document that cannot load anything, in the chat and in Quick Action windows. A diagram that could load a file is shown as code; other diagrams are drawn as before.
 - **Open file card:** the composer shows the open note, canvas, base or drawing that goes with the next message. Its × leaves the file out of this chat's messages and note suggestions. It stays out until a new chat, or until **+ → Include … again** or **Add note** brings it back. The assistant can still read it through vault search.
 - **One queued message:** Enter during a reply queues the message with its attachments and the files open at that moment. It is sent after the reply, and after any edit review. Stop or a failed reply holds it until you choose **Send**; it can be edited or removed. A second message has to wait.
 - **Quieter chat:** the model and effort controls are plain text until you point at them, sent messages are as wide as their text, and **Sources & activity** has no frame.

@@ -40,7 +40,8 @@ class MiniDom{
  set textContent(value:string){this.children=[];this.ownText=value;}
  get firstChild(){return this.children[0]??null;}
  get isConnected(){return true;}
- append(child:MiniDom){child.remove();child.parentElement=this;this.children.push(child);}
+ append(...nodes:MiniDom[]){for(const child of nodes){child.remove();child.parentElement=this;this.children.push(child);}}
+ get childNodes(){return this.children;}
  remove(){if(this.parentElement){this.parentElement.children=this.parentElement.children.filter(c=>c!==this);this.parentElement=null;}}
  removeChild(child:MiniDom){if(child.parentElement===this)child.remove();}
  contains(node:MiniDom|null):boolean{let cur=node;while(cur){if(cur===this)return true;cur=cur.parentElement;}return false;}
@@ -98,6 +99,7 @@ class MiniDom{
 }
 
 class MiniDoc{
+ implementation={createHTMLDocument:()=>new MiniDoc()};
  body:MiniDom;
  documentElement:MiniDom;
  activeElement:MiniDom|null=null;
