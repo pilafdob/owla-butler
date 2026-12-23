@@ -3,7 +3,7 @@ import {existsSync,linkSync,lstatSync,mkdirSync,readFileSync,readlinkSync,realpa
 import {homedir} from 'node:os';
 import {delimiter,dirname,isAbsolute,join,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {UsageSnapshot,decodeUsage,updateUsage} from './usage';
 import {codexExhaustion,LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {RecordSplitter} from './stream';
@@ -318,7 +318,7 @@ export class CodexBridge implements ProviderBridge{
  const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
  // A death of this process is recorded (fail) so the catch below can tell it
  // apart from a user disconnect/reconnect (both bump the generation).
- child.on('error',e=>{if(this.child===child)this.fail(Error('Codex could not be started: '+e.message+stderrCause()));});child.stdin.on('error',()=>{if(this.child===child)this.fail(Error('Codex connection closed. Reconnect to retry.'));});child.on('exit',()=>{if(this.child===child)this.fail(Error('Codex disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));});
+ child.on('error',e=>{if(this.child===child)this.fail(Error('Codex could not be started: '+e.message+stderrCause()));});child.stdin.on('error',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('Codex connection closed. Reconnect to retry.'+stderrCause()));}));child.on('exit',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('Codex disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));}));
  await this.request('initialize',{clientInfo:{name:'owla_butler',title:'OWLA Butler',version:manifest.version},capabilities:{experimentalApi:true}});this.notify('initialized');
  const config=record(record(await this.request('config/read',{includeLayers:false})).config);
  // MCP servers and plugins the user enabled are turned off for OWLA's session

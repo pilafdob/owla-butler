@@ -37,7 +37,7 @@ import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
 import {LIMIT_ERROR} from './exhaustion';
 import type {LimitBucket,UsageSnapshot} from './usage';
-import {defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {imageBlock} from './claude';
 import {LoopbackMcpServer} from './mcp-loopback';
 import {RecordSplitter} from './stream';
@@ -546,7 +546,7 @@ export class GeminiBridge implements ProviderBridge{
   let stderrTail='';child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
   const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
   child.on('error',error=>{if(this.child===child)this.fail(Error('Antigravity could not be started: '+error.message+stderrCause()));});
-  child.on('exit',()=>{if(this.child===child)this.fail(Error('Gemini disconnected.'+stderrCause()));});
+  child.on('exit',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('Gemini disconnected.'+stderrCause()));}));
   const init=record(await this.sendRpc('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'owla_butler',title:'OWLA Butler',version:'1'}}));
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   const capabilities=record(init.agentCapabilities),mcpCapabilities=record(capabilities.mcpCapabilities??capabilities.mcp_capabilities);

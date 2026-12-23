@@ -16,7 +16,7 @@ export {untrustedToolText} from './validation';
 const sameMirrorPath=(a:string,b:string)=>process.platform==='win32'?win32.normalize(a).toLowerCase()===win32.normalize(b).toLowerCase():a===b;
 export {redactErrorDetail as redactHermesErrorDetail};
 import {skillDefinitions} from './knowledge';
-import {defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,sanitizedEnv,spawnCli,terminateProcessTree,trustedComSpecPath,UNSAFE_EXECUTION_ENV,UNSAFE_EXECUTION_ENV_PREFIXES} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,sanitizedEnv,spawnCli,terminateProcessTree,trustedComSpecPath,UNSAFE_EXECUTION_ENV,UNSAFE_EXECUTION_ENV_PREFIXES} from './cli';
 import {defaultStorageDirectory} from './cli';
 import {imageBlock} from './claude';
 import {RecordSplitter} from './stream';
@@ -940,7 +940,7 @@ export class HermesBridge implements ProviderBridge{
   let stderrTail='';child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
   const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
   child.on('error',error=>{if(this.child===child)this.fail(Error('Hermes could not be started: '+error.message+stderrCause()));});
-  child.on('exit',()=>{if(this.child===child)this.fail(Error('Hermes disconnected.'+stderrCause()));});
+  child.on('exit',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('Hermes disconnected.'+stderrCause()));}));
   // initialize
   const init=await this.sendRpc('initialize',{protocolVersion:1,clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false},clientInfo:{name:'owla',version:'1'}});
   void init;

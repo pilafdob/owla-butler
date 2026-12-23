@@ -18,7 +18,7 @@ import {posix} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout} from 'node:timers';
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
-import {runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {SYSTEM_CONTEXT_FALLBACK,startSystemContextProbe,systemContext} from './siri-context';
 import {LIMIT_ERROR,type ProviderExhaustion} from './exhaustion';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolSpec} from './provider';
@@ -257,7 +257,7 @@ export class SiriBridge implements ProviderBridge{
   this.child=child;this.socket=socket;
   let stderr='';
   child.stderr.on('data',(chunk:Buffer|string)=>{stderr=(stderr+chunk.toString()).slice(-2000);});
-  child.on('exit',()=>{if(this.child===child){this.child=null;this.models=[];this.setStatus(stderr.trim()?friendlySiriError(stderr.trim()):'Siri AI stopped.');}});
+  child.on('exit',()=>afterOutput(child,()=>{if(this.child===child){this.child=null;this.models=[];this.setStatus(stderr.trim()?friendlySiriError(stderr.trim()):'Siri AI stopped.');}}));
   try{
    let health:unknown;
    for(let attempt=0;;attempt++){

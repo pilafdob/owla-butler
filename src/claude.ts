@@ -30,7 +30,7 @@ import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from 
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
 import {countingTurn,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
-import {defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 
 export const CLAUDE_MCP_SERVER='owla';
 export const CLAUDE_TOOL_PREFIX='mcp__'+CLAUDE_MCP_SERVER+'__';
@@ -375,7 +375,7 @@ export class ClaudeBridge implements ProviderBridge{
    let stderrTail='';child.stderr.setEncoding('utf8');child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
    const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
    child.on('error',error=>finish(Error('Claude Code could not be started: '+error.message+stderrCause())));
-   child.on('exit',()=>finish(Error('Claude Code exited during connection.'+stderrCause())));
+   child.on('exit',()=>afterOutput(child,()=>finish(Error('Claude Code exited during connection.'+stderrCause()))));
    child.stdin.on('error',()=>{});
    child.stdin.write(JSON.stringify({type:'control_request',request_id:'owla-init',request:{subtype:'initialize'}})+'\n');
   });
@@ -549,13 +549,13 @@ export class ClaudeBridge implements ProviderBridge{
     child.stderr.setEncoding('utf8');
     child.stderr.on('data',(chunk:string)=>{stderr=(stderr+chunk).slice(-4000);});
     child.on('error',error=>finish(Error('Claude Code could not be started: '+error.message)));
-    child.on('exit',()=>{
+    child.on('exit',()=>afterOutput(child,()=>{
      if(settled)return;
      if(generation!==this.generation){finish(Error('Claude Code disconnected.'));return;}
      const detail=stderr.trim();
      if(detail)this.exhaustion=this.exhaustion?.exhausted?this.exhaustion:claudeExhaustion(this.usage,detail);
      finish(Error(detail?friendlyClaudeError(detail):'Claude Code exited before replying. Your draft is preserved; try again.'));
-    });
+    }));
     child.stdin.on('error',()=>{});
     if(kept)ask();
     else send({type:'control_request',request_id:'owla-init',request:{subtype:'initialize',sdkMcpServers:[CLAUDE_MCP_SERVER]}});

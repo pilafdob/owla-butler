@@ -13,6 +13,8 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Quieter chat:** the model and effort controls are plain text until you point at them, sent messages are as wide as their text, and **Sources & activity** has no frame.
 - **Vault search finds other word endings** in English and German: "invoice" finds "invoices", "Rechnung" finds "Rechnungen", "Haus" finds "Häuser". The exact word ranks above another ending, which ranks above a compound part. Irregular forms ("ran", "went"), three-letter German plurals ("Tag", "Tage") and synonyms are still not matched. On 65 synthetic questions (`scripts/search-eval.ts`), questions whose note uses another ending went from 8 to 32 of 32 found; the questions and the rules were written together. On a real vault of 465 notes the gain was small: searching for 150 notes by their title words with the title hidden put the right note in the top five 32 times instead of 30, and anywhere in the matches 48 times instead of 41, at 9.3 ms per search instead of 8.4 ms.
 - **Notes too large to search** (over 250 KB) are now named in the search result instead of being skipped silently.
+- **Lost error reasons.** When Codex, OpenCode, Gemini, Hermes, Claude Code or Siri stops unexpectedly, OWLA now reads its last output, for at most about half a second, before it reports the failure. Before, the message could be missing the reason.
+- **Reloading OWLA with an edit highlighted in an open note** no longer logs "Field is not present in this state".
 
 ### Since 5.0.0-dev.2
 

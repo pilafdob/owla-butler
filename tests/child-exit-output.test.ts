@@ -1,5 +1,6 @@
 // A child's 'exit' event can arrive before its last stderr is read: Node only
-// promises that on 'close'. Each fake CLI here makes that order certain. It
+// promises that on 'close'. Each fake CLI here provokes that order (certain on
+// POSIX; on Windows it lost the cause for some providers and not others). It
 // starts a helper that shares its stderr, exits, and the helper writes the
 // cause only once the CLI is gone. No model turn, no provider contact.
 import {test} from 'node:test';
@@ -7,6 +8,8 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {EventEmitter} from 'node:events';
+import {afterOutput} from '../src/cli';
 import {ClaudeBridge} from '../src/claude';
 import {CodexBridge} from '../src/codex';
 import {GeminiBridge} from '../src/gemini';
@@ -41,7 +44,7 @@ if(mode==='turn'){
  for await(const line of createInterface({input:process.stdin})){
   const message=JSON.parse(line);
   if(args.includes('--model')){die();break;}
-  process.stdout.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:message.request_id,response:{models:[{value:'default',displayName:'Default'}],account:{}}}})+'\\n');
+  process.stdout.write(JSON.stringify({type:'control_response',response:{subtype:'success',request_id:message.request_id,response:{models:[{value:'sonnet',displayName:'Sonnet'}],account:{}}}})+'\\n');
  }
 }else die();
 `;
@@ -101,7 +104,7 @@ test('Claude Code names a cause that arrives after its exit, connecting and repl
  const first=new ClaudeBridge(),second=new ClaudeBridge();
  try{
   await assert.rejects(first.connect(connecting.file,connecting.cwd),CAUSE);
-  const options:ProviderRunOptions={executable:replying.file,cwd:replying.cwd,model:'default',effort:'default',instructions:'',text:'hi',images:[],web:false,
+  const options:ProviderRunOptions={executable:replying.file,cwd:replying.cwd,model:'sonnet',effort:'default',instructions:'',text:'hi',images:[],web:false,
    signal:new AbortController().signal,onText:()=>{},onActivity:()=>{},tools,tool:async()=>''};
   await assert.rejects(second.run(options),CAUSE);
  }finally{first.disconnect();second.disconnect();await connecting.cleanup();await replying.cleanup();}
@@ -127,4 +130,16 @@ process.stderr.write('late cause: config.rs\\n');setTimeout(()=>process.exit(1),
   }
  }finally{clearInterval(busy);await removeTempFolder(folder);}
  assert.deepEqual(lost,[]);
+});
+
+test('the wait for the last output is bounded and ends once',async()=>{
+ const child=new EventEmitter() as unknown as Parameters<typeof afterOutput>[0];
+ let calls=0;
+ // A process that the child started can hold the pipes: 'close' never comes.
+ await new Promise<void>(resolve=>afterOutput(child,()=>{calls++;resolve();},20));
+ child.emit('close');
+ assert.equal(calls,1);
+ afterOutput(child,()=>{calls++;},60_000);
+ child.emit('close');child.emit('close');
+ assert.equal(calls,2,'close ends the wait at once');
 });
