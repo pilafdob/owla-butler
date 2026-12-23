@@ -1177,8 +1177,15 @@ export class HermesBridge implements ProviderBridge{
 // The version probe runs with the sanitized environment too: an inherited
 // execution-hijack variable must not fire before isolation applies
 // (SECURITY-AUDIT-3.6.2 L1).
-/** Hermes may record the home with its symlinks resolved, so both spellings are compared as real paths. */
-function realHomePath(path:string):string{try{return realpathSync(path);}catch{return resolve(path);}}
+/**
+ * Hermes may record the home with its symlinks resolved, so both spellings are
+ * compared as real paths. The native call also returns the capitalisation on
+ * disk, which realpathSync keeps as given on Windows and macOS.
+ */
+function realHomePath(path:string):string{
+ try{return realpathSync.native(path);}catch{/* Some Windows drives do not support the native call. */}
+ try{return realpathSync(path);}catch{return resolve(path);}
+}
 /** Stops the gateway that runs from OWLA's own private Hermes home, if one is recorded there. Best effort. */
 export async function stopStalePrivateGateway(file:string,home:string,env:NodeJS.ProcessEnv):Promise<boolean>{
  let state:Record<string,unknown>;

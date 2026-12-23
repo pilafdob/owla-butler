@@ -31,7 +31,7 @@ import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
-import {waitForTurn} from './provider';
+import {TurnRefused,waitForTurn} from './provider';
 import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
@@ -599,11 +599,11 @@ export class GeminiBridge implements ProviderBridge{
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.warm.cancel();
-  try{return await runWithReplayFallback(options,turn=>this.runTurn(turn),()=>!!this.exhaustion?.exhausted);}
+  try{return await runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted);}
   finally{this.scheduleRest();}
  }
 
- private async runTurn(requested:ProviderRunOptions):Promise<ProviderRunResult>{
+ private async runTurn(requested:ProviderRunOptions,continued:()=>void):Promise<ProviderRunResult>{
   let options=requested;
   this.lastFailure=null;
   await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
@@ -612,7 +612,7 @@ export class GeminiBridge implements ProviderBridge{
   const model=this.models.find(item=>item.id===options.model);
   if(!model)throw Error('The selected Gemini model is unavailable. Choose a model and retry.');
   const sessionKey=liveSessionKey(options),kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
-  if(kept&&options.chat)options={...options,text:options.chat.text,images:options.chat.images};
+  if(kept&&options.chat){continued();options={...options,text:options.chat.text,images:options.chat.images};}
   const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
   const controller=new AbortController();
   const onAbort=()=>controller.abort();
@@ -635,7 +635,7 @@ export class GeminiBridge implements ProviderBridge{
      usedWeb=true;
      // Antigravity's web search runs without asking for permission (agy 1.5.30),
      // so OWLA cannot decline it; with web search off it stops the turn instead.
-     if(!this.web&&!webRefused){webRefused=true;failure=Error('Gemini started a web search although web search is off in OWLA, so OWLA stopped the reply. Antigravity runs its web search without asking, so OWLA cannot block the search itself.');controller.abort();}
+     if(!this.web&&!webRefused){webRefused=true;failure=new TurnRefused('Gemini started a web search although web search is off in OWLA, so OWLA stopped the reply. Antigravity runs its web search without asking, so OWLA cannot block the search itself.');controller.abort();}
     }
    }
   };

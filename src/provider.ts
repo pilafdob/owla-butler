@@ -173,6 +173,9 @@ export function isStreamedFailure(error: unknown): boolean {
   return !!error && typeof error === 'object' && (error as { streamedFailure?: unknown }).streamedFailure === true;
 }
 
+/** A turn OWLA itself ended because the provider went outside what OWLA allows. It is never sent again by itself. */
+export class TurnRefused extends Error {}
+
 /**
  * Waits for work that this turn needs but does not own, such as a shared
  * startup or a request to a provider that stopped answering. Stop ends the

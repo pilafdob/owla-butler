@@ -261,6 +261,65 @@ test('the model hears which notes changed since it read them, until it reads the
  assert.ok(!requests[7].text.includes('A.md'));
 });
 
+test('a note renamed after it was read still counts as read when it leaves the chat',async()=>{
+ for(const how of ['left out','excluded','folder left out'] as const){
+  const {view,requests,texts,hidden,read}=await chat();
+  const folder=how==='folder left out',from=folder?'Old/A.md':'A.md',to=how==='excluded'?'Private/A.md':folder?'New/A.md':'B.md';
+  texts.set(from,'secret');read(from);
+  await view.send('read it');
+  texts.delete(from);texts.set(to,'secret');
+  view.followRename(folder?'New':to,folder?'Old':from);
+  await view.send('after the rename');
+  assert.equal(requests[1].chat?.token,'session-1','a rename alone keeps the session');
+  assert.match(requests[1].text,new RegExp('CHANGED SINCE[^\\n]*'+to.replace('/','\\/')),'the new name is given');
+  if(how==='excluded')hidden.add(to);else view.leftOutFiles.add(to);
+  await view.send('after it left');
+  assert.equal(requests[2].chat?.token,undefined,how);
+  assert.ok(!requests[2].text.includes(to));
+ }
+});
+
+test('a file renamed while the reply that reads it runs still counts as read',async()=>{
+ for(const [from,to] of [['A.md','Private/A.md'],['x.pdf','Private/x.pdf']]){
+  const {view,requests,texts,hidden,read}=await chat();
+  const run=view.butler.bridge.run,pdf=from.endsWith('.pdf');
+  view.butler.allowedNote=view.butler.allowedEditable=(path:string)=>path.endsWith('.md')&&!hidden.has(path);
+  view.butler.allowedVaultFile=(path:string)=>!hidden.has(path);
+  if(!pdf){texts.set(from,'secret');read(from);}
+  view.butler.bridge.run=async(options:ProviderRunOptions)=>{
+   if(requests.length)return run(options);
+   if(pdf)view.addVaultSource('PDF: '+from,from);
+   const result=await run(options);
+   if(!pdf){texts.delete(from);texts.set(to,'secret');}
+   view.followRename(to,from);
+   return result;
+  };
+  await view.send('read it');
+  await view.send('after the rename');
+  assert.equal(requests[1].chat?.token,'session-1');
+  if(!pdf)assert.match(requests[1].text,/CHANGED SINCE[^\n]*\["Private\/A\.md"\]/);
+  hidden.add(to);
+  await view.send('after excluding it');
+  assert.equal(requests[2].chat?.token,undefined,from+' is still in the session');
+ }
+});
+
+test('a session that read a PDF now excluded is not continued',async()=>{
+ const {view,requests,hidden}=await chat();
+ const run=view.butler.bridge.run;
+ view.butler.allowedNote=(path:string)=>path.endsWith('.md')&&!hidden.has(path);
+ view.butler.allowedEditable=view.butler.allowedNote;
+ view.butler.allowedVaultFile=(path:string)=>!hidden.has(path);
+ view.butler.bridge.run=async(options:ProviderRunOptions)=>{if(!requests.length)view.addVaultSource('PDF: Private/x.pdf#page=1','Private/x.pdf','#page=1');return run(options);};
+ await view.send('read the PDF');
+ await view.send('more');
+ assert.equal(requests[1].chat?.token,'session-1');
+ assert.ok(!requests[1].text.includes('CHANGED SINCE'));
+ hidden.add('Private/x.pdf');
+ await view.send('after excluding it');
+ assert.equal(requests[2].chat?.token,undefined);
+});
+
 test('a message queued during a reply continues that reply’s session',async()=>{
  const {view,requests}=await chat();
  const run=view.butler.bridge.run;
