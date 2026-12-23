@@ -272,14 +272,14 @@ test('runCli kills a command whose output exceeds the buffer limit',async()=>{
  await assert.rejects(runCli(process.execPath,['-e','process.stdout.write("x".repeat(5000));setTimeout(()=>{},30000);'],{timeout:5000,maxBuffer:1000}),/1000 byte limit/);
 });
 
-test('a provider child stream error never crashes the host and still reaches bridge listeners',async()=>{
+test('a provider child stream error never crashes the host and still reaches bridge listeners',{timeout:20000},async()=>{
  // The child never reads stdin and dies while a large write is in flight: the
  // pending write completes with EPIPE. Without spawnCli's default listener
  // that is an uncaught exception and takes the whole plugin host down.
  const child=spawnCli(process.execPath,['-e','setTimeout(()=>process.exit(0),60)']);
- let seen=false;
- child.stdin.on('error',()=>{seen=true;});
+ assert.equal(child.stdin.listenerCount('error'),1,'spawnCli adds the default listener');
+ // Wait for the error itself: how long the child takes to die depends on the load.
+ const failed=new Promise<Error>(resolve=>child.stdin.once('error',resolve));
  child.stdin.write('x'.repeat(1024*1024));
- await new Promise(resolve=>setTimeout(resolve,400));
- assert.equal(seen,true);
+ assert.ok(await failed instanceof Error);
 });

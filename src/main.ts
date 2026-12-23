@@ -2,12 +2,12 @@ import {MiniWindow} from './mini-window';
 import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
 import {miniStack,listToTable,dateLines} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
-import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
+import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
-import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
+import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,commonChange,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
 import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
@@ -33,7 +33,7 @@ import {join,posix,relative} from 'node:path';
 import {existsSync,lstatSync,realpathSync,statSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {shell,webUtils} from 'electron';
-import {backupEdit,loadPendingEdits,readPendingRecord,removePendingRecord,savePendingEdits} from './recovery';
+import {acceptedEditIds,backupEdit,loadPendingEdits,readAcceptedEdit,readPendingRecord,recordAcceptedEdit,removeAcceptedEdit,removePendingRecord,savePendingEdits,type AcceptedEdit} from './recovery';
 import {forgetExportCopy,recordExportCopy,sweepExportCopies,textDigest} from './export-copies';
 import {readReference,taskReference} from './knowledge';
 import {pdfPageText,pdfPageNumber,pdfSource,pdfPageReference,PdfJs,PdfDocument,PdfPage,PdfDocumentCache,PdfDocumentKey,readPdfTextRange,searchPdfText} from './pdf';
@@ -56,6 +56,7 @@ import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
+import {renderInert} from './render-inert';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
 import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
@@ -119,6 +120,9 @@ export default class Butler extends Plugin {
  readonly stagedImages=new Map<string,Uint8Array>();
  /** SHA-256 of each image file OWLA wrote on Accept, so Undo trashes only files it wrote and that are unchanged. */
  private readonly writtenImages=new Map<string,string>();
+ /** The recovery backup written for each edit, and the undo record that replaces it on Accept. */
+ private readonly editBackups=new WeakMap<Proposal,string>();
+ private readonly undoRecords=new WeakMap<Proposal,string>();
  private applyingEdit = false;
  private pluginAccessRevision=0;
  readonly resolvingEdits = new Set<EditBatch>();
@@ -1248,7 +1252,7 @@ export default class Butler extends Plugin {
   const plain=canonical.toLowerCase().endsWith('.md')&&!isExcalidrawPath(canonical)&&!isExcalidrawNote(edit.before);
   const prepare = (current:string) => {
    assertFresh(plain?noteText(current):current,plain?noteText(edit.before):edit.before);
-   backupEdit(this.vaultStorage(),edit);
+   this.editBackups.set(edit,backupEdit(this.vaultStorage(),edit));
    beforeWrite?.();
   };
   if (view) {
@@ -1404,12 +1408,10 @@ export default class Butler extends Plugin {
     return;
    }
    if(!['section','whole','explain','title','tags'].includes(action)){await propose(value);return;}
-   // An inert document keeps even detached HTML images from starting a fetch.
    try{
     const content=doc.implementation.createHTMLDocument().body.createDiv({cls:'owla-message-content'});
-    await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);
+    await renderInert(this.app,value,content,path,panel);
     if(signal.aborted)return;
-    sanitizeRenderedReply(content);
     const observer=new doc.defaultView!.MutationObserver(()=>sanitizeRenderedReply(content));
     observer.observe(content,{childList:true,subtree:true,attributes:true,characterData:true});
     signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
@@ -1579,8 +1581,13 @@ export default class Butler extends Plugin {
   if(kept.length)new Notice('Kept '+kept.join(', ')+' because it changed after OWLA added it or was not added by OWLA.');
  }
  async restoreEdit(edit:Proposal,beforeWrite?:()=>void) {
-  const plain=edit.path.toLowerCase().endsWith('.md')&&!isExcalidrawPath(edit.path)&&!isExcalidrawNote(edit.before)&&!isExcalidrawNote(edit.after);
-  if(plain){
+  await this.revertEdit(edit,beforeWrite);
+  const undo=this.undoRecords.get(edit);
+  if(undo){this.undoRecords.delete(edit);removeAcceptedEdit(this.vaultStorage(),undo);}
+ }
+ private plainEdit(edit:Proposal){return edit.path.toLowerCase().endsWith('.md')&&!isExcalidrawPath(edit.path)&&!isExcalidrawNote(edit.before)&&!isExcalidrawNote(edit.after);}
+ private async revertEdit(edit:Proposal,beforeWrite?:()=>void) {
+  if(this.plainEdit(edit)){
    // The user may have typed in the note since: undo only OWLA's part and keep their newer text.
    const current=await this.currentText(edit.path);
    if(noteText(current)!==noteText(edit.after)){
@@ -1591,6 +1598,42 @@ export default class Butler extends Plugin {
    }
   }
   await this.writeEdit({...edit,before:edit.after,after:this.restoredText(edit),reason:'Restore OWLA Butler edit'},beforeWrite);
+ }
+ /** Keeps an accepted edit undoable after a restart. */
+ private recordAccepted(batch:EditBatch){
+  const {edit}=batch;
+  // Only images OWLA wrote for this edit have a hash; others are never trashed.
+  const images=(batch.images??[]).flatMap(({path})=>{const hash=this.writtenImages.get(path);return hash?[{path,hash}]:[];});
+  const id=recordAcceptedEdit(this.vaultStorage(),edit,images,this.editBackups.get(edit));
+  if(id)this.undoRecords.set(edit,id);
+ }
+ /** The id under which an accepted edit can be undone after a restart. */
+ undoRecord(edit:Proposal){return this.undoRecords.get(edit);}
+ hasStoredUndo(id?:string){const ids=acceptedEditIds(this.vaultStorage());return id===undefined?ids.length>0:ids.includes(id);}
+ storedEdit(id:string){return readAcceptedEdit(this.vaultStorage(),id,this.prefs.excludedFolders);}
+ /** The newest accepted edit that still has something to undo: its note exists and is not back at the original text. */
+ async latestStoredEdit():Promise<AcceptedEdit|null>{
+  for(const id of acceptedEditIds(this.vaultStorage())){
+   const stored=this.storedEdit(id);
+   if(!stored)continue;
+   try{if(noteText(await this.currentText(stored.edit.path))!==noteText(stored.edit.before))return stored;}catch{/* Missing or excluded note. */}
+  }
+  return null;
+ }
+ /** Whether the note was changed since the accepted edit. Throws when undoing would lose that newer text. */
+ async storedEditChanged({edit}:AcceptedEdit):Promise<boolean>{
+  const current=await this.currentText(edit.path),plain=this.plainEdit(edit);
+  if(plain?noteText(current)===noteText(edit.after):current===edit.after)return false;
+  if(!plain||revertRegion(noteText(edit.before),noteText(edit.after),noteText(current))===null)throw Error(edit.path+' changed after this edit, so it can\'t be undone without losing newer text.');
+  return true;
+ }
+ /** Undoes an edit accepted before a restart, with the same checks as Undo in the same session. */
+ async restoreStoredEdit({id,edit,images}:AcceptedEdit,beforeWrite?:()=>void){
+  await this.revertEdit(edit,beforeWrite);
+  removeAcceptedEdit(this.vaultStorage(),id);
+  for(const {path,hash} of images)this.writtenImages.set(path,hash);
+  try{await this.trashImages({edit,reasons:[],images:images.map(({path})=>({path,source:''}))});}
+  catch(error){new Notice('The edit was undone, but the image file was kept: '+friendlyError(error));}
  }
  /** The text that undoes an edit: the original, except for drawings, which need a version-aware revert. */
  private restoredText(edit:Proposal){
@@ -1685,10 +1728,12 @@ export default class Butler extends Plugin {
     // A note deleted since the edit has nothing left to revert; declining only drops the record.
     await this.restoreEdit(batch.edit);
    }
-   if(mini)return this.miniEdits.delete(batch);
+   const undoable=accept&&!batch.edit.create;
+   if(mini){if(undoable)this.recordAccepted(batch);return this.miniEdits.delete(batch);}
    const pending = this.pending.filter(item => item!==batch);
    savePendingEdits(this.vaultStorage(),pending);
    this.pending = pending;
+   if(undoable)this.recordAccepted(batch);
    for(const image of batch.images??[])this.stagedImages.delete(image.path);
    return true;
   } finally {
@@ -1760,12 +1805,13 @@ function minimalReplacement(before:string,after:string){
  }
  return {oldText:before.slice(start,end),newText:after.slice(start,after.length-(before.length-end))};
 }
-function commonChange(before:string,after:string){let start=0;while(start<before.length&&start<after.length&&before[start]===after[start])start++;let end=before.length,newEnd=after.length;while(end>start&&newEnd>start&&before[end-1]===after[newEnd-1]){end--;newEnd--;}return {start,end,text:after.slice(start,newEnd)};}
 /** The editor normalizes line breaks to \n (CRLF and lone CR alike); a closed
  * note read from disk can still carry them (CRLF is common on Windows). Markdown
  * reads are normalized the same way so the model's oldText matches and freshness
  * checks compare content, not line endings. Drawings, canvases and bases keep
  * their exact bytes. */
+/** Where a file is after `oldPath` (the file or a folder above it) became `path`, or null when it did not move. */
+function renamedPath(from:string,path:string,oldPath:string){return from===oldPath||from.startsWith(oldPath+'/')?path+from.slice(oldPath.length):null;}
 function noteText(text:string){return text.replace(/\r\n?/g,'\n');}
 class NotePicker extends FuzzySuggestModal<TFile>{constructor(app:App,private butler:Butler,private accept:(f:TFile)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a note as context…');}/** Obsidian asks for the items on every keystroke; the vault is checked once per opening (PERFORMANCE-AUDIT.md, finding 2). Attaching checks the chosen note again. */
 private items:TFile[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>this.butler.allowedNote(f.path)));}getItemText(f:TFile){return f.path;}onChooseItem(f:TFile){this.accept(f);}}
@@ -2019,7 +2065,7 @@ export class ButlerView extends ItemView {
  private conversionAbort=new AbortController();private pdfCache=new PdfDocumentCache(2);private pdfAttachments=new Map<string,File|TFile>();private textAttachments=new Map<string,TextAttachment>();private annotationDrafts=new Map<string,{comments:PdfComment[];card:HTMLElement}>();private converting=0;private conversionQueue:Promise<void>=Promise.resolve();private pdfSelectionImageCache=new Map<string,string>();
  /** Export cards waiting for the user, and the PDF read-back findings for the next message. */
  private pdfExportDrafts=new Map<string,HTMLElement>();private pdfExportFindings=new Map<string,string>();
- pdfs:DocumentAttachment[]=[];selections:SelectionItem[]=[];private notes=new Set<string>();private folders=new Set<string>();private images:Attachment[]=[];private history:ChatMessage[]=[];private historyShortened=false;private controller:AbortController|null=null;private closing=false;private imageInput!:HTMLInputElement;private snapshots=new Map<string,string>();/** The provider session behind the last reply, usable only while that reply is still the end of the chat. */private liveChat:{token:string;provider:ProviderId;after:ChatMessage}|null=null;/** Digests of the notes this chat has read, to tell the model which ones changed since. */private readNotes=new Map<string,string>();private turnSources=new Set<string>();private attachmentEpoch=0;private effortSelect!:HTMLSelectElement;private connectButton!:HTMLButtonElement;private latestUndo:(()=>Promise<void>)|null=null;
+ pdfs:DocumentAttachment[]=[];selections:SelectionItem[]=[];private notes=new Set<string>();private folders=new Set<string>();private images:Attachment[]=[];private history:ChatMessage[]=[];private historyShortened=false;private controller:AbortController|null=null;private closing=false;private imageInput!:HTMLInputElement;private snapshots=new Map<string,string>();/** The provider session behind the last reply, usable only while that reply is still the end of the chat. */private liveChat:{token:string;provider:ProviderId;after:ChatMessage}|null=null;/** What this chat has read: a digest per note, to tell the model which ones changed since, and null for a file that is only checked for exclusion, such as a PDF. */private readNotes=new Map<string,string|null>();/** Renames while a reply runs; what that reply read is recorded only when it ends. */private replyRenames:[path:string,oldPath:string][]=[];private turnSources=new Set<string>();private attachmentEpoch=0;private effortSelect!:HTMLSelectElement;private connectButton!:HTMLButtonElement;private latestUndo:(()=>Promise<void>)|null=null;
  constructor(leaf:WorkspaceLeaf,public butler:Butler){super(leaf);}
  getViewType(){return VIEW;}getDisplayText(){return 'OWLA';}getIcon(){return 'owla-bird';}
  private sidebar:HTMLElement|null=null;
@@ -2058,8 +2104,7 @@ export class ButlerView extends ItemView {
   this.registerEvent(this.app.vault.on('delete',()=>{this.mentionVault=null;this.refreshOpenFiles();}));
   this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
    this.mentionVault=null;
-   if(this.leftOutFiles.delete(oldPath))this.leftOutFiles.add(file.path);
-   if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(path=>path===oldPath?file.path:path);
+   this.followRename(file.path,oldPath);
    this.refreshOpenFiles();
   }));
   this.registerEvent(this.app.workspace.on('active-leaf-change',()=>{this.syncSidebar();this.scheduleNoteSuggestions();this.refreshOpenFiles();}));
@@ -2354,7 +2399,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
-  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.clearWarmup();
+  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.undoneCards.clear();this.clearWarmup();
   this.upkeepRoute=undefined;this.leftOutFiles.clear();this.queuedMessage=undefined;this.renderQueued();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.liveChat=null;this.readNotes.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.cancelActiveQuestionCard(false);this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
@@ -2392,7 +2437,23 @@ export class ButlerView extends ItemView {
   if(this.app.vault.getFileByPath(path)){
    header.createEl('button',{text:path,cls:'owla-source-link owla-edit-path',attr:{type:'button'}}).onclick=()=>void this.openChangedPath(path);
   }else header.createDiv({text:path,cls:'owla-edit-title owla-edit-path'});
-  header.createSpan({text:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
+  const pill=header.createSpan({text:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
+  const undo=status==='accepted'?edit.undo:undefined;
+  if(undo&&this.butler.allowedEditable(path)&&this.butler.hasStoredUndo(undo)){
+   header.addClass('owla-has-undo');
+   const label='Undo the accepted edit to '+path;
+   const button=header.createEl('button',{cls:'owla-change-undo clickable-icon',attr:{type:'button','aria-label':label}});
+   setIcon(button,'undo-2');setTooltip(button,'Undo');button.setAttribute('aria-label',label);
+   this.undoneCards.set(undo,()=>{
+    edit.status='undone';delete edit.undo;this.saveCardChanges();
+    card.dataset.state='undone';pill.setText(CARD_STATE_LABEL.undone);button.remove();
+   });
+   button.onclick=()=>{
+    if(button.disabled)return;
+    button.disabled=true;
+    void this.undoStoredEdit(this.butler.storedEdit(undo)).finally(()=>{button.disabled=false;});
+   };
+  }
   if(edit.summary)card.createEl('p',{text:edit.summary});
   if(edit.diff?.length){
    const body=card.createDiv({cls:'owla-word-diff',attr:{tabindex:'0','aria-label':'Saved changes'}});
@@ -2525,6 +2586,8 @@ export class ButlerView extends ItemView {
    await view.revealInFolder(file);
   }catch(error){new Notice(friendlyError(error));}
  }
+ /** Marks the shown card of an accepted edit undone, by undo record. */
+ private readonly undoneCards=new Map<string,()=>void>();
  private readonly archivedChanges=new WeakMap<EditBatch|RemovalReview,EditRecord>();
  private savedThrough?:ChatMessage;
  private lastMessageAt?:string;
@@ -2535,7 +2598,11 @@ export class ButlerView extends ItemView {
  }
  private archiveDecision(change:EditBatch|RemovalReview,status:EditRecord['status']){
   const edit=this.archivedChanges.get(change);
-  if(edit){edit.status=status;this.saveCardChanges();}
+  if(!edit)return;
+  edit.status=status;
+  const undo='edit' in change&&status==='accepted'?this.butler.undoRecord(change.edit):undefined;
+  if(undo)edit.undo=undo;else delete edit.undo;
+  this.saveCardChanges();
  }
  private showEditCard(container:HTMLElement,batch:EditBatch,records:EditRecord[]){
   const {edit}=batch;
@@ -2588,8 +2655,9 @@ export class ButlerView extends ItemView {
   };
  }
  private async renderReply(content:HTMLElement, text:string, sourcePath=''){
-  await MarkdownRenderer.render(this.app, displayMarkdown(text), content, sourcePath, this);
-  sanitizeRenderedReply(content);
+  const inert=content.ownerDocument.implementation.createHTMLDocument('').body;
+  await renderInert(this.app,text,inert,sourcePath,this);
+  content.append(...Array.from(inert.childNodes));
   // Mermaid and MathJax can finish after render() resolves and may also set
   // attributes or text on inserted nodes; watch those mutations too, and
   // coalesce the sanitize passes to one per frame instead of one per mutation
@@ -2779,7 +2847,7 @@ export class ButlerView extends ItemView {
    readsImages:!model?.inputModalities||model.inputModalities.includes('image'),
    webSearch:butler.prefs.webSearch&&(autoProvider||provider!=='siri'),
    canvas:features.canvas,bases:features.bases,excalidraw:features.excalidraw,
-   busy:this.isBusy(),awaitingReview:this.awaitingReview,hasHistory:this.history.length>0,canUndo:!!this.latestUndo,
+   busy:this.isBusy(),awaitingReview:this.awaitingReview,hasHistory:this.history.length>0,canUndo:!!this.latestUndo||this.butler.hasStoredUndo(),
   };
  }
  /** Starts a slash token at the caret, as if `/` was typed, and opens the list. */
@@ -3120,6 +3188,18 @@ export class ButlerView extends ItemView {
  }
  private includeAgain(path:string){this.leftOutFiles.delete(path);this.refreshOpenFiles();this.scheduleNoteSuggestions();this.composer.focus();}
  private leaveOut(path:string){this.leftOutFiles.add(path);this.clearNoteSuggestions();}
+ /** Keeps what this chat knows about a file when the file or its folder is renamed or moved. */
+ private followRename(path:string,oldPath:string){
+  const renamed=(from:string)=>renamedPath(from,path,oldPath);
+  for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
+  this.renameRead(path,oldPath);
+  if(this.controller)this.replyRenames.push([path,oldPath]);
+  if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(open=>renamed(open)??open);
+ }
+ /** The session still holds the text under the old name. No digest matches '', so the model also hears the new name. */
+ private renameRead(path:string,oldPath:string){
+  for(const [from,digest] of [...this.readNotes]){const to=renamedPath(from,path,oldPath);if(to!==null){this.readNotes.delete(from);this.readNotes.set(to,digest===null?null:'');}}
+ }
  /** Redraws the chips only when the open file changed, so a focused chip button is not replaced for nothing. */
  private refreshOpenFiles(){
   if(this.closing||!this.chips||this.openFiles().join('\n')===this.openFilesKey)return;
@@ -3376,14 +3456,16 @@ export class ButlerView extends ItemView {
  }
  /**
   * Notes this chat read earlier whose content differs now. The model would
-  * otherwise repeat the old content from the chat. `withdrawn` means one of
-  * them is now excluded or left out of the chat, so the session that has its
+  * otherwise repeat the old content from the chat. `withdrawn` means a file
+  * it read is now excluded or left out of the chat, so the session that has its
   * text must not be continued.
   */
  private async changedSinceRead(active?:string,leftOut?:string):Promise<{paths:string[];withdrawn:boolean}>{
   const paths:string[]=[];let withdrawn=false;
   await Promise.all([...this.readNotes].map(async([path,digest])=>{
-   if(this.leftOutFiles.has(path)||path===leftOut||!this.butler.allowedNote(path)&&!this.butler.allowedEditable(path)){withdrawn=true;this.readNotes.delete(path);return;}
+   const allowed=digest===null?this.butler.allowedVaultFile(path):this.butler.allowedNote(path)||this.butler.allowedEditable(path);
+   if(this.leftOutFiles.has(path)||path===leftOut||!allowed){withdrawn=true;this.readNotes.delete(path);return;}
+   if(digest===null)return;
    // The active note is sent in full with every message unless it is long.
    if(path===active&&(this.snapshots.get(path)?.length??Infinity)<=ACTIVE_NOTE_CHARS)return;
    try{if(textDigest(await this.butler.currentText(path))!==digest)paths.push(path);}catch{paths.push(path);}
@@ -4175,7 +4257,41 @@ export class ButlerView extends ItemView {
    if (this.undoing) return;
    this.undoing = true;
    try { await this.latestUndo(); } finally { this.undoing = false; }
-  } else new Notice('No accepted edit to undo in this chat.');
+  } else {
+   if (this.undoing) return;
+   this.undoing = true;
+   // Nothing from this chat: offer the newest edit on record, which the dialog names.
+   try { await this.undoStoredEdit(await this.butler.latestStoredEdit(),true); } finally { this.undoing = false; }
+  }
+ }
+ /**
+  * Undoes an edit accepted earlier, also before a restart. Asks first when the
+  * user did not point at the edit (ask) or when the note changed since, because
+  * then only the edited passage is put back.
+  */
+ private async undoStoredEdit(stored:AcceptedEdit|null,ask=false):Promise<boolean>{
+  if(!stored){new Notice(ask?'No accepted edit to undo.':'This edit can no longer be undone.');return false;}
+  const busy=()=>{
+   if(!this.controller&&!this.awaitingReview)return false;
+   new Notice('Finish the current reply and resolve pending changes first.');return true;
+  };
+  if(busy())return false;
+  const {path}=stored.edit;
+  try{
+   const changed=await this.butler.storedEditChanged(stored);
+   if(ask||changed){
+    const when=new Date(stored.accepted).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+    const message='Undo the edit to “'+path+'” accepted on '+when+'?'+(stored.edit.reason?' It was: '+stored.edit.reason:'');
+    if(!await new Promise<boolean>(resolve=>new UndoEditModal(this.app,this.butler,message,changed,resolve).open())||busy())return false;
+    // The dialog can stay open for a long time. Ask again rather than act on a note that changed meanwhile.
+    if(!changed&&await this.butler.storedEditChanged(stored))throw Error(path+' changed while the question was open. Undo again to review it.');
+   }
+   await this.butler.restoreStoredEdit(stored);
+   this.undoneCards.get(stored.id)?.();
+   this.undoneCards.delete(stored.id);
+   new Notice('Edit to '+path+' undone.');
+   return true;
+  }catch(error){new Notice(friendlyError(error));return false;}
  }
 
  private removalBlocker(review:RemovalReview){
@@ -4266,7 +4382,7 @@ export class ButlerView extends ItemView {
    const open = () => void this.openChangedPath(edit.path);
    const detail = keep && diff ? wordCountLabel(diff) : undefined;
    if (keep && !edit.create) {
-    // Each accepted edit keeps its own Undo for the rest of the session. The
+    // Each accepted edit keeps its own Undo here, and in the reopened chat while its record is kept. The
     // restore refuses when the note changed after this edit (assertFresh in writeEdit).
     const undo = async ():Promise<boolean> => {
      if (this.controller || this.awaitingReview) {
@@ -4288,6 +4404,12 @@ export class ButlerView extends ItemView {
     const latest = async () => { await undo(); };
     this.latestUndo = latest;
     changeCard?.('Edited', open, {detail, undo});
+    const stored = this.butler.undoRecord(edit);
+    if (stored) this.undoneCards.set(stored, () => {
+     if (this.latestUndo === latest) this.latestUndo = null;
+     this.archiveDecision(batch,'undone');
+     changeCard?.('Edit undone', open, {undo:null});
+    });
    } else {
     if (keep) this.latestUndo = null;
     changeCard?.(keep ? 'Created' : edit.create ? 'Draft declined' : 'Edit declined', !keep && edit.create ? null : open, {detail});
@@ -5014,7 +5136,7 @@ export class ButlerView extends ItemView {
   summary.setText('Sources & activity');
   disclosure.open=false;
  };
- this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
+ this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();this.replyRenames=[];if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
 const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
 const win=content.ownerDocument?.defaultView;
 let frame:number|undefined,lastPaint=0,deadline=0,finish: (()=>void)|undefined;
@@ -5396,6 +5518,7 @@ const settleReply=async(markdown:string)=>{
      const verdict=toolGuard.before();
      if(verdict==='stop'){
       activity.createDiv({text:'Stopped after '+MAX_TOOL_CALLS_HARD+' tool calls without an answer',cls:'owla-activity'});
+      if(this.queuedMessage)this.queuedMessage.held=true;
       this.controller?.abort();
       throw Error('Stopped.');
      }
@@ -5645,7 +5768,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}
@@ -6665,6 +6788,17 @@ class ImageSearchPrivacyModal extends Modal{
  onClose(){this.contentEl.empty();}
 }
 class ConfirmModal extends Modal{constructor(app:App,butler:Butler,private heading:string,private message:string,private action:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle(this.heading);this.contentEl.createEl('p',{text:this.message});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText(this.action).setDestructive().onClick(()=>{this.close();this.accept();}));}onClose(){this.contentEl.empty();}}
+class UndoEditModal extends Modal{
+ private confirmed=false;
+ constructor(app:App,butler:Butler,private message:string,private changed:boolean,private done:(confirmed:boolean)=>void){super(app);butler.ownModal(this);}
+ onOpen(){
+  this.setTitle('Undo this edit?');
+  this.contentEl.createEl('p',{text:this.message});
+  if(this.changed)this.contentEl.createEl('p',{text:'The note changed since then. Only the edited passage is put back; your newer text elsewhere stays.'});
+  new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Undo edit').setCta().onClick(()=>{this.confirmed=true;this.close();}));
+ }
+ onClose(){this.contentEl.empty();this.done(this.confirmed);}
+}
 class ChatDeleteModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:()=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Delete saved chat?');this.contentEl.createEl('p',{text:'Delete “'+this.name+'” from local saved chats? This cannot be undone. Notes are not affected.'});new Setting(this.contentEl).addButton(b=>b.setButtonText('Cancel').onClick(()=>this.close())).addButton(b=>b.setButtonText('Delete chat').setDestructive().onClick(()=>{this.accept();this.close();}));}onClose(){this.contentEl.empty();}}
 
 class UpkeepListModal extends Modal{

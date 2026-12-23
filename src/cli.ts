@@ -2,7 +2,7 @@ import {ChildProcessWithoutNullStreams, spawn as nativeSpawn} from 'node:child_p
 import {accessSync,constants,existsSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,delimiter,extname,isAbsolute,join,posix,win32} from 'node:path';
-import {clearTimeout as cancelTimeout,setTimeout as scheduleTimeout} from 'node:timers';
+import {clearTimeout as cancelTimeout,setImmediate as scheduleImmediate,setTimeout as scheduleTimeout} from 'node:timers';
 import spawn from 'cross-spawn';
 
 const windowsExtensions=['.com','.exe','.bat','.cmd'];
@@ -278,6 +278,21 @@ export function spawnCli(file:string,args:string[],options:CliSpawnOptions={}):C
  child.stdout.on('error',()=>{});
  child.stderr.on('error',()=>{});
  return child;
+}
+
+/**
+ * Runs `done` once the child's remaining output has been read. Call it when a
+ * child exits or its stdin breaks: the last stderr, which names the cause, can
+ * still be unread then, and only 'close' promises that it is not. The wait is
+ * bounded because a process the child started can hold the pipes open.
+ */
+export function afterOutput(child:ChildProcessWithoutNullStreams,done:()=>void,grace=500):void{
+ let called=false;
+ const run=()=>{if(called)return;called=true;cancelTimeout(timer);child.off('close',run);done();};
+ // After a blocked event loop the timer is due before output that is already
+ // waiting is read; one more turn of the loop reads it first.
+ const timer=scheduleTimeout(()=>scheduleImmediate(run),grace);
+ child.once('close',run);
 }
 
 export function terminateProcessTree(child:ChildProcessWithoutNullStreams,signal:NodeJS.Signals,platform:NodeJS.Platform=process.platform):void{

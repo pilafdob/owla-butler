@@ -23,8 +23,10 @@ The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG
 - **Vault upkeep** is off by default. Turn it on to find broken links, orphan notes, duplicate titles and more. **Check now** runs locally. **Run /upkeep** shares the report with your selected assistant and starts a guided review. Choose an answer, type your own or skip a set of questions. You can revise answers before sending and review proposed edits separately. Siri does not support this command.
 - **Highlighting** now asks the assistant to mark key words where they already appear, even in a table.
 - **Chat fixes** keep your next draft separate, restore attachments when you stop a Retry or edit, check replayed text against the model’s context limit and let you stop at once while a provider connects or prepares its reply.
+- **Undo after a restart:** accepted edits keep their **Undo** button when you reopen the chat later, and `/undo` offers the newest one. OWLA asks first if the note changed since.
 - **Undo for moves:** accepted note and folder moves have an **Undo move** button, and `/undo` covers them.
 - **Chat titles** from Smart Assist are kept only when they match what the chat is about; otherwise the chat keeps its first message as its title.
+- **Security:** showing a reply no longer contacts any website. Before, HTML or a diagram image in a reply could load from the web, and on Obsidian 1.16 a web page could stay open in the chat.
 - **Fixes:** OpenCode connects reliably right after it starts, and Hermes keeps its note tools after a reconnect. Automatic mode retries on another model when a provider fails after it has started answering. "Reply started after N s" counts from the moment you send. Starting Hermes from OWLA no longer rewrites your own `hermes` launchers.
 
 Update through Obsidian Community plugins or replace `main.js`, `manifest.json` and `styles.css` together. Keep `data.json` when updating manually.

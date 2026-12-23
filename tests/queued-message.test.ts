@@ -2,6 +2,7 @@ import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {loadMain} from './helpers/load-main';
+import {MAX_TOOL_CALLS_HARD} from '../src/tool-guard';
 import type {ProviderRunOptions} from '../src/provider';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -43,7 +44,7 @@ async function chat(t:TestContext){
   exhaustedProviders:()=>[],providerExecutable:noop,providerSessionDirectory:noop,recordModelRefusal:noop,isRegionRestricted:()=>false,
   applyFallback:noop,pendingEdits:[],stagedImages:new Map()};
  const view:any=new ButlerView({app},butler);
- const element:any={children:[],createDiv:()=>element,createEl:()=>element,createSpan:()=>element,addClass:noop,removeClass:noop,toggleClass:noop,
+ const element:any={children:[],createDiv:()=>element,createEl:()=>element,createSpan:()=>element,addClass:noop,removeClass:noop,toggleClass:noop,appendChild:noop,
   remove:noop,empty:noop,addEventListener:noop,setText:noop,getText:()=>'',appendText:noop,append:noop,querySelector:()=>null,focus:noop};
  // The bar above the composer, recorded so a test can read it and press its buttons.
  const bar={text:'',hidden:true,buttons:[] as Button[],empty(){bar.text='';bar.buttons=[];},toggleClass(_:string,on:boolean){bar.hidden=on;},
@@ -122,6 +123,17 @@ test('Stop and a failed reply hold the waiting message until the user sends it',
   assert.match(requestOf(replies[1]),/second/);
   assert.equal(composer.value,'first');
  }
+});
+
+test('a reply OWLA stops for too many tool calls holds the waiting message',async t=>{
+ const {replies,bar,type}=await chat(t);
+ void type('first');await settle();
+ await type('second');
+ for(let i=0;i<=MAX_TOOL_CALLS_HARD;i++)await replies[0].options.tool('read_note',{path:i+'.md'}).catch(noop);
+ await settle();
+ assert.equal(replies[0].options.signal.aborted,true);
+ assert.equal(replies.length,1);
+ assert.equal(bar.text,'Not sent: second');
 });
 
 test('a pending review delays the waiting message, and a refused send keeps it',async t=>{

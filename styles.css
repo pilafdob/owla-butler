@@ -591,9 +591,10 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 }
 .owla-change-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
 .owla-state-pill { flex: none; padding: 0 6px; border-radius: var(--radius-s); background: color-mix(in srgb, var(--owla-state, var(--interactive-accent)) 16%, transparent); color: var(--text-normal); font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.6; }
-.owla-change-row > .owla-change-undo { flex: none; height: auto; padding: 3px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-smaller); }
-.owla-change-row > .owla-change-undo:hover:enabled { background: var(--background-modifier-hover); }
+:is(.owla-change-row, .owla-edit-header) > .owla-change-undo { flex: none; height: auto; padding: 3px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-smaller); }
+:is(.owla-change-row, .owla-edit-header) > .owla-change-undo:hover:enabled { background: var(--background-modifier-hover); }
 .owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.owla-edit-header.owla-has-undo > .owla-state-pill { margin-left: auto; }
 .owla-card-problem { margin: 6px 0 0; color: var(--owla-state); font-size: var(--font-ui-smaller); }
 .owla-edit-card[data-state="stale"] .owla-card-problem { color: var(--text-normal); }
 .owla-question-card {
@@ -853,7 +854,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-word-diff:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
 .owla-word-diff .owla-diff-del { background: rgba(var(--color-red-rgb), .18); text-decoration: line-through; color: var(--text-muted); }
-.owla-diff-gap { display: block; width: 100%; height: auto; margin: 2px 0; padding: 1px 4px; border: 0; box-shadow: none; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
+/* Two classes, or the edit card's button margin widens the diff and it scrolls sideways. */
+.owla-word-diff .owla-diff-gap { display: block; width: 100%; height: auto; margin: 2px 0; padding: 1px 4px; border: 0; box-shadow: none; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
 .owla-bulk-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); }
 .owla-bulk-count { flex: 1; min-width: 90px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-bulk-bar button { height: 25px; padding: 2px 8px; font-size: var(--font-ui-smaller); }
@@ -1094,9 +1096,9 @@ body.owla-reduce-motion .owla-stream-label { background: none; -webkit-backgroun
  .owla-user { margin-bottom: 16px; }
  .owla-user .owla-message-hover-actions { top: auto; bottom: -14px; right: 8px; border: 1px solid var(--background-modifier-border); background: var(--background-primary); box-shadow: var(--shadow-s); }
 }
-.owla-change-row > .owla-change-undo { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; background: transparent; box-shadow: none; color: var(--text-muted); }
-.owla-change-row > .owla-change-undo:hover:enabled { color: var(--text-normal); background: var(--background-modifier-hover); }
-.owla-change-row > .owla-change-undo svg { width: 16px; height: 16px; }
+:is(.owla-change-row, .owla-edit-header) > .owla-change-undo { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; background: transparent; box-shadow: none; color: var(--text-muted); }
+:is(.owla-change-row, .owla-edit-header) > .owla-change-undo:hover:enabled { color: var(--text-normal); background: var(--background-modifier-hover); }
+:is(.owla-change-row, .owla-edit-header) > .owla-change-undo svg { width: 16px; height: 16px; }
 /* One card per edit: the reply's row stays hidden while the review card shows the same edit. */
 .owla-change-row.owla-edit-row:is([data-state="pending"], [data-state="stale"]) { display: none; }
 /* A floor for the sidebar while OWLA is the visible tab in it, so the chat never gets cramped.
@@ -1130,7 +1132,7 @@ body:not(.is-mobile) .workspace-split.mod-left-split:not(.is-sidedock-collapsed)
 @media (prefers-reduced-motion: no-preference) {
  body:not(.owla-reduce-motion) .owla-upkeep-chevron { transition: transform .15s ease; }
 }
-.owla-upkeep-summary { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-inline: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.owla-upkeep-summary { margin-bottom: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-inline: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-home-upkeep[hidden], .owla-upkeep-summary[hidden] { display: none; }
 .owla-home-upkeep-meta .owla-home-date { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
 .owla-home-upkeep { display: flex; flex-direction: column; gap: 1px; margin-bottom: 6px; }

@@ -2,13 +2,13 @@
 // reply cannot fetch, run or link out, while Obsidian's own output survives.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {displayMarkdown,sanitizeRenderedReply} from '../src/render-sanitize';
+import {diagramCanFetch,displayMarkdown,sanitizeRenderedReply} from '../src/render-sanitize';
 import {h} from './helpers/mini-dom';
 
 const clean=(...children:ReturnType<typeof h>[])=>{const root=h('div',{},...children);sanitizeRenderedReply(root);return root;};
 
 test('active and fetching elements are removed',()=>{
- const root=clean(h('script',{},'alert(1)'),h('iframe',{src:'https://x'}),h('img',{src:'https://attacker/p.png'}),h('img',{src:'app://local/x.png'}),
+ const root=clean(h('script',{},'alert(1)'),h('iframe',{src:'https://x'}),h('webview',{src:'https://x'}),h('div',{class:'webview-frame'}),h('img',{src:'https://attacker/p.png'}),h('img',{src:'app://local/x.png'}),
   h('video',{poster:'https://x'}),h('audio'),h('source'),h('link',{rel:'stylesheet',href:'https://x'}),h('picture'),h('form',{action:'https://x'}),
   h('base',{href:'https://x'}),h('meta',{'http-equiv':'refresh'}),h('object'),h('embed'),h('input',{type:'image',src:'https://x'}),h('input',{type:'text'}),
   h('svg',{onload:'alert(1)'}),h('style',{},'p{color:red}'));
@@ -135,4 +135,31 @@ test('links with control characters in the scheme are refused, data-href meets t
  assert.equal(href('space'),'https://example.com/a b');
  assert.equal(href('note'),'Notes/A.md');
  assert.equal(root.find(e=>e.getAttribute('id')==='note')!.getAttribute('data-href'),'Notes/A.md');
+});
+
+test('a diagram that could load a file is recognised, in every spelling the drawing library accepts',()=>{
+ for(const source of [
+  'flowchart TD\n I@{ img: "https://x/a.png", label: "x" }',
+  'flowchart TD\n I@{ "\\u0069mg": "https://x/a.png" }',
+  'flowchart TD\n I@{ "\\x69mg": "https://x/a.png" }',
+  'flowchart TD\n I@{ ? img\n : "https://x/a.png" }',
+  'flowchart TD\n A["<img src=\'https://x/a.png\'>"] --> B',
+  'flowchart TD\n A["<img/src=https://x/a.png>"]',
+  'flowchart TD\n A --> B\n style A fill:url(https://x/a.svg#a)',
+  'flowchart TD\n A --> B\n classDef c fill:u\\72l(https://x/a.svg)',
+  '%%{init: {"themeCSS":"rect{fill:red}"}}%%\nflowchart TD\n A --> B',
+  '%%{init: {"fontFamily":"x;background:u\\u0072l(https://x)"}}%%\nflowchart TD\n A --> B',
+ ])assert.equal(diagramCanFetch(source),true,source);
+});
+
+test('ordinary diagrams are still drawn',()=>{
+ for(const source of [
+  'flowchart TD\n A["Read"] -->|yes| B{"Ok?"}\n B --> C["Two<br/>lines"]\n style A fill:#f99\n class C internal-link;',
+  'flowchart LR\n A@{ shape: rounded, label: "One\\nTwo" } <--> B',
+  'flowchart TD\n A["See https://example.com"]\n click A "https://example.com"',
+  'flowchart TD\n M["$$\\frac{a}{b}$$"] --> N\n style N fill:#eee',
+  'classDiagram\n class Shape{ <<interface>>\n +area() }\n Shape <|-- Circle',
+  'sequenceDiagram\n A->>B: Hello', 'pie title Pets\n "Dogs" : 3',
+  '---\ntitle: Plan\n---\nflowchart TD\n A --> B',
+ ])assert.equal(diagramCanFetch(source),false,source);
 });

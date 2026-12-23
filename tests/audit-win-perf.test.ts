@@ -193,8 +193,17 @@ function replyView(){
  view.feed.querySelector=()=>null;
  return {view,cleanups};
 }
+// renderReply draws in an inert document first, then moves the result here.
 function replyContent(){
  const content:any=h('div');
+ content.ownerDocument={implementation:{createHTMLDocument:()=>{
+  const body:any=h('body');
+  const all=body.querySelectorAll.bind(body);
+  body.querySelectorAll=(selector:string)=>selector==='*'?all('*'):[];
+  Object.defineProperty(body,'childNodes',{get:()=>body.children});
+  return {body};
+ }}};
+ content.append=(...nodes:any[])=>{for(const node of nodes){node.parentElement=content;content.children.push(node);}};
  content.addEventListener=()=>{};
  content.on=()=>{};
  return content;
