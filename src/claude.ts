@@ -393,10 +393,10 @@ export class ClaudeBridge implements ProviderBridge{
  }
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
-  return runWithReplayFallback(options,turn=>this.runTurn(turn),()=>!!this.exhaustion?.exhausted);
+  return runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted);
  }
 
- private async runTurn(requested:ProviderRunOptions):Promise<ProviderRunResult>{
+ private async runTurn(requested:ProviderRunOptions,continued:()=>void):Promise<ProviderRunResult>{
   let options=requested;
   await waitForTurn(this.connect(options.executable,options.cwd),options.signal);
   options.signal.throwIfAborted();
@@ -405,6 +405,7 @@ export class ClaudeBridge implements ProviderBridge{
   const kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
   let child:ChildProcessWithoutNullStreams,lines:RecordSplitter;
   if(kept&&options.chat){
+   continued();
    ({child,lines}=kept.value);
    child.removeAllListeners();child.stdout.removeAllListeners('data');child.stderr.removeAllListeners('data');child.stdin.removeAllListeners('error');
    options={...options,text:options.chat.text,images:options.chat.images};

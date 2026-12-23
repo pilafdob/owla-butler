@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {setTimeout,clearTimeout} from 'node:timers';
-import type {ProviderRunOptions,ToolOutput} from './provider';
+import {TurnRefused,type ProviderRunOptions,type ToolOutput} from './provider';
 
 /** How long a finished chat turn stays available for its follow-up. */
 export const LIVE_SESSION_MS=5*60_000;
@@ -64,19 +64,21 @@ export const promptChars=(text:string,images:string[])=>text.length+images.lengt
 
 /**
  * Runs a turn on the kept session when there is one, and replays the chat into
- * a fresh session when that attempt fails before it produced anything.
+ * a fresh session when that attempt fails before it produced anything. The
+ * attempt calls `continued` once it has taken a kept session: without one it
+ * already was a fresh session, and trying again would only repeat the failure.
  */
-export async function runWithReplayFallback<R>(options:ProviderRunOptions,attempt:(options:ProviderRunOptions)=>Promise<R>,limited:()=>boolean):Promise<R>{
- if(!options.chat?.token)return attempt(options);
- let touched=false;
+export async function runWithReplayFallback<R>(options:ProviderRunOptions,attempt:(options:ProviderRunOptions,continued:()=>void)=>Promise<R>,limited:()=>boolean):Promise<R>{
+ if(!options.chat?.token)return attempt(options,()=>{});
+ let touched=false,kept=false;
  try{
   return await attempt({...options,
    onText:delta=>{touched=true;options.onText(delta);},
    tool:(name,args,signal)=>{touched=true;return options.tool(name,args,signal);},
-  });
+  },()=>{kept=true;});
  }catch(error){
-  if(touched||options.signal.aborted||limited())throw error;
-  return attempt({...options,chat:{...options.chat,token:undefined}});
+  if(!kept||touched||error instanceof TurnRefused||options.signal.aborted||limited())throw error;
+  return attempt({...options,chat:{...options.chat,token:undefined}},()=>{});
  }
 }
 
