@@ -50,7 +50,13 @@ class El{
  tagName='div';
  attributes=[];
  motion=false;
- querySelectorAll():El[]{return this.children.flatMap(child=>[child,...child.querySelectorAll()]);}
+ onerror?:()=>void;
+ classList={contains:(name:string)=>this.cls.split(' ').includes(name)};
+ querySelectorAll(selector='*'):El[]{
+  const all=(el:El):El[]=>el.children.flatMap(child=>[child,...all(child)]);
+  return all(this).filter(el=>selector==='*'||el.tagName===selector);
+ }
+ dispatchEvent(event:Event){if(event.type==='error')this.onerror?.();return true;}
  dataset:Record<string,string>={};
  cls='';text='';label='';
  onclick=()=>{};
@@ -289,8 +295,10 @@ test('mini Markdown is sanitized before attachment, observed until close and dis
  t.mock.method(obsidian.MarkdownRenderer,'render',async(_:unknown,text:string,content:El)=>{
   rendered=content;
   content.createEl('strong',{text:'safe'});
-  content.createEl('img',{text:'unsafe'});
+  const image=content.createEl('img',{text:'unsafe'});
   attached=!!body.find('safe');
+  // Obsidian waits for every image, and one in an inert document never loads.
+  await new Promise<void>(resolve=>image.onerror=resolve);
  });
  run('explain');await tick();
  assert.ok(!attached);

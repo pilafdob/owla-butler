@@ -9,6 +9,10 @@
  * rewritten. Obsidian's own output is kept: task-list checkboxes (made
  * read-only), icons, Mermaid diagrams and MathJax.
  *
+ * The first pass must run while the reply is still in an inert document (see
+ * renderReply in main.ts). In the live page an image starts loading as soon as
+ * it is created, so removing it afterwards is too late.
+ *
  * Only the DOM surface below is used, so tests can run it on a small stand-in.
  */
 export interface SanitizableElement {
@@ -25,8 +29,8 @@ export interface SanitizableElement {
 }
 export interface SanitizableRoot {querySelectorAll(selector:'*'):ArrayLike<SanitizableElement>;}
 
-/** Elements that load, run or submit something on their own. `img` is here because `![` is already turned into a link before rendering, so any image left came from raw HTML. */
-const BLOCKED=new Set(['script','iframe','frame','frameset','object','embed','applet','video','audio','track','source','link','picture','img','image','feimage','form','base','meta','portal','template','dialog']);
+/** Elements that load, run or submit something on their own. Obsidian 1.16 turns an `<iframe>` into a `<webview>`. `img` is here because `![` is already turned into a link before rendering, so any image left came from raw HTML. */
+const BLOCKED=new Set(['script','iframe','webview','fencedframe','frame','frameset','object','embed','applet','video','audio','track','source','link','picture','img','image','feimage','form','base','meta','portal','template','dialog']);
 /** SMIL animation elements: they can re-add an attribute after sanitizing (`<set attributeName="onload">`, `<animate attributeName="href" to="javascript:…">`). */
 const SMIL=new Set(['animate','animatetransform','animatemotion','set','discard']);
 /** Attributes that fetch a URL or submit a form. */
@@ -39,6 +43,26 @@ const SAFE_LINK=/^(?:https?:|mailto:|#)/i;
 const HREF_CONTROLS=/[\u0000-\u0020\u007f-\u009f]/g;
 const stripHrefControls=(value:string)=>value.replace(HREF_CONTROLS,'');
 
+/** A tag with an attribute, such as `<img src=…>`. `<br/>` and `<<interface>>` cannot fetch anything. */
+const TAG_WITH_ATTRIBUTE=/<(?!br\s*\/?>)[a-z][\w:-]*[\s/][^>]*=/i;
+/** A backslash that can spell a key or CSS function in another way (`"\u0069mg"`, `u\72l(`). `\n` and `\"` cannot. */
+const HIDING_ESCAPE=/\\(?![n"])/;
+/**
+ * Whether a diagram could load a file or web address when it is drawn. The
+ * drawing library puts its SVG straight into the live page, so an image node
+ * (`A@{ img: "https://…" }`), HTML in a label or CSS in a style would be
+ * fetched before sanitizeRenderedReply can remove it. Such a diagram is shown
+ * as code instead. Doubtful cases count as fetching.
+ */
+export function diagramCanFetch(source:string):boolean{
+ if(TAG_WITH_ATTRIBUTE.test(source)||/url\s*\(|image-set|@import|themeCSS/i.test(source))return true;
+ const shapeData=source.indexOf('@{');
+ if(shapeData>=0){const rest=source.slice(shapeData);if(/img/i.test(rest)||HIDING_ESCAPE.test(rest))return true;}
+ // Diagram settings and styles end up in CSS.
+ if(/%%\{|^\s*---\s*$/m.test(source)&&HIDING_ESCAPE.test(source))return true;
+ return /\b(?:style|classDef|linkStyle)\b[^\n]*\\/.test(source);
+}
+
 /** Inside a Mermaid diagram or MathJax output, which Obsidian renders itself. */
 function inTrustedRenderer(el:SanitizableElement):boolean{
  for(let current:SanitizableElement|null=el;current;current=current.parentElement){
@@ -50,7 +74,8 @@ function inTrustedRenderer(el:SanitizableElement):boolean{
 export function sanitizeRenderedReply(root:SanitizableRoot):void{
  for(const el of Array.from(root.querySelectorAll('*'))){
   const tag=el.tagName.toLowerCase();
-  if(BLOCKED.has(tag)){el.remove();continue;}
+  // Obsidian creates the <webview> again whenever its frame enters a window, so the frame goes as well.
+  if(BLOCKED.has(tag)||el.classList.contains('webview-frame')){el.remove();continue;}
   if(SMIL.has(tag)){
    // Outside Obsidian's own renderers no animation is needed; inside them,
    // one that targets a URL, handler or style attribute can re-add what the

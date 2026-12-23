@@ -2,7 +2,7 @@ import {MiniWindow} from './mini-window';
 import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
 import {miniStack,listToTable,dateLines} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
-import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,MarkdownRenderer,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
+import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
@@ -56,6 +56,7 @@ import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
+import {renderInert} from './render-inert';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
 import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
@@ -1407,12 +1408,10 @@ export default class Butler extends Plugin {
     return;
    }
    if(!['section','whole','explain','title','tags'].includes(action)){await propose(value);return;}
-   // An inert document keeps even detached HTML images from starting a fetch.
    try{
     const content=doc.implementation.createHTMLDocument().body.createDiv({cls:'owla-message-content'});
-    await MarkdownRenderer.render(this.app,displayMarkdown(value),content,path,panel);
+    await renderInert(this.app,value,content,path,panel);
     if(signal.aborted)return;
-    sanitizeRenderedReply(content);
     const observer=new doc.defaultView!.MutationObserver(()=>sanitizeRenderedReply(content));
     observer.observe(content,{childList:true,subtree:true,attributes:true,characterData:true});
     signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
@@ -2656,8 +2655,9 @@ export class ButlerView extends ItemView {
   };
  }
  private async renderReply(content:HTMLElement, text:string, sourcePath=''){
-  await MarkdownRenderer.render(this.app, displayMarkdown(text), content, sourcePath, this);
-  sanitizeRenderedReply(content);
+  const inert=content.ownerDocument.implementation.createHTMLDocument('').body;
+  await renderInert(this.app,text,inert,sourcePath,this);
+  content.append(...Array.from(inert.childNodes));
   // Mermaid and MathJax can finish after render() resolves and may also set
   // attributes or text on inserted nodes; watch those mutations too, and
   // coalesce the sanitize passes to one per frame instead of one per mutation
