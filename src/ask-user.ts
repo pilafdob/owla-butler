@@ -47,10 +47,10 @@ export function decodeQuestions(value:unknown):AskQuestion[]{
    const opt=record(rawOption);
    const label=typeof opt.label==='string'?opt.label.trim().slice(0,MAX_ASK_LABEL):'';
    if(!label)continue;
-   const key=label.toLowerCase();
    // Check duplicates after trimming and capping so truncated labels cannot collide.
-   if(seenLabels.has(key))throw Error('Question '+(i+1)+' has duplicate option label "'+label+'".');
-   seenLabels.add(key);
+   // Case counts: /upkeep asks which spelling to keep, such as #todo or #Todo.
+   if(seenLabels.has(label))throw Error('Question '+(i+1)+' has duplicate option label "'+label+'".');
+   seenLabels.add(label);
    const description=typeof opt.description==='string'?opt.description.trim().slice(0,MAX_ASK_DESCRIPTION):'';
    options.push(description?{label,description}:{label});
   }
