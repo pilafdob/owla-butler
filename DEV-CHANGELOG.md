@@ -6,6 +6,19 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.5
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC` (pull requests #71 to #75, #77 to #80, #82 and #83, merged through #76 and #81), with the Developer-Prerelease dev features on top. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.4" part of the 5.0.0 entry in `CHANGELOG.md`; some of these changes are listed under "Since 5.0.0-dev.2" there.
+
+- **Security:** showing a reply no longer loads anything from the web. In earlier builds, HTML or a diagram image in a reply could contact a website, and on Obsidian 1.16 a web page could stay open in the chat. 5.0.0-dev.4 and earlier are affected, so rolling back removes the fix.
+- **Undo:** accepted edits can be undone after a new chat or a restart, and accepted moves have **Undo move**.
+- **Follow-ups** within five minutes continue the same session with Claude Code, Codex and Gemini, and OWLA names the notes that changed since.
+- **Composer:** an open file card with × to leave the file out, and one queued message during a reply.
+- **Search** finds other word endings in English and German and names notes too large to search.
+- **Fixes:** Stop during provider setup, lost error reasons, tag questions that differ only by case, sideways scroll in edit cards, `/upkeep` problems found in the Mac test, and a Hermes gateway that stayed running for ten minutes.
+
+Not tested live: anything in a running Obsidian on Windows (only the automated tests ran there). The security fix, undo after a restart and the fixes from #78 to #82 were tried in Obsidian 1.16.2 on Linux with a stand-in for Codex, not on macOS and not with a real provider. The merged developer build got a short check in the same Linux setup: replies, Quick Actions, a queued message, a failed reply, Developer mode recording, and accept and Undo.
+
 ### 5.0.0-dev.4
 
 - Switch between published developer builds from Settings → Updates. OWLA checks GitHub when the tab opens, verifies the three release assets and reloads after confirmation. Active work blocks installation.
