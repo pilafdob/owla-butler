@@ -216,6 +216,26 @@ test('Undo trashes an accepted image only while it is the unchanged file OWLA wr
  }
 });
 
+test('Undo still owns an image that the system trash refused, so a retry can remove it',async()=>{
+ const {TFile}=require('obsidian');
+ const {butler,files,cleanup}=makeButler();
+ try{
+  const batch=imageBatch();butler.pending=[batch];butler.stagedImages.set('Attachments/owl.png',PNG);
+  assert.equal(await butler.resolveEdit(batch,true),true);
+  butler.app.vault.getAbstractFileByPath=()=>Object.assign(Object.create(TFile.prototype),{path:'Attachments/owl.png'});
+  butler.app.vault.readBinary=async()=>files.get('Attachments/owl.png')!.slice().buffer;
+  butler.allowedVaultFile=()=>true;
+  // Obsidian 1.15.1 and later resolve to false when the system trash refuses a file.
+  const results=[false,true];let calls=0;
+  butler.app.fileManager.trashFile=async()=>results[calls++];
+  await butler.trashImages(batch);
+  assert.ok(butler.writtenImages.has('Attachments/owl.png'));
+  await butler.trashImages(batch);
+  assert.equal(calls,2);
+  assert.ok(!butler.writtenImages.has('Attachments/owl.png'));
+ }finally{cleanup();}
+});
+
 test('Undo never trashes an identical file that was already in the vault',async()=>{
  const {TFile}=require('obsidian');
  const {butler,files,cleanup}=makeButler();

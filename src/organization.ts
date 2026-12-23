@@ -437,7 +437,7 @@ export class Organization {
     if(!folder||!base)continue;
     try{
      if(readdirSync(join(base,path)).length)throw Error('The folder is in use.');
-     await this.app.fileManager.trashFile(folder);
+     await this.removeEmpty(folder);
     }catch{kept.push(path);}
    }
   }finally{this.busy=false;}
@@ -461,8 +461,14 @@ export class Organization {
    const folder=this.app.vault.getFolderByPath(path);
    const base=this.base();
    if(!folder||!base||readdirSync(join(base,path)).length)throw Error('A created folder is no longer empty.');
-   await this.app.fileManager.trashFile(folder);
+   await this.removeEmpty(folder);
   }
+ }
+
+ /** Removes an empty folder OWLA created. Since Obsidian 1.15.1 trashFile resolves to false when the system trash refuses it and leaves the folder there. */
+ private async removeEmpty(folder:TFolder){
+  // Not recursive, so a folder that got a file in the meantime is kept.
+  if(await this.app.fileManager.trashFile(folder)===false)await this.app.vault.adapter.rmdir(folder.path,false);
  }
 }
 function shortExtension(path:string){

@@ -290,7 +290,8 @@ export default class Butler extends Plugin {
   this.registerView(DIFF_VIEW,leaf=>new SplitDiffView(leaf,this));
   this.registerView(VIEW,leaf=>new ButlerView(leaf,this));
   this.addRibbonIcon('owla-bird','Open OWLA Butler',()=>void this.open());
-  this.addCommand({id:'open-chat',name:'Open chat',callback:()=>void this.open()});
+  // Aliases find a command in the palette without being shown (Obsidian 1.16.2; older versions ignore them).
+  this.addCommand({id:'open-chat',name:'Open chat',aliases:['AI','assistant','chatbot','ask'],callback:()=>void this.open()});
   this.addCommand({id:'add-selection',name:'Add selection to chat',editorCallback:(editor,view)=>void this.selection(editor,view.file)});
   this.addCommand({id:'select-table',name:'Select table',editorCheckCallback:(checking,editor)=>{const at=tableAt(editor.getValue(),editor.getCursor().line);if(checking)return !!at;if(!at)return;const last=editor.getLine(at.end);editor.setSelection({line:at.start,ch:0},{line:at.end,ch:last.length});editor.focus();}});
   this.addCommand({id:'add-table',name:'Add table to chat',editorCallback:(editor,view)=>void this.table(editor,view.file)});
@@ -298,8 +299,8 @@ export default class Butler extends Plugin {
   this.addCommand({id:'review-latest-edit',name:'Review latest suggested edit',callback:()=>this.view?.reviewLatest()});
   this.addCommand({id:'undo-latest-edit',name:'Undo last accepted edit',callback:()=>void this.view?.undoLatest()});
   this.addCommand({id:'save-chat',name:'Rename chat',callback:()=>this.view?.saveChat()});
-  this.addCommand({id:'new-chat',name:'New chat',callback:async()=>{const v=await this.open();v.confirmNewChat();}});
-  this.addCommand({id:'open-saved-chat',name:'Chat history',callback:async()=>{const v=await this.open();v.openChatHistory();}});
+  this.addCommand({id:'new-chat',name:'New chat',aliases:['AI','clear chat','reset conversation'],callback:async()=>{const v=await this.open();v.confirmNewChat();}});
+  this.addCommand({id:'open-saved-chat',name:'Chat history',aliases:['AI','saved chats','past conversations'],callback:async()=>{const v=await this.open();v.openChatHistory();}});
   this.addCommand({id:'connect-codex',name:'Connect Codex',checkCallback:checking=>{
    if(this.activeProvider!=='codex'||!this.canConnectCodex)return false;
    if(!checking)void this.connect({explicit:true,provider:'codex'}).catch(e=>new Notice(friendlyError(e)));
@@ -344,7 +345,7 @@ export default class Butler extends Plugin {
    new Notice(existsSync(path)?'Reloaded automatic selection calibration from '+path+'.':'No calibration file at '+path+'. Using the built-in calibration.');
   }});
   this.addCommand({id:'show-welcome',name:"Show welcome and what's new",callback:()=>this.requestWelcome(false)});
-  this.addCommand({id:'run-upkeep-chat',name:'Run upkeep with the assistant',callback:async()=>{const view=await this.open();await view.runUpkeepCommand();}});
+  this.addCommand({id:'run-upkeep-chat',name:'Run upkeep with the assistant',aliases:['AI','clean up vault','broken links','orphans'],callback:async()=>{const view=await this.open();await view.runUpkeepCommand();}});
   this.addCommand({id:'run-vault-upkeep',name:'Run vault upkeep now',callback:()=>void this.runUpkeepNow()});
   this.settingsTab=new ButlerSettingsTab(this.app,this);this.addSettingTab(this.settingsTab);
   this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{if(leaf?.view instanceof MarkdownView)this.last=leaf.view;this.pruneMinis(undefined,leaf);}));
@@ -1575,7 +1576,8 @@ export default class Butler extends Plugin {
    const hash=this.writtenImages.get(image.path);
    const current=hash&&createHash('sha256').update(new Uint8Array(await this.app.vault.readBinary(file))).digest('hex');
    if(!hash||current!==hash){kept.push(file.path);continue;}
-   await this.app.fileManager.trashFile(file);
+   // Since 1.15.1 false means the system trash refused it; Obsidian has told the user and the file is still there. Older versions resolve to nothing.
+   if(await this.app.fileManager.trashFile(file)===false)continue;
    this.writtenImages.delete(image.path);
   }
   if(kept.length)new Notice('Kept '+kept.join(', ')+' because it changed after OWLA added it or was not added by OWLA.');
