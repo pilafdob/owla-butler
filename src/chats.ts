@@ -4,6 +4,7 @@ import type {WordDiff} from './change-cards';
 import {filterSavedChats} from './chat-ui';
 import {CHAT_RETENTION_DAYS} from './core';
 import {retryLocked} from './fs-retry';
+import {isAcceptedEditId} from './recovery';
 import {decodeAskRecord,type AskRecord} from './ask-user';
 export type {AskRecord};
 export const MAX_CHAT_TITLE_LENGTH=80;
@@ -12,7 +13,7 @@ const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000;
 const chatCache=new Map<string,{mtimeMs:number;size:number;chat:SavedChat}>();
 export type AttachmentRef={kind:'note'|'folder'|'image'|'pdf'|'selection';path?:string;name:string;page?:number};
 type Hunk={removed:string;added:string};
-export type EditRecord={path:string;status:'accepted'|'declined'|'pending'|'undone'|'created'|'deleted';summary?:string;diff?:Hunk[]};
+export type EditRecord={path:string;status:'accepted'|'declined'|'pending'|'undone'|'created'|'deleted';summary?:string;diff?:Hunk[];/** The recovery record that can still undo this accepted edit. */undo?:string};
 type StoredMessage={role:string;content:string;display?:string;sourcePath?:string;attachments?:AttachmentRef[];edits?:EditRecord[];questions?:AskRecord[]};
 export type SavedMessage=StoredMessage&{role:'user'|'assistant'};
 export type SavedChat={version:2;lastMessageAt:string;id:string;title:string;created:string;updated:string;messages:SavedMessage[];autoSaved?:boolean;truncated?:boolean};
@@ -44,7 +45,7 @@ function attachment(value:unknown):AttachmentRef[]{
  return [ref];
 }
 function editRecord(value:unknown):EditRecord[]{
- const {path,status,summary,diff}=record(value);
+ const {path,status,summary,diff,undo}=record(value);
  if(typeof path!=='string'||!path||path.length>4096||(status!=='accepted'&&status!=='declined'&&status!=='pending'&&status!=='undone'&&status!=='created'&&status!=='deleted'))return [];
  const edit:EditRecord={path,status};
  if(typeof summary==='string')edit.summary=summary.slice(0,400);
@@ -53,6 +54,7 @@ function editRecord(value:unknown):EditRecord[]{
   return typeof removed==='string'&&typeof added==='string'?[{removed:removed.slice(0,400),added:added.slice(0,400)}]:[];
  });
  if(hunks.length)edit.diff=hunks;
+ if(status==='accepted'&&isAcceptedEditId(undo))edit.undo=undo;
  return [edit];
 }
 function askRecord(value:unknown):AskRecord[]{

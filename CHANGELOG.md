@@ -8,6 +8,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.4
 
+- **Undo after a restart.** An accepted edit can still be undone after you start a new chat or restart Obsidian: with **Undo** on its card in the reopened chat, or with `/undo`, which names the note and asks first. OWLA checks the note before it writes. If you changed the note since, it says so and puts back only the edited passage; if it cannot find that passage exactly once, or the file is a canvas, base or drawing that changed, it refuses. This covers the edits still among the 20 recovery snapshots (5 MB per vault) and edits accepted from this version on. New notes, moves, deletions and notes renamed since the edit are not covered.
 - **Open file card:** the composer shows the open note, canvas, base or drawing that goes with the next message. Its × leaves the file out of this chat's messages and note suggestions. It stays out until a new chat, or until **+ → Include … again** or **Add note** brings it back. The assistant can still read it through vault search.
 - **One queued message:** Enter during a reply queues the message with its attachments and the files open at that moment. It is sent after the reply, and after any edit review. Stop or a failed reply holds it until you choose **Send**; it can be edited or removed. A second message has to wait.
 - **Quieter chat:** the model and effort controls are plain text until you point at them, sent messages are as wide as their text, and **Sources & activity** has no frame.

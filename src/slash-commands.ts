@@ -42,7 +42,7 @@ export interface SlashContext{
  awaitingReview:boolean;
  /** The chat has at least one exchange. */
  hasHistory:boolean;
- /** An accepted edit in this chat can be undone. */
+ /** An accepted edit can be undone: one from this chat, or an earlier one on record. */
  canUndo:boolean;
 }
 
@@ -152,7 +152,7 @@ export const BUILTIN_SLASH_COMMANDS:readonly SlashCommand[]=[
  {id:'open',title:'Open saved chat',kind:'action',description:'Open a saved chat',keywords:['history','load','saved'],
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':null},
  {id:'undo',title:'Undo last edit',kind:'action',description:'Undo the last accepted edit or move',keywords:['revert','restore'],
-  unavailable:context=>context.awaitingReview?'Accept or decline pending changes first.':context.canUndo?null:'No accepted edit to undo in this chat.'},
+  unavailable:context=>context.awaitingReview?'Accept or decline pending changes first.':context.canUndo?null:'No accepted edit to undo.'},
  {id:'model',title:'Choose model',kind:'action',description:'Choose the model and reasoning effort',keywords:['provider','effort','reasoning'],
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':null},
 ];
