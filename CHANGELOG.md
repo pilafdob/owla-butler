@@ -10,6 +10,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
 - **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
 - **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
+- **"Start a new chat?"** closes when you send the draft it asked about. Before, it stayed open, and its button then stopped the running reply.
 
 ### Since 5.0.0-dev.5
 

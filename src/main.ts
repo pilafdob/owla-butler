@@ -5258,6 +5258,8 @@ export class ButlerView extends ItemView {
  let route:CodexRoute|undefined;
  if(!autoProvider&&!this.butler.isProviderConnected(this.butler.activeProvider)){new Notice(CONNECT_FIRST);return;}
  if(this.historyPanel?.isOpen())this.historyPanel.close();
+ // An unanswered "Start a new chat?" was about the draft that is now sent.
+ this.dismissNewChatPrompt();
  let provider=this.butler.activeProvider;
  let bridge=this.butler.bridge;
  const web=this.butler.prefs.webSearch,automatic=this.butler.automaticModels;
