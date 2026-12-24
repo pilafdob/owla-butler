@@ -13,7 +13,7 @@ import type {ProviderId} from './provider';
 export const ROUTE_COOLDOWN_SECONDS=30*60;
 
 const SIGNED_OUT=/\b401\b|unauthori[sz]ed|not (?:signed|logged) in|signed out|logged out|(?:sign|log) ?in (?:again|required|expired|has expired)|(?:session|token|login|credentials?) (?:has |have )?expired|auth(?:entication)? (?:failed|required|expired|error)|invalid (?:api key|credentials?)|reconnect [\w .-]*console|run [`'"]?[\w-]+ (?:auth )?login/i;
-const MISSING=/\bENOENT\b|command not found|not installed|could not be started|no such file or directory|cannot find (?:the )?(?:executable|binary|cli)/i;
+const MISSING=/\bENOENT\b|\bwas not found\. Install\b|command not found|not installed|could not be started|no such file or directory|cannot find (?:the )?(?:executable|binary|cli)/i;
 
 export type ProviderOutage={reason:'signed-out'|'missing';until:number};
 

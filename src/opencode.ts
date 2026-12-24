@@ -638,6 +638,7 @@ export class OpencodeBridge implements ProviderBridge{
   this.toolHandler=options.tool;
   this.toolNames=new Set(options.tools.map(tool=>tool.name));
   let sessionId='';
+  const child=this.child;
   try{
    const created=await call({
     port:this.port,
@@ -662,7 +663,7 @@ export class OpencodeBridge implements ProviderBridge{
    return answer;
   }catch(error){
    if(controller.signal.aborted)throw Error('Stopped.');
-   throw error;
+   throw await this.deathCause(error,child);
   }finally{
    options.signal.removeEventListener('abort',onAbort);
    if(sessionId&&this.sessionId===sessionId){
@@ -814,6 +815,13 @@ export class OpencodeBridge implements ProviderBridge{
   const generation=this.generation;
   await this.closing;
   if(generation===this.generation&&!this.connecting&&!this.child)this.setStatus('Connected to OpenCode · resting until needed');
+ }
+
+ /** A connection to a server that just died breaks before its exit is reported: waits briefly for the exit, which names the cause. */
+ private async deathCause(error:unknown,child:ChildProcessWithoutNullStreams|null):Promise<unknown>{
+  if(!/event stream closed|socket hang up|ECONNRESET|ECONNREFUSED|EPIPE/.test(error instanceof Error?error.message:String(error)))return error;
+  for(let waited=0;waited<1000&&this.child===child&&child;waited+=50)await new Promise(resolve=>setTimeout(resolve,50));
+  return this.child===child?error:this.connectFailure??error;
  }
 
  private fail(error:Error){this.connectFailure=error;this.disconnect(friendlyOpencodeError(error));}

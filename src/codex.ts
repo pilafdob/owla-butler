@@ -237,6 +237,9 @@ export class CodexBridge implements ProviderBridge{
  private featureOverrides:string[]=[];
  /** OWLA's direct-tool copy of the model catalog, learned on a connect and passed as model_catalog_json until it is an hour old. */
  private toolCatalog:{path:string;at:number}|null=null;
+ /** The user's sign-in file as the running Codex read it; a login in a terminal changes it. */
+ private signInStamp='';
+ private readSignInStamp(){try{const {mtimeMs,size}=statSync(join(userCodexHome(),'auth.json'));return mtimeMs+':'+size;}catch{return '';}}
  private privateHome=join(defaultStorageDirectory(),CODEX_PRIVATE_HOME);
  private env(){const env=sanitizedEnv();for(const key of Object.keys(env))if(key.toLowerCase()==='path'||key.toUpperCase()==='CODEX_HOME')delete env[key];env.PATH=[process.env.PATH,...defaultBinDirectories()].filter(Boolean).join(delimiter);env.CODEX_HOME=this.privateHome;return env;}
  private setStatus(s:string){this.status=s;this.onStatus(s);}
@@ -270,7 +273,10 @@ export class CodexBridge implements ProviderBridge{
    if(this.connectionKey!==key)throw Error('Wait for the current Codex connection to finish.');
    return this.connecting;
   }
-  if(this.child&&this.connectionKey===key&&this.initialized)return;
+  if(this.child&&this.connectionKey===key&&this.initialized){
+   // A signed-out Codex does not notice a login made in a terminal; start it again for that one.
+   if(!this.needsSignIn||this.active||this.idle||this.holders.size>1||this.readSignInStamp()===this.signInStamp)return;
+  }
   if(this.child&&(this.active||this.holders.size>1||this.idle))throw Error('Wait for the current Codex operation to finish.');
   if(this.child)this.close('Switching Codex mode…');
   this.connectionKey=key;
@@ -311,7 +317,7 @@ export class CodexBridge implements ProviderBridge{
  this.version=(await command(file,['--version'],env,startup.signal)).trim();if(!supportedVersion(this.version))throw Error('Update Codex to version 0.162.1 or newer, then reconnect.');if(generation!==this.generation)throw Error('Codex connection cancelled.');this.executable=file;mkdirSync(cwd,{recursive:true,mode:0o700});
   // Codex project docs are also neutralized for OWLA sessions (project_doc_max_bytes=0);
   // instructions at or above $HOME (a personal ~/AGENTS.md) are never a reason to refuse.
-  ensureCodexPrivateHome(this.privateHome,userCodexHome());
+  this.signInStamp=this.readSignInStamp();ensureCodexPrivateHome(this.privateHome,userCodexHome());
   const inheritedFiles=[...inheritedInstructions(cwd),...privateHomeInstructions(this.privateHome)];
   if(inheritedFiles.length)throw Error('Codex would read project instructions from '+inheritedFiles.join(', ')+'. Remove those files or move the OWLA storage folder, then reconnect.');
  const overrides=['analytics.enabled=false','feedback.enabled=false','otel.exporter="none"','otel.trace_exporter="none"','otel.metrics_exporter="none"','model_provider="openai"','forced_login_method="chatgpt"','sandbox_mode="read-only"','approval_policy="never"','notify=[]','project_doc_max_bytes=0','skills.include_instructions=false',...CAPABILITY_FEATURES.map(featureOverride),'web_search='+JSON.stringify(web?'live':'disabled'),...(this.toolCatalog?['model_catalog_json='+JSON.stringify(this.toolCatalog.path)]:[]),...extra];
@@ -443,6 +449,11 @@ export class CodexBridge implements ProviderBridge{
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.warm.cancel();
   try{return await runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted);}
+  catch(error){
+   // Nothing was sent yet. Without a new process every retry would wait on the same silent one.
+   if(this.child&&!this.active&&error instanceof Error&&/timed out during (?:account\/read|config\/read|hooks\/list|thread\/start)\b/.test(error.message))this.close('Codex stopped answering · retry to reconnect');
+   throw error;
+  }
   finally{this.scheduleRest();}
  }
 

@@ -15,7 +15,7 @@ import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
-import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
+import {claudeModelFull,codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,modelPieces,summarizeAll,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
@@ -682,7 +682,7 @@ export default class Butler extends Plugin {
     if(live&&!manual)this.rememberOffer(provider,models);
     const prefs=this.prefs.models[provider];
     // A background usage refresh can have blocked an OpenCode pool since the catalogue was cached.
-    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
+    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&(provider!=='claude'||!claudeModelFull(bridge.usage,modelKey(provider,m)))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
     // This turn uses the last known usage. A refresh can inform the next one.
     const usage=bridge.usage;

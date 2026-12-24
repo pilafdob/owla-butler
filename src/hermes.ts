@@ -874,7 +874,12 @@ export class HermesBridge implements ProviderBridge{
   return new Promise((resolve,reject)=>{
    // The timer is stored so a response or disconnect clears it; otherwise every
    // request holds its closure until the timeout fires (stream-leaks audit U2).
-   const timer=timeout!==null?setTimeout(()=>{const entry=this.pending.get(id);if(entry){this.pending.delete(id);entry.reject(Error('Hermes timed out.'));}},timeout):undefined;
+   const timer=timeout!==null?setTimeout(()=>{const entry=this.pending.get(id);if(entry){
+    const error=Error('Hermes timed out.');
+    this.pending.delete(id);entry.reject(error);
+    // A process that leaves a request unanswered this long is replaced, or every retry would wait on it again.
+    this.fail(error);
+   }},timeout):undefined;
    this.pending.set(id,{resolve,reject,timer});
    try{this.child!.stdin.write(payload);}catch(error){this.pending.delete(id);if(timer)clearTimeout(timer);reject(error instanceof Error?error:Error(String(error)));}
   });
@@ -1056,6 +1061,8 @@ export class HermesBridge implements ProviderBridge{
   return sessionState;
  }
 
+ /** Read through a method: a turn resets lastFailure first, which narrows the property to null for TypeScript. */
+ private recordedFailure():Error|null{return this.lastFailure;}
  private fail(error:Error){this.lastFailure=error;this.disconnect(friendlyHermesError(error));}
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
@@ -1154,7 +1161,8 @@ export class HermesBridge implements ProviderBridge{
    if(record(reply).stopReason==='refusal')throw Error('Hermes refused the request.');
    await new Promise(r=>setTimeout(r,50));
   }catch(error){
-   failure??=error instanceof Error?error:new Error(String(error));
+   // When the process ended, its own last output says why; the rejected request only says that it did.
+   failure??=this.recordedFailure()??(error instanceof Error?error:Error(String(error)));
   }finally{
    controller.signal.removeEventListener('abort',stop);
    options.signal.removeEventListener('abort',onAbort);
@@ -1177,7 +1185,7 @@ export class HermesBridge implements ProviderBridge{
    // a while (OWLA retries it once the time passes); the same model can still
    // be served through another provider meanwhile.
    if(/rate.?limit|usage limit|429|quota|limit reached/i.test(failure.message))
-    this.exhaustion={provider:'hermes',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+HERMES_LIMIT_RETRY_SECONDS,reason:'Hermes usage limit reached.',scope:'provider'};
+    this.exhaustion={provider:'hermes',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+HERMES_LIMIT_RETRY_SECONDS,estimated:true,reason:'Hermes usage limit reached.',scope:'provider'};
    throw failure;
   }
   this.exhaustion=null;
