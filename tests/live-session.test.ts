@@ -11,6 +11,7 @@ import {CodexBridge} from '../src/codex';
 import {GeminiBridge} from '../src/gemini';
 import {LIVE_SESSION_CHARS,LIVE_SESSION_LIMIT,LiveSessions} from '../src/live-session';
 import type {ProviderRunOptions} from '../src/provider';
+import {ReplyTokenLog} from '../src/reply-tokens';
 import {loadMain} from './helpers/load-main';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -222,6 +223,17 @@ test('the chat continues a session only from the reply it belongs to',async()=>{
  view.history=[...view.history.slice(0,-1),{role:'assistant',content:'from another chat'}];
  await view.send('five');
  assert.equal(requests.at(-1)?.chat?.token,undefined,'a chat with another last reply cannot use it');
+});
+
+test('tokens are recorded per reply as numbers only, and only when the provider reports them',async()=>{
+ const {view,requests}=await chat();
+ view.butler.replyTokens=new ReplyTokenLog();
+ const run=view.butler.bridge.run,tokens={input:100,cached:60,cacheWrite:0,output:5,thinking:2};
+ view.butler.bridge.run=async(options:ProviderRunOptions)=>({...await run(options),...(requests.length===2?{}:{tokens,continued:requests.length>1})});
+ await view.send('my secret');await view.send('two');await view.send('three');
+ const entries=view.butler.replyTokens.list();
+ assert.deepEqual(entries.map((entry:any)=>({...entry,at:0})),[false,true].map(continued=>({...tokens,at:0,provider:'codex',model:'m',effort:'low',continued,tools:0})));
+ assert.ok(!JSON.stringify(entries).includes('secret'));
 });
 
 test('a request-specific reference does not end the session',async()=>{

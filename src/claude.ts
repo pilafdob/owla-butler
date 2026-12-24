@@ -26,6 +26,7 @@ import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import {nextParagraph,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
+import {claudeTokens} from './reply-tokens';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
@@ -548,7 +549,8 @@ export class ClaudeBridge implements ProviderBridge{
       }
       const text=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
       if(options.requireWeb&&!usedWeb){finish(Error('Claude Code did not run live web search. No online answer was verified.'));return;}
-      finish(null,{text,sources:usedWeb?webSources(text,sources):[]});
+      const tokens=claudeTokens(message.usage);
+      finish(null,{text,sources:usedWeb?webSources(text,sources):[],...(tokens?{tokens}:{})});
      }
     };
     child.stdout.setEncoding('utf8');

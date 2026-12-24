@@ -27,6 +27,7 @@ import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
 import {searchExcerpt} from './search-excerpt';
+import {ReplyTokenLog} from './reply-tokens';
 import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
 import {QuestionCard,renderQuestionSummary} from './question-card';
@@ -137,6 +138,8 @@ export default class Butler extends Plugin {
  routingHistory:RoutingHistoryData={};
  /** Providers and models Automatic selection skips for a while after they failed. */
  routeCooldowns=new RouteCooldowns();
+ /** For tests and measurements; see ReplyTokenLog. */
+ readonly replyTokens=new ReplyTokenLog();
  private offerCache=new Map<ProviderId,{models:ProviderModel[];at:number}>();
  forgetOffer(provider:ProviderId){this.offerCache.delete(provider);}
  private rememberOffer(provider:ProviderId,models:ProviderModel[]){
@@ -5663,6 +5666,7 @@ const settleReply=async(markdown:string)=>{
   turnStartMs=Date.now();
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
+  const toolsBefore=toolBlocks.length;
   let connecting=choosesProvider;
   try{
    if(choosesProvider){
@@ -5713,6 +5717,7 @@ const settleReply=async(markdown:string)=>{
     toolQueue=operation.catch(()=>{}).finally(()=>silence.toolEnded());
     return operation;
    }});
+   if(result.tokens)this.butler.replyTokens.add({...result.tokens,at:Date.now(),provider,model:route.model,effort:route.effort,continued:!!result.continued,tools:toolBlocks.length-toolsBefore});
    // A follow-up can be a one-word clarification. Its length alone should
    // never send this conversation to a different provider.
    const qualityDifficulty=upkeep&&!requestedUpkeep?1:autoTask?.difficulty;

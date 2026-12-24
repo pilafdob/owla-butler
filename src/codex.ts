@@ -4,6 +4,7 @@ import {homedir} from 'node:os';
 import {delimiter,dirname,isAbsolute,join,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {codexTokens,tokensSince,type ReplyTokens} from './reply-tokens';
 import {UsageSnapshot,decodeUsage,updateUsage} from './usage';
 import {codexExhaustion,LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {RecordSplitter} from './stream';
@@ -12,7 +13,7 @@ const newProtocolLines=()=>new RecordSplitter('\n',16*1024*1024);
 import {list,record,redactErrorDetail,untrustedToolText} from './validation';
 import {ChatMessage,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,TurnRefused,nextParagraph,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
-import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
+import {countingTurn,LIVE_SESSION_LIMIT,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import manifest from '../manifest.json';
 import {codexReplacement} from './model-profiles';
 export type {ChatMessage,ToolOutput,ToolSpec};
@@ -250,6 +251,8 @@ export class CodexBridge implements ProviderBridge{
  constructor(private readonly warmMs=PROVIDER_WARM_MS){}
  /** Threads of finished chat turns. They are ephemeral: Codex holds them in memory only, and they end with its process. */
  private live=new LiveSessions<string>();
+ /** Codex counts tokens per conversation; what a kept one had used before its next turn. */
+ private threadTokens=new Map<string,ReplyTokens>();
  private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.live.size?Math.max(this.warmMs,LIVE_SESSION_MS):this.warmMs);}
  hold():()=>Promise<void>{
   this.warm.cancel();
@@ -459,7 +462,7 @@ export class CodexBridge implements ProviderBridge{
   threadId=id;
  }
  const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
- options.signal.throwIfAborted();let text='',usedWeb=false,textItem:unknown;const sources:{url:string;title:string}[]=[];const sourceUrls=new Set<string>();
+ options.signal.throwIfAborted();const tokensBefore=this.threadTokens.get(threadId);let total=tokensBefore;let text='',usedWeb=false,textItem:unknown;const sources:{url:string;title:string}[]=[];const sourceUrls=new Set<string>();
  try{const result=await new Promise<ProviderRunResult>((resolve,reject)=>{
  let settled=false,interrupting=false;
  let stopTimer:ReturnType<typeof setTimeout>|undefined;
@@ -469,7 +472,8 @@ export class CodexBridge implements ProviderBridge{
   clearTimeout(stopTimer);
   options.signal.removeEventListener('abort',abort);
   if(this.active?.threadId===threadId)this.active=null;
-  error?reject(error):resolve({text,sources});
+  const tokens=total===tokensBefore?undefined:tokensSince(total,tokensBefore);
+  error?reject(error):resolve({text,sources,...(tokens?{tokens}:{})});
  };
  const forceStop=()=>{
   if(settled)return;
@@ -494,6 +498,7 @@ export class CodexBridge implements ProviderBridge{
  }
  if(options.signal.aborted&&method==='turn/completed'){end(Error('Stopped.'));return;}
  if(options.signal.aborted)return;
+ if(method==='thread/tokenUsage/updated')total=codexTokens(p.tokenUsage)??total;
  if(method==='item/agentMessage/delta'&&typeof p.delta==='string'){const delta=textItem!==undefined&&p.itemId!==textItem?nextParagraph(text,p.delta):p.delta;textItem=p.itemId;text+=delta;options.onText(delta);}
  if(method==='item/started'){
   if(item.type==='webSearch'){
@@ -531,6 +536,8 @@ export class CodexBridge implements ProviderBridge{
  });});
   // Only a turn that completed is continued; a stopped or failed one is replayed.
   const session=options.chat&&this.child?this.live.keep(threadId,sessionKey,counted.chars()):undefined;
+  this.threadTokens.delete(threadId);
+  if(session&&total){if(this.threadTokens.size>=LIVE_SESSION_LIMIT)this.threadTokens.delete(this.threadTokens.keys().next().value!);this.threadTokens.set(threadId,total);}
   return session?{...result,session}:result;}
  finally{if(this.child)void this.readUsage(1500).catch(()=>{/* The usage section shows the error. */});}
  }

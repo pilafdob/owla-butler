@@ -9,6 +9,7 @@ import {nextParagraph,prefixToolNames,StreamedFailure,ProviderBridge,ProviderMod
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot} from './usage';
+import {acpTokens,type ReplyTokens} from './reply-tokens';
 import {list,record,redactErrorDetail,untrustedToolText} from './validation';
 export {untrustedToolText} from './validation';
 /** NTFS/APFS resolve paths case-insensitively: a casing drift between connects
@@ -1065,7 +1066,7 @@ export class HermesBridge implements ProviderBridge{
     if(/web_search|websearch|web_extract|webextract/i.test(String(event.title??'')+String(event.kind??'')))usedWeb=true;
    }
   };
-  let sessionId=this.sessionId;
+  let sessionId=this.sessionId,tokens:ReplyTokens|undefined;
   const stop=()=>{
    if(settled)return;settled=true;failure=new Error('Stopped.');resolveTurn();
    // session/cancel is a notification: Hermes stops the turn and answers the prompt with "cancelled".
@@ -1090,6 +1091,7 @@ export class HermesBridge implements ProviderBridge{
     new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('Stopped.')),{once:true})),
    ]);
    if(!settled){settled=true;resolveTurn();}
+   tokens=acpTokens(record(reply).usage);
    if(record(reply).stopReason==='refusal')throw Error('Hermes refused the request.');
    await new Promise(r=>setTimeout(r,50));
   }catch(error){
@@ -1122,7 +1124,7 @@ export class HermesBridge implements ProviderBridge{
   this.exhaustion=null;
   if(options.requireWeb&&!usedWeb)throw Error('Hermes did not run live web search. No online answer was verified.');
   for(const match of text.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g)){if(sources.length>=20)break;if(!sources.some(s=>s.url===match[2]))sources.push({url:match[2],title:match[1]});}
-  return {text,sources};
+  return {text,sources,...(tokens?{tokens}:{})};
  }
 
  async readUsage(_timeout=8000):Promise<UsageSnapshot|null>{void _timeout;return null;}
