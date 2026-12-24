@@ -26,6 +26,8 @@ import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingH
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
+import {searchExcerpt} from './search-excerpt';
+import {ReplyTokenLog} from './reply-tokens';
 import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,MAX_SAVED_CHATS,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
 import {QuestionCard,renderQuestionSummary} from './question-card';
@@ -141,6 +143,8 @@ export default class Butler extends Plugin {
  routingHistory:RoutingHistoryData={};
  /** Providers and models Automatic selection skips for a while after they failed. */
  routeCooldowns=new RouteCooldowns();
+ /** For tests and measurements; see ReplyTokenLog. */
+ readonly replyTokens=new ReplyTokenLog();
  private offerCache=new Map<ProviderId,{models:ProviderModel[];at:number}>();
  forgetOffer(provider:ProviderId){this.offerCache.delete(provider);}
  private rememberOffer(provider:ProviderId,models:ProviderModel[]){
@@ -3847,17 +3851,20 @@ export class ButlerView extends ItemView {
    // snapshot side effect of read_note is preserved so propose_edit still works.
    // A staged note keeps going through read_note (its preview is the source).
    const sources=[];for(const result of found.slice(0,2)){
-    if(batches?.has(result.path)){const content=await this.tool('read_note',{path:result.path},log,batches);sources.push({path:result.path,content:clip(typeof content==='string'?content:content.text,750)});continue;}
+    const staged=batches?.get(result.path)?.edit.after;
+    if(staged!==undefined){
+     const content=await this.tool('read_note',{path:result.path},log,batches),part=isExcalidrawText(staged)?null:searchExcerpt(staged,query);
+     sources.push({path:result.path,...(part?{...part,content:'Staged preview for this reply:\n'+part.content}:{content:typeof content==='string'?content:content.text})});continue;
+    }
     const text=scanned.get(result.path)??'';
     this.snapshots.set(result.path,text);
     this.addVaultSource('Read note: '+result.path,result.path);
     // Never drop raw drawing data into context: drawings redirect to read_excalidraw.
-    const sourceText=isExcalidrawText(text)?'[This file is an Excalidraw drawing. Use read_excalidraw (visual=true to see it) instead.]':clip(text,750);
-    sources.push({path:result.path,content:sourceText});
+    sources.push({path:result.path,...(isExcalidrawText(text)?{content:'[This file is an Excalidraw drawing. Use read_excalidraw (visual=true to see it) instead.]'}:searchExcerpt(text,query))});
    }
    // A missing match must not read as "not in the vault" when a note was never searched. Notes whose path fits come first.
    const skipped=tooLarge.map(path=>({path,score:searchScore(path,'',query)})).sort((a,b)=>b.score-a.score);
-   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. Read a specific note for a longer passage.'});
+   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. A source with an offset is the part that fits the query best, not the start of the note; read_note with that offset, or with its heading, continues there. Read a specific note for a longer passage.'});
   }
   if(name==='read_canvas'||name==='read_base'||name==='read_excalidraw'){
    const kind=name==='read_canvas'?'canvas':name==='read_base'?'base':'excalidraw';
@@ -5790,6 +5797,7 @@ const settleReply=async(markdown:string)=>{
   turnStartMs=Date.now();
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
+  const toolsBefore=toolBlocks.length;
   let connecting=choosesProvider;
   try{
    if(choosesProvider){
@@ -5840,6 +5848,7 @@ const settleReply=async(markdown:string)=>{
     toolQueue=operation.catch(()=>{}).finally(()=>silence.toolEnded());
     return operation;
    }});
+   if(result.tokens)this.butler.replyTokens.add({...result.tokens,at:Date.now(),provider,model:route.model,effort:route.effort,continued:!!result.continued,tools:toolBlocks.length-toolsBefore});
    // A follow-up can be a one-word clarification. Its length alone should
    // never send this conversation to a different provider.
    const qualityDifficulty=upkeep&&!requestedUpkeep?1:autoTask?.difficulty;

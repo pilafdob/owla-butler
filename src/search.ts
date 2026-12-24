@@ -82,10 +82,18 @@ function endingRegex(term:string):RegExp|null{
 export function endingHits(haystack:string,term:string):number{
  const re=endingRegex(term);return re?haystack.match(re)?.length??0:0;
 }
+/** The words of a query that count, at most eight. */
+export function queryWords(query:string):string[]{
+ const raw=query.toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0,8);
+ const specific=raw.filter(w=>!SEARCH_STOP.has(w));return specific.length?specific:raw;
+}
+/** How well lower-case text contains a query word: 1 the word itself, less for another ending or a compound part, 0 not at all. */
+export function wordMatch(text:string,word:string):number{
+ return termHits(text,word)?1:endingHits(text,word)?.7:compoundSubwordHits(text,word)?.4:0;
+}
 export function searchScore(path:string,text:string,query:string):number{
  const q=query.toLowerCase().trim(),p=path.toLowerCase(),body=text.toLowerCase();
- const raw=q.split(/\s+/).filter(Boolean).slice(0,8);
- const specific=raw.filter(w=>!SEARCH_STOP.has(w));const words=specific.length?specific:raw;
+ const words=queryWords(q);
  if(!words.length)return 0;
  // Whole-phrase matches (path or body) are the strongest signal.
  const phrasePath=termHits(p,q),phraseBody=termHits(body,q);

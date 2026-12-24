@@ -41,6 +41,7 @@ import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable
 import {imageBlock} from './claude';
 import {LoopbackMcpServer} from './mcp-loopback';
 import {RecordSplitter} from './stream';
+import {acpTokens,type ReplyTokens} from './reply-tokens';
 import {list,record,redactErrorDetail} from './validation';
 
 /** The MCP server name OWLA's tools are offered under. */
@@ -626,7 +627,7 @@ export class GeminiBridge implements ProviderBridge{
   options.signal.addEventListener('abort',onAbort,{once:true});
   this.active={controller};
   this.mcp.setTools(options.tools,options.tool);
-  let text='';let usedWeb=false;let failure:Error|undefined;let settled=false;let webRefused=false;let thinking=false;let ownSession=false;let afterTool=false;
+  let text='';let tokens:ReplyTokens|undefined;let usedWeb=false;let failure:Error|undefined;let settled=false;let webRefused=false;let thinking=false;let ownSession=false;let afterTool=false;
   const declines:string[]=[];
   this.updateCallback=update=>{
    // Until this turn has its own session, updates still belong to an earlier, stopped reply.
@@ -684,6 +685,7 @@ export class GeminiBridge implements ProviderBridge{
     new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('Stopped.')),{once:true})),
    ]);
    settled=true;
+   tokens=acpTokens(record(reply).usage);
    const stopReason=record(reply).stopReason;
    if(stopReason==='refusal')throw Error('Gemini refused the request.');
    if(stopReason==='cancelled'&&!controller.signal.aborted)throw Error('Antigravity cancelled the turn.');
@@ -712,7 +714,7 @@ export class GeminiBridge implements ProviderBridge{
   const sources:{url:string;title:string}[]=[];
   for(const match of text.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g)){if(sources.length>=20)break;if(!sources.some(source=>source.url===match[2]))sources.push({url:match[2],title:match[1]});}
   const session=options.chat&&this.child?this.live.keep({id:sessionId,state:this.session},sessionKey,counted.chars()):undefined;
-  return {text,sources,...(session?{session}:{})};
+  return {text,sources,...(session?{session}:{}),...(tokens?{tokens}:{})};
  }
 
  /** Plan meters come from `agy usage --json`; ACP reports none. Unavailable with a Gemini API key. */
