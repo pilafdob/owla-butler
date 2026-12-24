@@ -4,17 +4,26 @@
 
 A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
-### Since 5.0.0-dev.5
+### Since 5.0.0-dev.6
 
 - **Hermes key copy is deleted on disconnect.** To run Hermes, OWLA keeps a filtered copy of Hermes' `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. It now deletes these copies when you disconnect Hermes, switch it off, or a first connection fails, and at the next start if an older version left some. Its private Hermes gateway is stopped first. Connecting again makes new copies. Your own Hermes files are never changed. On macOS and Linux an existing copy is also set to be readable only by you.
+- **Vault search shows the part that matched.** For its two best notes, the assistant now gets the 750 characters that fit the search best, with their heading and position, instead of always the first 750. Which notes are found, and their order, is unchanged. In 400 generated searches each over two sets of public documentation, the excerpt held the wanted sentence in 90% and 84% of cases instead of 19% and 8%. The search words came from that sentence, so real questions will do less well.
+- **For developers: tokens per reply.** Where Claude Code, Codex, Gemini or Hermes Agent report them, OWLA keeps the token counts of the last 200 replies in memory, without text, note names or paths. Nothing in OWLA shows them and they are gone when Obsidian closes. In the developer console: `app.plugins.plugins['owla-butler'].replyTokens.list()`.
+- **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
+- **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
+- **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
+- **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
+- **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
+- **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
+
+### Since 5.0.0-dev.5
+
 - **Security: a base in a chat reply** that could load a web address is shown as code, as such diagrams already are.
 - **Security: canvas pictures and base checks** load nothing before you accept a change, and leave excluded files out. In a picture, lists such as bases and searches are blank while a folder is excluded.
 - **Chat replies stay inside OWLA.** Other plugins no longer process them. **Visible change:** blocks and inline queries of plugins such as Dataview appear as plain code in the chat. Text, tables, code, math, diagrams, callouts and ordinary bases look as before, and notes are not affected.
 - **Notes open in reading view:** edits are now shown and saved. Before, an accepted edit stayed in the hidden editor and never reached the note.
 - **Edits with web content or plugin code wait for Accept.** An edit that adds a web image, HTML, a block or query of a plugin, or a template is written only when you accept it, because an open note loads or runs it at once. Its card says that it is not in the note yet. All other edits still appear in the note right away.
 - **Large vaults:** a vault search, a link or tag report and the daily upkeep check no longer hold up Obsidian while they run. In a generated vault of 10,000 notes the longest pause during a search went from about 0.35 s to 0.03 s; the search itself takes as long as before and finds the same notes. The first `@` in the composer opens its list after about 0.03 s instead of 0.2 s, because OWLA checks only the suggestions it shows. Stop now ends a running search at once. Notes with the same search score always come in the same order.
-- **Vault search shows the part that matched.** For its two best notes, the assistant now gets the 750 characters that fit the search best, with their heading and position, instead of always the first 750. Which notes are found, and their order, is unchanged. In 400 generated searches each over two sets of public documentation, the excerpt held the wanted sentence in 90% and 84% of cases instead of 19% and 8%. The search words came from that sentence, so real questions will do less well.
-- **For developers: tokens per reply.** Where Claude Code, Codex, Gemini or Hermes Agent report them, OWLA keeps the token counts of the last 200 replies in memory, without text, note names or paths. Nothing in OWLA shows them and they are gone when Obsidian closes. In the developer console: `app.plugins.plugins['owla-butler'].replyTokens.list()`.
 - **Claude Fable and paid credits:** Claude Code can bill Fable as paid usage credits without asking, depending on your plan. Automatic mode no longer picks it, including on a retry, and the model lists mark it "may use paid credits". You can still choose it yourself.
 - **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
 - **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
@@ -33,12 +42,6 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Quick Actions answers** are no longer cut off after 800 characters, which could end an explanation mid-word or make a quiz fail.
 - **TL;DR of a long reply** covers the whole reply on the on-device model, not only its beginning.
 - **Undo after renaming:** an accepted edit can still be undone after its note or folder is renamed or moved in Obsidian, also after a restart. Before, OWLA said that the note no longer exists.
-- **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
-- **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
-- **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
-- **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
-- **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
-- **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
 - **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
 - **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
 - **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
@@ -49,7 +52,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Canvas edits:** the card of an edit to an open canvas no longer says "Out of date" by mistake, and an edit to a canvas that another program saved with different spacing is no longer refused.
 - **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
-- **Privacy text corrected:** README, PRIVACY.md, the settings and the site said that OWLA never reads or copies sign-ins. For Hermes it keeps a filtered copy of the `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. This was already so in 4.0.0. OWLA now deletes those copies on disconnect (see "Hermes key copy is deleted on disconnect" above). The two helper programs that OWLA compiles on a Mac are now described too.
+- **Privacy text corrected:** README, PRIVACY.md, the settings and the site said that OWLA never reads or copies sign-ins. For Hermes it keeps a filtered copy of the `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. This was already so in 4.0.0. The two helper programs that OWLA compiles on a Mac are now described too. The behaviour is unchanged.
 
 ### Since 5.0.0-dev.4
 
