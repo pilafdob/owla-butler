@@ -1116,7 +1116,7 @@ export class HermesBridge implements ProviderBridge{
    // a while (OWLA retries it once the time passes); the same model can still
    // be served through another provider meanwhile.
    if(/rate.?limit|usage limit|429|quota|limit reached/i.test(failure.message))
-    this.exhaustion={provider:'hermes',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+HERMES_LIMIT_RETRY_SECONDS,reason:'Hermes usage limit reached.',scope:'provider'};
+    this.exhaustion={provider:'hermes',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+HERMES_LIMIT_RETRY_SECONDS,estimated:true,reason:'Hermes usage limit reached.',scope:'provider'};
    throw failure;
   }
   this.exhaustion=null;

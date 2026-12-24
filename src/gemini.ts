@@ -690,7 +690,7 @@ export class GeminiBridge implements ProviderBridge{
   }
   if(failure){
    if(LIMIT_ERROR.test(failure.message)||/resource.?exhausted/i.test(failure.message))
-    this.exhaustion={provider:'gemini',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+GEMINI_LIMIT_RETRY_SECONDS,reason:'Gemini usage limit reached.',scope:'provider'};
+    this.exhaustion={provider:'gemini',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+GEMINI_LIMIT_RETRY_SECONDS,estimated:true,reason:'Gemini usage limit reached.',scope:'provider'};
    throw failure instanceof TurnRefused||failure.message==='Stopped.'?failure:Error(friendlyGeminiError(failure));
   }
   this.exhaustion=null;
