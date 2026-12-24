@@ -6,6 +6,12 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.5
+
+- **Claude Fable and paid credits:** Claude Code can bill Fable as paid usage credits without asking, depending on your plan. Automatic mode no longer picks it, including on a retry, and the model lists mark it "may use paid credits". You can still choose it yourself.
+- **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
+- **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
+
 ### Since 5.0.0-dev.4
 
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.

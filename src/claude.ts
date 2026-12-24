@@ -138,13 +138,27 @@ export function shimLaunch(file:string,args:string[],platform:NodeJS.Platform=pr
  return native?{file:native,args}:{file,args};
 }
 
+const MINIMUM_CLAUDE_VERSION='2.1.322';
 /** OWLA needs the stream-json control protocol with in-process MCP servers and safe mode. */
-export function supportedClaudeVersion(version:string):boolean{
- const match=version.match(/(\d+)\.(\d+)\.(\d+)/);
- if(!match)return false;
- const [major,minor,patch]=[Number(match[1]),Number(match[2]),Number(match[3])];
- if(major!==2)return major>2;
- return minor>1||(minor===1&&patch>=322);
+export function supportedClaudeVersion(version:string):boolean{return claudeVersionAtLeast(version,MINIMUM_CLAUDE_VERSION);}
+
+/**
+ * Versions 2.1.352 to 2.1.354 fixed `claude -p` results that kept only their last
+ * part, made-up tool calls with built-in tools off, and turns that ended with an
+ * error after a usage-limit update. Older versions still connect; the connection
+ * status recommends the update.
+ */
+export const RECOMMENDED_CLAUDE_VERSION='2.1.354';
+export function claudeUpdateHint(version:string):string{
+ return claudeVersionAtLeast(version,RECOMMENDED_CLAUDE_VERSION)?'':' · update to '+RECOMMENDED_CLAUDE_VERSION+' recommended';
+}
+
+function claudeVersionAtLeast(version:string,minimum:string):boolean{
+ const parts=(text:string)=>text.match(/(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number);
+ const found=parts(version),wanted=parts(minimum);
+ if(!found||!wanted)return false;
+ const differs=found.findIndex((part,index)=>part!==wanted[index]);
+ return differs<0||found[differs]>wanted[differs];
 }
 
 export function friendlyClaudeError(error:unknown):string{
@@ -314,7 +328,7 @@ export class ClaudeBridge implements ProviderBridge{
   if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.');
   const run=(args:string[])=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000});};
   this.version=(await run(['--version'])).trim();
-  if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version 2.1.322 or newer (claude update), then reconnect.');
+  if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version '+MINIMUM_CLAUDE_VERSION+' or newer (claude update), then reconnect.');
   let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status']));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
   const auth=record(authStatus);
   if(generation!==this.generation)throw Error('Claude Code connection cancelled.');
@@ -332,7 +346,7 @@ export class ClaudeBridge implements ProviderBridge{
   this.loggedIn=true;
   this.accountType=typeof auth.authMethod==='string'?auth.authMethod:'claude.ai';
   this.plan=typeof account.subscriptionType==='string'?account.subscriptionType:'';
-  this.setStatus('Connected to Claude Code'+(this.plan?' · '+this.plan:''));
+  this.setStatus('Connected to Claude Code'+(this.plan?' · '+this.plan:'')+claudeUpdateHint(this.version));
  }
 
  /**

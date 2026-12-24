@@ -104,7 +104,7 @@ test('auto-mode efficiency eval: cost tiers, drained plans, large-note edits and
  assert.equal(cheap.provider,'opencode');
  // The hardest reasoning in Intelligence mode stays on frontier tier.
  const hard=pickRoute(entries,evalOffers,{difficulty:5,kind:'reasoning',tools:false,effort:'high'},'codex',now,ctx,'intelligence');
- assert.ok(['gpt-6-astra','opus','fable'].includes(hard.model));
+ assert.ok(['gpt-6-astra','opus'].includes(hard.model));
  // Balance-mode note edits avoid tool-unproven free models.
  const edit=pickRoute(entries,evalOffers,{difficulty:1,kind:'edit',tools:true,effort:'low'},'codex',now,ctx);
  assert.notEqual(edit.provider,'opencode');
