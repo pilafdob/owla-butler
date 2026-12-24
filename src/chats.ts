@@ -285,12 +285,11 @@ export class ChatStore{
   }
   const chat=this.buildChat(title,messages,true,lastMessageAt);
   if(!chat.messages.length)throw Error('Send a message before saving this chat.');
-  if(this.isFull()){
-   const oldest=this.list().reverse().find(candidate=>candidate.autoSaved===true&&candidate.id!==currentId);
-   if(!oldest)throw new ChatHistoryFullError(this.limit);
-   this.remove(oldest.id);
-  }
+  const oldest=this.isFull()?this.list().reverse().find(candidate=>candidate.autoSaved===true&&candidate.id!==currentId):null;
+  if(oldest===undefined)throw new ChatHistoryFullError(this.limit);
+  // Saved first: if that fails, no older chat was given up for it.
   this.write(chat);
+  if(oldest)try{this.remove(oldest.id);}catch{/* One chat over the limit is better than losing the new one. */}
   return {chat,isNew:true};
  }
  /** Renames a saved chat in place, keeping its id, creation time and messages. */
