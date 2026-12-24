@@ -6,6 +6,26 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.6
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with pull request #84, the fixes combined in #92 (#85 to #90), and the next round combined in #93 (#85, #90 and #94). The Updates tab change is #91. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.5" part of the 5.0.0 entry in `CHANGELOG.md`.
+
+- **Security, please update:** what a chat reply shows can no longer load anything from the web, and other plugins no longer process it. Edits that add web content, plugin code or a template are written to the note only when you choose **Accept**. Rolling back removes these fixes.
+- **Visible because of that:** blocks from plugins such as Dataview appear as plain code in the chat. Your notes are not affected.
+- **500 saved chats instead of 20.** To delete old chats sooner, set **General → Delete chats after**.
+- **Change…** on a waiting Markdown edit lets you say what should be different. OWLA replaces the edit with a new version; if none comes, the earlier edit returns.
+- **Large vaults:** searches and checks no longer freeze Obsidian while they run, and Stop ends a running search at once.
+- **Notes open in reading view** now show and save accepted edits. Before, the edit did not reach the note.
+- **Renamed notes:** renaming a note during a reply or while an edit waits no longer loses the edit, and an accepted edit can still be undone afterwards.
+- **PDF comments and exports:** the card with the review or export button was hidden and is visible again.
+- **Quick Actions and TL;DR** cover a whole section or reply instead of only its beginning.
+- **Automatic mode** no longer picks Claude Fable, which can use paid credits, and can now pick Gemini Helium.
+- **Privacy text corrected:** for Hermes, OWLA keeps a filtered copy of the `.env` file, which can contain API keys. This was already so in 4.0.0; the text said otherwise.
+- **Updates tab:** developer builds from this one on also offer public releases of the same or a newer version.
+- **Fixes:** late text from a stopped Gemini or Hermes reply, words running together after a tool call, wrong columns in attached spreadsheets, canvas edits marked "Out of date" by mistake, and translation from languages other than English and German.
+
+Not tested live: the changes since 5.0.0-dev.5 have not been tried in a running Obsidian on macOS or Windows, or with a real provider. They were tried in Obsidian 1.16.2 on Linux with a stand-in for Codex. The automated tests passed on macOS and Linux for this build.
+
 ### 5.0.0-dev.5
 
 A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC` (pull requests #71 to #75, #77 to #80, #82 and #83, merged through #76 and #81), with the Developer-Prerelease dev features on top. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.4" part of the 5.0.0 entry in `CHANGELOG.md`; some of these changes are listed under "Since 5.0.0-dev.2" there.
