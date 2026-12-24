@@ -6,6 +6,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.5
 
+- **Hermes key copy is deleted on disconnect.** To run Hermes, OWLA keeps a filtered copy of Hermes' `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. It now deletes these copies when you disconnect Hermes, switch it off, or a first connection fails, and at the next start if an older version left some. Its private Hermes gateway is stopped first. Connecting again makes new copies. Your own Hermes files are never changed. On macOS and Linux an existing copy is also set to be readable only by you.
 - **Security: a base in a chat reply** that could load a web address is shown as code, as such diagrams already are.
 - **Security: canvas pictures and base checks** load nothing before you accept a change, and leave excluded files out. In a picture, lists such as bases and searches are blank while a folder is excluded.
 - **Chat replies stay inside OWLA.** Other plugins no longer process them. **Visible change:** blocks and inline queries of plugins such as Dataview appear as plain code in the chat. Text, tables, code, math, diagrams, callouts and ordinary bases look as before, and notes are not affected.

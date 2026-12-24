@@ -1,5 +1,5 @@
 import {ChildProcessWithoutNullStreams} from 'node:child_process';
-import {copyFileSync,existsSync,lstatSync,mkdirSync,readdirSync,readFileSync,readlinkSync,realpathSync,rmSync,statSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,copyFileSync,existsSync,lstatSync,mkdirSync,readdirSync,readFileSync,readlinkSync,realpathSync,rmSync,rmdirSync,statSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {createServer,IncomingMessage,Server} from 'node:http';
 import {homedir} from 'node:os';
@@ -453,6 +453,57 @@ function copyTree(source:string,target:string,depth=0,budget={left:8*1024*1024})
  }
 }
 
+/** Deletes a file or folder without ever entering a link: only the link itself goes. */
+function removeOwn(path:string):void{
+ const info=lstatSync(path);
+ if(!info.isDirectory()||info.isSymbolicLink()){unlinkSync(path);return;}
+ for(const entry of readdirSync(path))removeOwn(join(path,entry));
+ rmdirSync(path);
+}
+/**
+ * What OWLA's private home holds of the user's sign-ins: the filtered `.env`,
+ * everything the Windows fallback copied instead of linking (auth.json, shared)
+ * and user data an older build copied. Links stay, because they hold no copy.
+ * Empty when the home is a link or is the user's own Hermes home.
+ */
+export function hermesCredentialCopies(home:string,userHome=hermesUserHome()):string[]{
+ try{const info=lstatSync(home);if(!info.isDirectory()||info.isSymbolicLink())return [];}catch{return [];}
+ if(sameMirrorPath(realHomePath(home),realHomePath(userHome)))return [];
+ return readdirSync(home).filter(entry=>{
+  if(entry===HERMES_MIRROR_MARKER||(entry!=='.env'&&hermesMirrorExcluded(entry)&&!HERMES_USER_DATA_DIRS.has(entry)))return false;
+  try{return !lstatSync(join(home,entry)).isSymbolicLink();}catch{return false;}
+ }).map(entry=>join(home,entry));
+}
+/** Cleanups run one after another, and a connect waits for them: the home it builds must not lose its files. */
+let hermesCleanup:Promise<unknown>=Promise.resolve();
+/**
+ * Removes OWLA's copies of the user's Hermes sign-ins once Hermes is no longer
+ * in use. The private gateway outlives a disconnect, so it is stopped first.
+ * Returns the paths that could not be deleted. Never touches the user's home.
+ */
+export function clearHermesCredentialCopies(options:{homes:string[];executable:string;unused:()=>boolean;closed?:Promise<void>|null;userHome?:string}):Promise<string[]>{
+ const {homes,executable,unused,closed,userHome=hermesUserHome()}=options;
+ const work=hermesCleanup.then(async()=>{
+  const left:string[]=[];
+  for(const home of homes){
+   if(!unused()||!hermesCredentialCopies(home,userHome).length)continue;
+   await closed;
+   const env=sanitizedEnv(),path=envPath(env),file=executable||findHermesExecutable(path);
+   if(file&&isCliExecutable(file))await stopStalePrivateGateway(file,home,hermesChildEnv(env,home,extendedPath(path,defaultBinDirectories())));
+   // Windows refuses to delete a file that an ending process still holds open.
+   for(let attempt=0;;attempt++){
+    const failed=hermesCredentialCopies(home,userHome).filter(copy=>{try{removeOwn(copy);return false;}catch{return existsSync(copy);}});
+    if(!failed.length)break;
+    if(attempt===4){left.push(...failed);break;}
+    await new Promise<void>(resolve=>{setTimeout(resolve,500);});
+   }
+  }
+  return left;
+ });
+ hermesCleanup=work.catch(()=>{});
+ return work;
+}
+
 /** A file OWLA wrote itself: regular, exactly one link (never a hard-link alias). */
 function ownRegularFile(path:string):boolean{
  try{const info=lstatSync(path);return info.isFile()&&info.nlink===1;}catch{return false;}
@@ -534,6 +585,10 @@ export class HermesBridge implements ProviderBridge{
 
  get ready(){return !!this.child&&!!this.sessionId&&this.models.length>0;}
  get running(){return !!this.child;}
+ /** Connected, or on the way there. */
+ get inUse(){return !!this.child||!!this.connecting;}
+ /** Settles when the process tree of the last connection has ended; null when none is ending. */
+ get closed(){return this.closing;}
  get needsSignIn(){return this.accountType===''||!this.models.length;}
  get signInPending(){return false;}
  get selectableModels(){return this.models;}
@@ -572,6 +627,9 @@ export class HermesBridge implements ProviderBridge{
   // A planted link at the home itself would redirect every write below it.
   try{if(lstatSync(home).isSymbolicLink())unlinkSync(home);}catch{/* Not present. */}
   mkdirSync(home,{recursive:true,mode:0o700});
+  // The mode above only applies to a new folder. Windows ignores it: there the
+  // folder inherits the user-only access of the local application data folder.
+  try{chmodSync(home,0o700);}catch{/* Not the owner, or no POSIX modes here. */}
   const mirrorMarker=join(home,HERMES_MIRROR_MARKER);
   const firstMirror=!existsSync(mirrorMarker);
   // Mirror the user's Hermes home so Hermes sees an existing install (no runtime
@@ -637,6 +695,8 @@ export class HermesBridge implements ProviderBridge{
   // `.env` is a filtered copy, never a link: see hermesEnvKeyBlocked.
   const envFile=join(home,'.env');
   unlinkMirror(envFile);
+  // Before any key is written: an existing file keeps the mode it was created with.
+  try{chmodSync(envFile,0o600);}catch{/* Not present. */}
   let userEnv='';
   try{userEnv=readFileSync(join(realHome,'.env'),'utf8');}catch{/* No user .env. */}
   const filteredEnv=hermesFilteredEnv(userEnv);
@@ -875,6 +935,7 @@ export class HermesBridge implements ProviderBridge{
   // process tree happens inside it so two connects cannot both spawn (U9).
   const starting=(async()=>{
    if(this.closing){const closing=this.closing;await closing;if(this.closing===closing)this.closing=null;}
+   await hermesCleanup;
    if(generation!==this.generation)throw Error('Hermes connection cancelled.');
    await this.start(executable,cwd,web,tools);
   })();

@@ -56,6 +56,8 @@ export class SmartAssist{
  // Single-flight access to the private provider sessions, independent of chat.
  private tail:Promise<unknown>=Promise.resolve();
  constructor(private host:Host,private platform=process.platform){}
+ /** Settles when every request made so far has ended. */
+ get idle():Promise<unknown>{return this.tail;}
  run(feature:Feature,request:Request):Promise<string|null>{
   const {instructions,text,maxChars,signal}=request;
   if(signal.aborted||!text.trim()||maxChars<=0)return Promise.resolve(null);
