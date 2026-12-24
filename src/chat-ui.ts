@@ -208,21 +208,23 @@ export interface MentionMatch{path:string;isFolder:boolean;score:number}
 /**
  * Vault notes and folders matching the text after @. Notes come first, then
  * folders, up to limit rows; the remaining slots are filled from folders when
- * fewer notes match. Excluded entries are filtered by the caller.
+ * fewer notes match. `allowed` is asked in list order and only until the list
+ * is full, because it touches the disk.
  */
-export function mentionMatches(notes:readonly string[],folders:readonly string[],query:string,limit=20):MentionMatch[]{
- const capped=Math.max(0,limit);
- const score=(path:string)=>mentionScore(query,path);
- const noteMatches=notes
-  .map(path=>({path,isFolder:false,score:score(path)}))
-  .filter(match=>match.score>0)
-  .sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
- const folderMatches=folders
-  .map(path=>({path,isFolder:true,score:score(path)}))
-  .filter(match=>match.score>0)
-  .sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
- const noteCount=Math.min(noteMatches.length,capped);
- return [...noteMatches.slice(0,noteCount),...folderMatches.slice(0,capped-noteCount)].slice(0,capped);
+export function mentionMatches(notes:readonly string[],folders:readonly string[],query:string,limit=20,allowed:(match:MentionMatch)=>boolean=()=>true):MentionMatch[]{
+ const found:MentionMatch[]=[];
+ for(const [paths,isFolder] of [[notes,false],[folders,true]] as const){
+  if(found.length>=limit)break;
+  const ranked=paths
+   .map(path=>({path,isFolder,score:mentionScore(query,path)}))
+   .filter(match=>match.score>0)
+   .sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+  for(const match of ranked){
+   if(found.length>=limit)break;
+   if(allowed(match))found.push(match);
+  }
+ }
+ return found;
 }
 
 export interface ToolCallGroup{name:string;count:number}

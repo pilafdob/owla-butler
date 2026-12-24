@@ -68,7 +68,7 @@ import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalid
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
-import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
+import {defaultYield,INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -1029,12 +1029,12 @@ export default class Butler extends Plugin {
  }
  validUpkeepResults():UpkeepResults|null{
   if(!this.upkeepResults)return null;
-  const occupied=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)));
+  let occupied:Set<string>|undefined;
   // Moves stored before filing was switched off must not offer a review.
   return filterExistingUpkeepResults(
    INBOX_FILING_ENABLED?this.upkeepResults:{...this.upkeepResults,moves:[]},
    path=>!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
-   path=>!occupied.has(foldPath(path)),
+   path=>!(occupied??=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)))).has(foldPath(path)),
    this.prefs.excludedFolders,
    {
     existsPath:(path,kind)=>kind==='folder'
@@ -1123,6 +1123,16 @@ export default class Butler extends Plugin {
  private pathCheckCache:Map<string,boolean>|null=null;
  /** Synchronous on purpose: no await can let a write-time check read an answer cached by this pass. */
  withPathCheckCache<T>(fn:()=>T):T{if(this.pathCheckCache)return fn();this.pathCheckCache=new Map();try{return fn();}finally{this.pathCheckCache=null;}}
+ /** The allowed notes among `paths`. Obsidian can draw between slices, and each slice is its own pass, so no cached answer outlives it. */
+ async allowedNotes(paths:readonly string[],stopped:()=>boolean):Promise<Set<string>>{
+  const allowed=new Set<string>();
+  for(let i=0;i<paths.length;){
+   if(stopped())throw Error('Stopped.');
+   this.withPathCheckCache(()=>{const until=performance.now()+SLICE_MS;do{if(this.allowedNote(paths[i]))allowed.add(paths[i]);i++;}while(i<paths.length&&performance.now()<until);});
+   if(i<paths.length)await defaultYield();
+  }
+  return allowed;
+ }
  private vaultRoot(base:string){if(this.resolvedRoot?.base!==base)this.resolvedRoot={base,root:realpathSync.native(base)};return this.resolvedRoot.root;}
  allowedVaultFile(path:string,extension:string|null=null){const key=path+'\u0000'+(extension??'')+'\u0000'+this.prefs.excludedFolders;const cached=this.pathCheckCache?.get(key);if(cached!==undefined)return cached;const result=this.checkVaultFile(path,extension);this.pathCheckCache?.set(key,result);return result;}
  /**
@@ -1814,6 +1824,8 @@ function minimalReplacement(before:string,after:string){
  * their exact bytes. */
 /** Where a file is after `oldPath` (the file or a folder above it) became `path`, or null when it did not move. */
 function renamedPath(from:string,path:string,oldPath:string){return from===oldPath||from.startsWith(oldPath+'/')?path+from.slice(oldPath.length):null;}
+/** How long a pass over the whole vault may hold the interface before it lets Obsidian draw. */
+const SLICE_MS=12;
 function noteText(text:string){return text.replace(/\r\n?/g,'\n');}
 class NotePicker extends FuzzySuggestModal<TFile>{constructor(app:App,private butler:Butler,private accept:(f:TFile)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a note as context…');}/** Obsidian asks for the items on every keystroke; the vault is checked once per opening (PERFORMANCE-AUDIT.md, finding 2). Attaching checks the chosen note again. */
 private items:TFile[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>this.butler.allowedNote(f.path)));}getItemText(f:TFile){return f.path;}onChooseItem(f:TFile){this.accept(f);}}
@@ -2059,7 +2071,7 @@ export class ButlerView extends ItemView {
  /** Escape closes the list for the token that starts here until the token changes. */
  private mentionDismissed:{start:number;query:string}|null=null;
  /** Vault entries for the mention list, built once per view and refreshed when the vault changes. */
- private mentionVault:{notes:string[];folders:string[]}|null=null;
+ private mentionVault:{notes:string[];folders:string[];checked:Map<string,boolean>}|null=null;
  private freshnessTimers=new Map<string,number>();
  clearMentionVault(){this.mentionVault=null;}
  get awaitingReview(){return this.butler.reviewBlocked||this.annotationDrafts.size>0||this.removalDrafts.size>0||this.pluginDrafts.size>0;}
@@ -2942,13 +2954,13 @@ export class ButlerView extends ItemView {
    default:new Notice('This command has no action yet: /'+command.id);
   }
  }
- /** Vault notes and folders the @-mention list may offer, filtered by the vault's exclusions. */
- private mentionVaultItems(){ 
-  if(this.mentionVault)return this.mentionVault;
-  const notes=this.app.vault.getMarkdownFiles().filter(file=>this.butler.allowedNote(file.path)).map(file=>file.path);
-  const folders=this.app.vault.getAllFolders(false).filter(folder=>this.butler.allowedVaultFile(folder.path)).map(folder=>folder.path);
-  this.mentionVault={notes,folders};
-  return this.mentionVault;
+ /** Vault notes and folders for the @-mention list. Whether OWLA may offer one is checked only for the best matches, once until the vault changes. */
+ private mentionVaultItems():NonNullable<ButlerView['mentionVault']>{
+  return this.mentionVault??={
+   notes:this.app.vault.getMarkdownFiles().map(file=>file.path),
+   folders:this.app.vault.getAllFolders(false).map(folder=>folder.path),
+   checked:new Map<string,boolean>()
+  };
  }
  /** Opens the @ list for the token at the caret, or closes it when there is none. */
  private updateMention(){
@@ -2959,7 +2971,14 @@ export class ButlerView extends ItemView {
   if(this.mentionDismissed&&this.mentionDismissed.start===token.start&&this.mentionDismissed.query===token.query){this.closeMention();return;}
   this.mentionDismissed=null;
   this.mentionToken={start:token.start,end:token.end};
-  this.mentionMatches=mentionMatches(this.mentionVaultItems().notes,this.mentionVaultItems().folders,token.query,20);
+  const {notes,folders,checked}=this.mentionVaultItems();
+  this.mentionMatches=mentionMatches(notes,folders,token.query,20,({path,isFolder})=>{
+   const known=checked.get(path);
+   if(known!==undefined)return known;
+   const allowed:boolean=isFolder?this.butler.allowedVaultFile(path):this.butler.allowedNote(path);
+   checked.set(path,allowed);
+   return allowed;
+  });
   if(!this.mentionMatches.length){this.closeMention();return;}
   this.mentionActive=0;
   this.renderMention();
@@ -3531,11 +3550,16 @@ export class ButlerView extends ItemView {
    return JSON.stringify(result);
   }
   if(name==='query_vault_graph'){
-   const source=this.graphSource();
+   const source=this.graphSource(),query=decodeGraphQuery(args),signal=this.controller?.signal;
+   if(!query.path){
+    // A report covers every note. One pass over 10,000 notes froze Obsidian for 140 to 170 ms, so the checks are sliced.
+    const allowed=await this.butler.allowedNotes(source.notes(),()=>epoch!==this.attachmentEpoch||!!signal?.aborted);
+    source.allowed=path=>allowed.has(path);
+   }
    // The per-note allowed() checks are statSync+realpath; the pass cache makes
    // repeated graph queries in one turn ~1 ms instead of ~70-140 ms at 5k notes
    // (performance audit 4). queryGraph is synchronous: the intended bounded pass.
-   return this.butler.withPathCheckCache(()=>JSON.stringify(queryGraph(source,decodeGraphQuery(args))));
+   return this.butler.withPathCheckCache(()=>JSON.stringify(queryGraph(source,query)));
   }
   if(name==='list_vault_paths'){
    const {folder='',offset=0}=args;
@@ -3649,25 +3673,31 @@ export class ButlerView extends ItemView {
    let scope=folder?this.butler.resolvedVaultFolder(folder):null;
    if(folder&&(!this.butler.allowedVaultFile(folder)||!scope))throw Error('Choose an allowed vault folder.');
    const prefix=scope?scope.path+'/':'';
-   const found:{path:string;score:number}[]=[];
+   const found:{path:string;score:number;order:number}[]=[];
    const scanned=new Map<string,string>(),tooLarge:string[]=[];
-   const files=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>(!prefix||f.path.startsWith(prefix))&&this.butler.allowedNote(f.path)));
+   const files=this.app.vault.getMarkdownFiles().filter(f=>!prefix||f.path.startsWith(prefix));
    const openText=new Map<string,string>();
    for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,view.editor.getValue());}
-   const queue=files.slice();
+   const signal=this.controller?.signal,stopped=()=>epoch!==this.attachmentEpoch||!!signal?.aborted;
+   // Obsidian answers cached reads without ever letting go of the interface, so the scan pauses by itself:
+   // one search over 10,000 notes froze Obsidian for 0.3 s, and longer with more or longer notes.
+   let next=0,until=performance.now()+SLICE_MS,pause:Promise<void>|null=null;
    const worker=async()=>{
-    while(queue.length){
-     if(this.controller?.signal.aborted)throw Error('Stopped.');
-     const file=queue.shift()!;
+    while(next<files.length){
+     if(performance.now()>until)await (pause??=defaultYield().then(()=>{pause=null;until=performance.now()+SLICE_MS;}));
+     if(stopped())throw Error('Stopped.');
+     const order=next++,file=files[order];
+     if(!file||!this.butler.allowedNote(file.path))continue;
      if(file.stat.size>250000){if(!isExcalidrawPath(file.path))tooLarge.push(file.path);continue;}
      const text=noteText(openText.has(file.path)?openText.get(file.path)!:await this.app.vault.cachedRead(file));
      const score=searchScore(file.path,text,query);
-     if(score>0){found.push({path:file.path,score});scanned.set(file.path,text);}
+     if(score>0){found.push({path:file.path,score,order});scanned.set(file.path,text);}
     }
    };
    await Promise.all(Array.from({length:Math.min(8,files.length)},()=>worker()));
-   // Sort once after the scan, not per match (tools audit R4).
-   found.sort((a,b)=>b.score-a.score);found.splice(5);
+   if(stopped())throw Error('Stopped.');
+   // Sort once after the scan, not per match (tools audit R4). Equal scores keep the vault's order, whichever read finished first.
+   found.sort((a,b)=>b.score-a.score||a.order-b.order);found.splice(5);
    // The top two reuse the scanned text instead of a second full read; the
    // snapshot side effect of read_note is preserved so propose_edit still works.
    // A staged note keeps going through read_note (its preview is the source).
