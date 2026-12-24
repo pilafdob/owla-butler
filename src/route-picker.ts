@@ -3,6 +3,7 @@
 // testable without Obsidian; main.ts shows the list in a FuzzySuggestModal,
 // which filters and highlights it as the user types.
 import {PROVIDER_NAMES,type ProviderId,type ProviderModel} from './provider';
+import {mayUsePaidCredits,PAID_CREDITS_NOTE} from './model-profiles';
 import {modelKey,type CodexRoute} from './routing';
 
 export type RouteItem={provider:ProviderId;model:ProviderModel};
@@ -49,6 +50,7 @@ export function routeChoices(items:RouteItem[],initial?:CodexRoute):RouteChoice[
    const parts=[PROVIDER_NAMES[item.provider],name];
    if(key!==item.model.displayName&&key!==name)parts.push(key);
    parts.push(effort+(effort===item.model.defaultReasoningEffort?' (default)':''));
+   if(mayUsePaidCredits(item.provider,key))parts.push(PAID_CREDITS_NOTE);
    choices.push({kind:'route',label:parts.join(' · '),route:{provider:item.provider,model:key,effort}});
   }
  }

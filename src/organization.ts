@@ -1,6 +1,6 @@
 import {App,TFile,TFolder,parseLinktext} from 'obsidian';
 import {createHash,randomUUID} from 'node:crypto';
-import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,renameSync,rmSync,rmdirSync,statSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {allowedPath,foldPath} from './core';
 import {record} from './validation';
@@ -437,7 +437,7 @@ export class Organization {
     if(!folder||!base)continue;
     try{
      if(readdirSync(join(base,path)).length)throw Error('The folder is in use.');
-     await this.removeEmpty(folder);
+     await this.removeEmpty(folder,base);
     }catch{kept.push(path);}
    }
   }finally{this.busy=false;}
@@ -461,14 +461,14 @@ export class Organization {
    const folder=this.app.vault.getFolderByPath(path);
    const base=this.base();
    if(!folder||!base||readdirSync(join(base,path)).length)throw Error('A created folder is no longer empty.');
-   await this.removeEmpty(folder);
+   await this.removeEmpty(folder,base);
   }
  }
 
  /** Removes an empty folder OWLA created. Since Obsidian 1.15.1 trashFile resolves to false when the system trash refuses it and leaves the folder there. */
- private async removeEmpty(folder:TFolder){
-  // Not recursive, so a folder that got a file in the meantime is kept.
-  if(await this.app.fileManager.trashFile(folder)===false)await this.app.vault.adapter.rmdir(folder.path,false);
+ private async removeEmpty(folder:TFolder,base:string){
+  // Obsidian's own rmdir with recursive=false always fails with EISDIR (checked on 1.16.2). Node's fails only when the folder got a file in the meantime, which is then kept.
+  if(await this.app.fileManager.trashFile(folder)===false)rmdirSync(join(base,folder.path));
  }
 }
 function shortExtension(path:string){

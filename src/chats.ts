@@ -1,5 +1,5 @@
 import {record,list} from './validation';
-import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync,lstatSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
+import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,rmSync,unlinkSync,statSync,lstatSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 import type {WordDiff} from './change-cards';
 import {filterSavedChats} from './chat-ui';
 import {CHAT_RETENTION_DAYS} from './core';
@@ -137,6 +137,10 @@ function cacheChat(path:string,{mtimeMs,size}:{mtimeMs:number;size:number},chat:
  // Bound retained data even across externally deleted files and different roots.
  if(chatCache.size>100)chatCache.delete(chatCache.keys().next().value as string);
 }
+/** All 20 places are taken by chats the user saved or renamed, for example the manual saves of OWLA 4. */
+export class ChatHistoryFullError extends Error{
+ constructor(){super('This chat is not being saved. You have 20 saved chats, and OWLA never drops the ones you saved or renamed. Delete one in Chat history to make room.');}
+}
 export class ChatStore{
  constructor(private root:string,private readonly maxReads=100,private readonly readText=(path:string)=>readFileSync(path,'utf8')){}
  private folder(){return join(this.root,'saved-chats');}
@@ -163,6 +167,8 @@ export class ChatStore{
   const target=join(this.folder(),chat.id+'.json'),temp=target+'.tmp';
   let created=false;
   try{
+   // A crash during an earlier save can leave its temporary file; it must not block every later save.
+   retryLocked(()=>rmSync(temp,{force:true}));
    writeFileSync(temp,serializeChat(chat),{mode:0o600,flag:'wx'});created=true;
    const stat=statSync(temp);
    retryLocked(()=>renameSync(temp,target));created=false;
@@ -178,6 +184,12 @@ export class ChatStore{
   let files:string[];
   try{if(!lstatSync(folder).isDirectory())return;files=readdirSync(folder);}catch{return;}
   for(const file of files){
+   // What an interrupted save left behind holds chat text too, and may have no chat file next to it.
+   if(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.json\.tmp$/.test(file)){
+    const path=join(folder,file);
+    try{if(lstatSync(path).mtimeMs<cutoff)rmSync(path,{force:true});}catch{/* Tried again at the next cleanup. */}
+    continue;
+   }
    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.json$/.test(file)||file===openId+'.json')continue;
    try{
     const path=join(folder,file),stat=lstatSync(path);
@@ -238,11 +250,16 @@ export class ChatStore{
   const stored=this.list();
   if(stored.length>=20){
    const oldest=stored.slice().reverse().find(candidate=>candidate.autoSaved===true&&candidate.id!==currentId);
-   if(!oldest)throw Error('You have 20 saved chats. Delete an unwanted saved chat before saving another.');
+   if(!oldest)throw new ChatHistoryFullError();
    this.remove(oldest.id);
   }
   this.write(chat);
   return {chat,isNew:true};
+ }
+ /** The chat that saving one more new chat would drop, or null while there is room. */
+ nextDropped():SavedChat|null{
+  const stored=this.list();
+  return stored.length<20?null:stored.reverse().find(chat=>chat.autoSaved===true)??null;
  }
  /** Renames a saved chat in place, keeping its id, creation time and messages. */
  rename(id:string,title:string,automatic=false):SavedChat{
@@ -261,5 +278,5 @@ export class ChatStore{
  search(query:string):SavedChat[]{
   return filterSavedChats(this.list(),query);
  }
- remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
+ remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>rmSync(path+'.tmp',{force:true}));retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
 }

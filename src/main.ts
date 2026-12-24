@@ -2,13 +2,13 @@ import {MiniWindow} from './mini-window';
 import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
 import {miniStack,listToTable,dateLines} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
-import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
+import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,MarkdownPreviewRenderer,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,commonChange,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
-import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
+import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,toolErrorText,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
@@ -20,13 +20,13 @@ import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {REPORT_PREFIX,UPKEEP_RULES,withoutUpkeepReport,UPKEEP_TASK,isUpkeepRequest,pickUpkeepRoute,upkeepModels} from './upkeep-route';
-import {currentModels,type TaskKind} from './model-profiles';
+import {currentModels,mayUsePaidCredits,PAID_CREDITS_NOTE,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
 import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingHistory,type RoutingHistoryData} from './routing-history';
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
-import {ChatStore,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
+import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
 import {QuestionCard,renderQuestionSummary} from './question-card';
 import {join,posix,relative} from 'node:path';
@@ -56,19 +56,20 @@ import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
-import {renderInert} from './render-inert';
+import {addsActiveContent} from './active-content';
+import {registerReplyGuard,renderInert} from './render-inert';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,ReplySilence,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
-import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
+import {applyCanvasOperations,canvasForPicture,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
 import {ocrImageDataUrl,ocrSection} from './ocr';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
-import {INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
+import {defaultYield,INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
 const VIEW='owla-butler-chat';
 const DIFF_VIEW='owla-butler-diff';
 /** How many other models automatic selection tries after a failed attempt. */
@@ -76,7 +77,7 @@ const MAX_AUTO_RETRIES=4;
 const OFFER_TTL_MS=30*60_000;
 const CONNECT_FIRST='Choose Connect for this provider in OWLA Butler settings first.';
 /** Updates a change card: its status line and click action; optionally an explicit state, a detail such as the word count, and an Undo action (null removes it). */
-type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null})=>void;
+type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null;path?:string})=>void;
 type ProposedRemoval={review:RemovalReview;requires?:string[]};
 type OrganizationDraft={review?:OrganizationReview;removals?:ProposedRemoval[]};
 type RelatedReview={container:HTMLElement;decisions:Map<string,'pending'|'accepted'|'declined'>};
@@ -85,6 +86,10 @@ function elementOf(node:Node|null|undefined):Element|null{return !node?null:node
 function pathsOverlap(first:string,second:string){
  const a=foldPath(first),b=foldPath(second);
  return a===b||a.startsWith(b+'/')||b.startsWith(a+'/');
+}
+/** Where a tool shows a card the user must act on. While a reply runs its activity log is out of the document, so send() passes the visible card area. */
+function toolCardHost(log:HTMLElement,cardHost?:HTMLElement):HTMLElement{
+ return cardHost??log.closest?.('.owla-assistant')?.querySelector<HTMLElement>('.owla-tool-cards')??log;
 }
 /** Cache key for a rendered picture: kind, path and a hash of the exact content drawn. */
 export function pictureKey(kind:'canvas'|'excalidraw',path:string,text:string):string{
@@ -285,6 +290,7 @@ export default class Butler extends Plugin {
   });
   this.applyMotionPreference();
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
+  registerReplyGuard(this);
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
   this.registerEditorExtension(livePreview(()=>this.view?.previews));
   this.registerView(DIFF_VIEW,leaf=>new SplitDiffView(leaf,this));
@@ -931,7 +937,10 @@ export default class Butler extends Plugin {
    ?this.app.workspace.getLeavesOfType('markdown').map(l=>l.view).find((view):view is MarkdownView=>view instanceof MarkdownView&&!!view.file&&paths.includes(view.file.path)&&this.allowedNote(view.file.path))
    :this.openNoteView();
   if(!v?.file)return null;
-  return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
+  const text=openNoteText(v);
+  // A selection in the hidden editor of a reading view does not fit a newer text.
+  if(text!==v.editor.getValue())return {path:v.file.path,text,start:0,end:0};
+  return {path:v.file.path,text,start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
  }
  /** The Markdown note that goes with the next message: the last one focused that is still open. */
  openNoteView():MarkdownView|null {
@@ -1029,12 +1038,12 @@ export default class Butler extends Plugin {
  }
  validUpkeepResults():UpkeepResults|null{
   if(!this.upkeepResults)return null;
-  const occupied=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)));
+  let occupied:Set<string>|undefined;
   // Moves stored before filing was switched off must not offer a review.
   return filterExistingUpkeepResults(
    INBOX_FILING_ENABLED?this.upkeepResults:{...this.upkeepResults,moves:[]},
    path=>!!this.app.vault.getFileByPath(path)&&this.allowedNote(path),
-   path=>!occupied.has(foldPath(path)),
+   path=>!(occupied??=new Set([...this.app.vault.getFiles(),...this.app.vault.getAllFolders()].map(entry=>foldPath(entry.path)))).has(foldPath(path)),
    this.prefs.excludedFolders,
    {
     existsPath:(path,kind)=>kind==='folder'
@@ -1123,6 +1132,16 @@ export default class Butler extends Plugin {
  private pathCheckCache:Map<string,boolean>|null=null;
  /** Synchronous on purpose: no await can let a write-time check read an answer cached by this pass. */
  withPathCheckCache<T>(fn:()=>T):T{if(this.pathCheckCache)return fn();this.pathCheckCache=new Map();try{return fn();}finally{this.pathCheckCache=null;}}
+ /** The allowed notes among `paths`. Obsidian can draw between slices, and each slice is its own pass, so no cached answer outlives it. */
+ async allowedNotes(paths:readonly string[],stopped:()=>boolean):Promise<Set<string>>{
+  const allowed=new Set<string>();
+  for(let i=0;i<paths.length;){
+   if(stopped())throw Error('Stopped.');
+   this.withPathCheckCache(()=>{const until=performance.now()+SLICE_MS;do{if(this.allowedNote(paths[i]))allowed.add(paths[i]);i++;}while(i<paths.length&&performance.now()<until);});
+   if(i<paths.length)await defaultYield();
+  }
+  return allowed;
+ }
  private vaultRoot(base:string){if(this.resolvedRoot?.base!==base)this.resolvedRoot={base,root:realpathSync.native(base)};return this.resolvedRoot.root;}
  allowedVaultFile(path:string,extension:string|null=null){const key=path+'\u0000'+(extension??'')+'\u0000'+this.prefs.excludedFolders;const cached=this.pathCheckCache?.get(key);if(cached!==undefined)return cached;const result=this.checkVaultFile(path,extension);this.pathCheckCache?.set(key,result);return result;}
  /**
@@ -1176,8 +1195,9 @@ export default class Butler extends Plugin {
   if(!this.allowedEditable(f.path))throw Error('This file is excluded.');
   const canonical=f.path;
   const views=this.app.workspace.getLeavesOfType('markdown').map(l=>l.view);
-  const view=views.find(v=>v instanceof MarkdownView&&v.file?.path===canonical) as MarkdownView|undefined;
-  if(view)return view.editor.getValue();
+  const open=views.filter((v):v is MarkdownView=>v instanceof MarkdownView&&v.file?.path===canonical);
+  const view=open.find(v=>v.getMode()!=='preview')??open[0];
+  if(view)return openNoteText(view);
   // An open Canvas or Bases view may hold changes not yet saved; Excalidraw saves its own scene, so its file is read.
   if(!isExcalidrawPath(canonical)){
    for(const leaf of this.app.workspace.getLeavesOfType(canonical.endsWith('.canvas')?'canvas':'bases')){
@@ -1245,8 +1265,11 @@ export default class Butler extends Plugin {
   if (!(file instanceof TFile)) throw Error('The target note no longer exists.');
   if (!this.allowedEditable(file.path)) throw Error('This file is excluded from OWLA Butler.');
   const canonical=file.path;
-  const view = this.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.view)
-   .find(view => view instanceof MarkdownView && view.file?.path===canonical) as MarkdownView|undefined;
+  const views = this.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.view)
+   .filter((view):view is MarkdownView => view instanceof MarkdownView && view.file?.path===canonical);
+  // In reading view the editor is hidden: Obsidian neither shows nor saves what is written there, so the file is changed instead.
+  const view = views.find(view => view.getMode()!=='preview');
+  if (!view) for (const reading of views) await reading.save();
 
   // Editor positions address normalized LF text, never raw disk CRLF offsets.
   // Structured formats keep exact-byte freshness and changes.
@@ -1480,6 +1503,12 @@ export default class Butler extends Plugin {
   accept.onclick=()=>void decide(true);
   decline.onclick=()=>void decide(false);
  }
+ /** Whether an edit adds something that would load or run once it is in an open note. */
+ addsActiveContent(edit:Proposal){
+  // Not in Obsidian's types. Without it, the best-known plugin languages are used.
+  const blocks=(MarkdownPreviewRenderer as unknown as {codeBlockPostProcessors?:Record<string,unknown>}|undefined)?.codeBlockPostProcessors;
+  return addsActiveContent(edit,{parseYaml,blockLanguages:blocks?Object.keys(blocks):null});
+ }
  async applyProvisional(batch:EditBatch, signal?:AbortSignal,owner:'chat'|'mini'='chat') {
   const mini=owner==='mini';
   if (this.pendingLoadError || this.applyingEdit || this.pending.some(item => item.edit.path===batch.edit.path)) {
@@ -1488,6 +1517,8 @@ export default class Butler extends Plugin {
   // Window-owned deferred batches have no provisional writes or chat recovery records.
   if(mini&&(!batch.deferred||batch.edit.create||batch.images?.length))throw Error('Expected a deferred note edit.');
   if(!mini)this.applyingEdit = true;
+  // An open note loads and runs its content at once, so such an edit waits for Accept.
+  if(!batch.edit.create&&!batch.deferred&&this.addsActiveContent(batch.edit))batch.deferred=true;
   try {
    const stage=()=>{
     signal?.throwIfAborted();
@@ -1684,18 +1715,24 @@ export default class Butler extends Plugin {
 
  /** Pending edits follow their note (or its folder) when it is renamed or moved, so Decline still reverts the right file. */
  followPendingRename(path:string,oldPath:string){
-  let changed=false;
+  const moved:[EditBatch,EditBatch][]=[];
   const pending=this.pending.map(batch=>{
-   const from=batch.edit.path;
-   if(batch.edit.create||this.resolvingEdits.has(batch)||(from!==oldPath&&!from.startsWith(oldPath+'/')))return batch;
-   const to=path+from.slice(oldPath.length);
-   if(!this.allowedEditable(to))return batch;
-   changed=true;
-   return {...batch,edit:{...batch.edit,path:to}};
+   const {edit}=batch,to=renamedPath(edit.path,path,oldPath);
+   if(to===null||this.resolvingEdits.has(batch))return batch;
+   // A new note does not exist yet, so only the folder it goes into can move.
+   if(edit.create?edit.path===oldPath||!allowedEditablePath(to,this.prefs.excludedFolders):!this.allowedEditable(to))return batch;
+   const next={...batch,edit:{...edit,path:to}};
+   moved.push([batch,next]);
+   return next;
   });
-  if(!changed)return;
+  if(!moved.length)return;
   savePendingEdits(this.vaultStorage(),pending);
   this.pending=pending;
+  for(const [from,to] of moved){
+   const backup=this.editBackups.get(from.edit);
+   if(backup)this.editBackups.set(to.edit,backup);
+   this.view?.followRenamedEdit(from,to);
+  }
   this.view?.renderPendingEdits();
  }
 
@@ -1773,17 +1810,20 @@ function visualToolSpecs(features:{canvas:boolean;bases:boolean;excalidraw:boole
  return specs;
 }
 /** What the Bases engine reported for a base, for the model. */
-function baseReport(problems:string[],check:{errors:string[];views:string[];view:string;results:number|null;columns:string[];rows:string[][]}):string{
+function baseReport(problems:string[],check:{errors:string[];views:string[];view:string;results:number|null;columns:string[];rows:string[][];hidden?:boolean}):string{
  const lines=[''];
  if(problems.length)lines.push('Structure problems: '+problems.join('; '));
  lines.push(check.errors.length?'Bases engine errors: '+check.errors.join('; '):'Bases engine: no errors.');
  if(check.views.length)lines.push('Views: '+check.views.join(', ')+(check.view?' (shown: '+check.view+')':''));
+ if(check.hidden)lines.push('Results are not listed: this base can read other notes, and some folders are excluded in OWLA settings.');
  if(check.results!==null){
   lines.push('Results in the shown view: '+check.results+(check.rows.length<check.results?' (first '+check.rows.length+' below)':''));
   if(check.rows.length)lines.push('| '+check.columns.join(' | ')+' |',...check.rows.map(row=>'| '+row.join(' | ')+' |'));
  }
  return lines.join('\n');
 }
+/** The text of an open note. The editor behind a reading view is hidden and can hold an older version. */
+const openNoteText=(view:MarkdownView)=>view.getMode()==='preview'?view.getViewData():view.editor.getValue();
 /** Characters of the active note sent with a message; the rest is read with read_note. */
 const ACTIVE_NOTE_CHARS=20_000;
 /** The active note for the message context. A long note says how to continue and lists its headings, so the model never edits blind. */
@@ -1801,7 +1841,8 @@ function minimalReplacement(before:string,after:string){
  let start=change.start,end=change.end;
  const unique=(text:string)=>!!text&&before.indexOf(text)===before.lastIndexOf(text);
  while(!unique(before.slice(start,end))&&(start>0||end<before.length)){
-  start=start>0?before.lastIndexOf('\n',start-2)+1:0;
+  // lastIndexOf reads a negative position as 0, which would keep start at 1 for ever after a leading line break.
+  start=start>1?before.lastIndexOf('\n',start-2)+1:0;
   const next=before.indexOf('\n',end+1);
   end=end<before.length?(next<0?before.length:next+1):end;
  }
@@ -1814,13 +1855,17 @@ function minimalReplacement(before:string,after:string){
  * their exact bytes. */
 /** Where a file is after `oldPath` (the file or a folder above it) became `path`, or null when it did not move. */
 function renamedPath(from:string,path:string,oldPath:string){return from===oldPath||from.startsWith(oldPath+'/')?path+from.slice(oldPath.length):null;}
+/** How long a pass over the whole vault may hold the interface before it lets Obsidian draw. */
+const SLICE_MS=12;
 function noteText(text:string){return text.replace(/\r\n?/g,'\n');}
 class NotePicker extends FuzzySuggestModal<TFile>{constructor(app:App,private butler:Butler,private accept:(f:TFile)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a note as context…');}/** Obsidian asks for the items on every keystroke; the vault is checked once per opening (PERFORMANCE-AUDIT.md, finding 2). Attaching checks the chosen note again. */
 private items:TFile[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>this.butler.allowedNote(f.path)));}getItemText(f:TFile){return f.path;}onChooseItem(f:TFile){this.accept(f);}}
 /** Folders the assistant may read, for the [+] menu. Attaching checks the chosen folder again. */
 class FolderPicker extends FuzzySuggestModal<TFolder>{constructor(app:App,private butler:Butler,private accept:(f:TFolder)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a folder as context…');}
 private items:TFolder[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getAllFolders(false).filter(f=>this.butler.allowedVaultFile(f.path)));}getItemText(f:TFolder){return f.path;}onChooseItem(f:TFolder){this.accept(f);}}
-class ModelPicker extends FuzzySuggestModal<string>{constructor(app:App,butler:Butler,private models:string[],private accept:(m:string)=>void|Promise<void>,private current=''){super(app);butler.ownModal(this);this.setPlaceholder('Choose a model…');}getItems(){return this.current&&this.models.includes(this.current)?[this.current,...this.models.filter(m=>m!==this.current)]:this.models;}getItemText(m:string){return m;}renderSuggestion(match:FuzzyMatch<string>,el:HTMLElement){super.renderSuggestion(match,el);if(match.item!==this.current)return;el.addClass('owla-current-model');const mark=el.createSpan({cls:'owla-current-mark',attr:{'aria-label':'Current model'}});setIcon(mark,'check');}onChooseItem(m:string){void Promise.resolve(this.accept(m)).catch(e=>new Notice(friendlyError(e)));}}
+/** A model's id, with a short note when using it can cost money on top of the plan. */
+function modelLabelText(provider:ProviderId,key:string){return mayUsePaidCredits(provider,key)?key+' · '+PAID_CREDITS_NOTE:key;}
+class ModelPicker extends FuzzySuggestModal<string>{constructor(app:App,butler:Butler,private provider:ProviderId,private models:string[],private accept:(m:string)=>void|Promise<void>,private current=''){super(app);butler.ownModal(this);this.setPlaceholder('Choose a model…');}getItems(){return this.current&&this.models.includes(this.current)?[this.current,...this.models.filter(m=>m!==this.current)]:this.models;}getItemText(m:string){return modelLabelText(this.provider,m);}renderSuggestion(match:FuzzyMatch<string>,el:HTMLElement){super.renderSuggestion(match,el);if(match.item!==this.current)return;el.addClass('owla-current-model');const mark=el.createSpan({cls:'owla-current-mark',attr:{'aria-label':'Current model'}});setIcon(mark,'check');}onChooseItem(m:string){void Promise.resolve(this.accept(m)).catch(e=>new Notice(friendlyError(e)));}}
 /**
  * The one-message override (Automatic mode): a fuzzy search over every
  * compatible model and reasoning effort, filtered as the user types. Choosing
@@ -2059,7 +2104,7 @@ export class ButlerView extends ItemView {
  /** Escape closes the list for the token that starts here until the token changes. */
  private mentionDismissed:{start:number;query:string}|null=null;
  /** Vault entries for the mention list, built once per view and refreshed when the vault changes. */
- private mentionVault:{notes:string[];folders:string[]}|null=null;
+ private mentionVault:{notes:string[];folders:string[];checked:Map<string,boolean>}|null=null;
  private freshnessTimers=new Map<string,number>();
  clearMentionVault(){this.mentionVault=null;}
  get awaitingReview(){return this.butler.reviewBlocked||this.annotationDrafts.size>0||this.removalDrafts.size>0||this.pluginDrafts.size>0;}
@@ -2249,7 +2294,7 @@ export class ButlerView extends ItemView {
    finally{void release().catch(()=>{/* Resting is best effort. */});}
   }
   const prefs=this.butler.modelPrefs;
-  new ModelPicker(this.app,this.butler,models.map(m=>modelKey(provider,m)),async id=>{
+  new ModelPicker(this.app,this.butler,provider,models.map(m=>modelKey(provider,m)),async id=>{
    const model=models.find(m=>modelKey(provider,m)===id);
    if(!model||prefs.model===id)return;
    prefs.model=id;
@@ -2401,7 +2446,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
-  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.undoneCards.clear();this.clearWarmup();
+  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.historyFullShown=false;this.lastMessageAt=undefined;this.enteredCards.clear();this.undoneCards.clear();this.clearWarmup();
   this.upkeepRoute=undefined;this.leftOutFiles.clear();this.queuedMessage=undefined;this.renderQueued();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.liveChat=null;this.readNotes.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.cancelActiveQuestionCard(false);this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
@@ -2541,12 +2586,14 @@ export class ButlerView extends ItemView {
   const icon=button.createSpan({cls:'owla-change-icon',attr:{'aria-hidden':'true'}});
   setIcon(icon,folder?'folder':'file-text');
   const details=button.createSpan({cls:'owla-change-details'});
-  details.createSpan({text:path,cls:'owla-change-path'});
+  const name=details.createSpan({text:path,cls:'owla-change-path'});
   const line=details.createSpan({cls:'owla-change-line'});
   const pill=line.createSpan({cls:'owla-state-pill'});
   const state=line.createSpan({cls:'owla-change-status'});
   let undoButton:HTMLButtonElement|undefined;
   const update:ChangeCardUpdate=(label,action=activate,extra={})=>{
+   // The note was renamed: only its name changes.
+   if(extra.path){path=extra.path;name.setText(path);return;}
    const current=extra.state??cardState(label);
    row.dataset.state=current;
    pill.setText(CARD_STATE_LABEL[current]);
@@ -2591,7 +2638,11 @@ export class ButlerView extends ItemView {
  /** Marks the shown card of an accepted edit undone, by undo record. */
  private readonly undoneCards=new Map<string,()=>void>();
  private readonly archivedChanges=new WeakMap<EditBatch|RemovalReview,EditRecord>();
+ /** Edits the running reply has staged but not applied. */
+ private stagedEdits:Map<string,EditBatch>|null=null;
  private savedThrough?:ChatMessage;
+ /** Chat history is full of chats the user keeps; said once per chat, not after every reply. */
+ private historyFullShown=false;
  private lastMessageAt?:string;
  private saveCardChanges(){
   if(!this.currentChatId||!this.savedThrough||this.history.at(-1)!==this.savedThrough)return;
@@ -2606,12 +2657,21 @@ export class ButlerView extends ItemView {
   if(undo)edit.undo=undo;else delete edit.undo;
   this.saveCardChanges();
  }
+ /** A renamed note's pending edit is a new object; its card, saved record and problem stay with it. */
+ followRenamedEdit(from:EditBatch,to:EditBatch){
+  const card=this.editCards.get(from),record=this.archivedChanges.get(from),problem=this.cardProblems.get(from),summary=this.editSummaries.get(from);
+  if(card){this.editCards.set(to,card);card('',undefined,{path:to.edit.path});}
+  if(problem)this.cardProblems.set(to,problem);
+  if(summary)this.editSummaries.set(to,summary);
+  if(record){record.path=to.edit.path;this.archivedChanges.set(to,record);this.saveCardChanges();}
+ }
  private showEditCard(container:HTMLElement,batch:EditBatch,records:EditRecord[]){
   const {edit}=batch;
   const record:EditRecord={path:edit.path,status:'pending',summary:edit.reason.slice(0,400),diff:archiveDiff(editWordDiff(edit))};
   records.push(record);this.archivedChanges.set(batch,record);
-  const open=()=>void this.openChangedPath(edit.path);
-  const review=()=>new EditDiff(this.app,this.butler,batch).open();
+  const open=()=>void this.openChangedPath(record.path);
+  // Looked up when clicked: a rename replaces the pending edit.
+  const review=()=>{const current=this.butler.pendingEdits.find(item=>this.archivedChanges.get(item)===record);if(current)new EditDiff(this.app,this.butler,current).open();};
   this.editCards.set(batch,this.changeCard(container,edit.path,edit.create?'Draft · review to create':batch.deferred?'Proposed edit':'Edited · awaiting review',edit.create||batch.deferred?review:open));
   // While the edit waits for review its full card below is the one card; this row appears once it is decided.
   container.lastElementChild?.addClass?.('owla-edit-row');
@@ -2723,7 +2783,7 @@ export class ButlerView extends ItemView {
      this.setChatTitle(currentId,newTitle);
      new Notice(existing?.title===newTitle?'Chat saved locally. Attachments are saved as references only.':'Chat renamed locally.');
     }else{
-     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();
+     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();this.warnNextDropped();
      new Notice('Chat saved locally. Attachments are saved as references only.');
     }
     this.savedThrough=this.history.at(-1);
@@ -2793,14 +2853,24 @@ export class ButlerView extends ItemView {
    }catch{/* The chat keeps its first-message title. */}
   });
  }
+ /** With all 20 places taken, names the chat the next new one replaces, while it can still be kept. */
+ private warnNextDropped(){
+  const next=this.chatStore().nextDropped();
+  // With 19 kept chats it is the open one, whose title can still change.
+  if(next)new Notice('You have 20 saved chats. The next new chat deletes '+(next.id===this.currentChatId?'this one':'“'+next.title+'”')+'. Rename it to keep it.',10_000);
+ }
  /** Saves the current conversation under its automatic title, creating or updating its chat. */
  private autoSaveCurrentChat(editedFirst:boolean){
   if(!this.butler.prefs.keepChatHistory)return;
   try{
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst,this.lastMessageAt);
    this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);this.butler.cleanupChats?.();
+   if(result.isNew)this.warnNextDropped();
    if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
-  }catch(error){new Notice(friendlyError(error));}
+  }catch(error){
+   if(error instanceof ChatHistoryFullError){if(this.historyFullShown)return;this.historyFullShown=true;}
+   new Notice(friendlyError(error));
+  }
  }
  refreshModel(){
   const automaticModels=this.butler.automaticModels;
@@ -2810,6 +2880,9 @@ export class ButlerView extends ItemView {
   if(this.automaticLabel)this.automaticLabel.disabled=this.isBusy();
   if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';if(this.modelLabel){
    this.modelLabel.empty();this.modelLabel.createSpan({text:modelPrefs.model||modelLabel});
+   // A choice saved before the picker carried the note still shows it here, on hover.
+   if(mayUsePaidCredits(this.butler.activeProvider,modelPrefs.model))setTooltip(this.modelLabel,modelLabelText(this.butler.activeProvider,modelPrefs.model));
+   else this.modelLabel.removeAttribute('aria-label');
   }
   if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:this.butler.activeProvider==='gemini'&&e.description&&e.description.length<=24?e.description:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
  isBusy(){return !!this.controller;}
@@ -2942,13 +3015,13 @@ export class ButlerView extends ItemView {
    default:new Notice('This command has no action yet: /'+command.id);
   }
  }
- /** Vault notes and folders the @-mention list may offer, filtered by the vault's exclusions. */
- private mentionVaultItems(){ 
-  if(this.mentionVault)return this.mentionVault;
-  const notes=this.app.vault.getMarkdownFiles().filter(file=>this.butler.allowedNote(file.path)).map(file=>file.path);
-  const folders=this.app.vault.getAllFolders(false).filter(folder=>this.butler.allowedVaultFile(folder.path)).map(folder=>folder.path);
-  this.mentionVault={notes,folders};
-  return this.mentionVault;
+ /** Vault notes and folders for the @-mention list. Whether OWLA may offer one is checked only for the best matches, once until the vault changes. */
+ private mentionVaultItems():NonNullable<ButlerView['mentionVault']>{
+  return this.mentionVault??={
+   notes:this.app.vault.getMarkdownFiles().map(file=>file.path),
+   folders:this.app.vault.getAllFolders(false).map(folder=>folder.path),
+   checked:new Map<string,boolean>()
+  };
  }
  /** Opens the @ list for the token at the caret, or closes it when there is none. */
  private updateMention(){
@@ -2959,7 +3032,14 @@ export class ButlerView extends ItemView {
   if(this.mentionDismissed&&this.mentionDismissed.start===token.start&&this.mentionDismissed.query===token.query){this.closeMention();return;}
   this.mentionDismissed=null;
   this.mentionToken={start:token.start,end:token.end};
-  this.mentionMatches=mentionMatches(this.mentionVaultItems().notes,this.mentionVaultItems().folders,token.query,20);
+  const {notes,folders,checked}=this.mentionVaultItems();
+  this.mentionMatches=mentionMatches(notes,folders,token.query,20,({path,isFolder})=>{
+   const known=checked.get(path);
+   if(known!==undefined)return known;
+   const allowed:boolean=isFolder?this.butler.allowedVaultFile(path):this.butler.allowedNote(path);
+   checked.set(path,allowed);
+   return allowed;
+  });
   if(!this.mentionMatches.length){this.closeMention();return;}
   this.mentionActive=0;
   this.renderMention();
@@ -3195,8 +3275,48 @@ export class ButlerView extends ItemView {
   const renamed=(from:string)=>renamedPath(from,path,oldPath);
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
   this.renameRead(path,oldPath);
-  if(this.controller)this.replyRenames.push([path,oldPath]);
-  if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(open=>renamed(open)??open);
+  if(this.controller){this.replyRenames.push([path,oldPath]);this.renameStaged(path,oldPath);}
+  // Files attached to the next message, or to the waiting one, are sent by path.
+  const follow=(from:string)=>renamed(from)??from;
+  const selections=(items:SelectionItem[])=>items.map(item=>({...item,path:follow(item.path)}));
+  if(this.queuedMessage){
+   const {draft,open}=this.queuedMessage;
+   this.queuedMessage.open=open.map(follow);
+   draft.notes=draft.notes.map(follow);draft.folders=draft.folders.map(follow);draft.selections=selections(draft.selections);
+  }
+  if([...this.notes,...this.folders,...this.selections.map(item=>item.path)].some(from=>renamed(from)!==null)){
+   this.notes=new Set([...this.notes].map(follow));this.folders=new Set([...this.folders].map(follow));this.selections=selections(this.selections);
+   this.renderAttachments();
+  }
+  // A deletion can wait for a change to a note that is renamed or moved in the meantime.
+  const decisions=this.relatedReview?.decisions;
+  if(decisions)for(const [from,state] of [...decisions]){
+   const to=renamed(from);
+   if(to===null)continue;
+   decisions.delete(from);
+   // An accepted move already has its own entry under the new path.
+   if(!decisions.has(to))decisions.set(to,state);
+  }
+  for(const removal of this.removalDrafts.values())removal.requires=[...new Set(removal.requires.map(follow))];
+ }
+ /** Moves what the running reply has read and staged to the note's new name, so its edit is still applied. */
+ private renameStaged(path:string,oldPath:string){
+  for(const [from,text] of [...this.snapshots]){const to=renamedPath(from,path,oldPath);if(to!==null)this.snapshots.set(to,text);}
+  for(const [from,batch] of [...this.stagedEdits??[]]){
+   const to=renamedPath(from,path,oldPath);
+   if(to===null||batch.edit.create||!this.butler.allowedEditable(to))continue;
+   const moved={...batch,edit:{...batch.edit,path:to}};
+   this.stagedEdits?.delete(from);this.stagedEdits?.set(to,moved);
+   this.previews.drop(from);this.previews.publish(moved);
+  }
+ }
+ /** The model keeps using the name a note had when it read it. A path that still exists is left alone. */
+ private followToolPath(name:string,args:Record<string,unknown>):Record<string,unknown>{
+  if(!this.replyRenames.length||typeof args.path!=='string'||name==='propose_note'||name==='propose_deletion')return args;
+  const at=args.path.indexOf('#'),old=at<0?args.path:args.path.slice(0,at);
+  if(!old||this.app.vault.getAbstractFileByPath(old))return args;
+  const path=this.replyRenames.reduce((current,[to,from])=>renamedPath(current,to,from)??current,old);
+  return path===old?args:{...args,path:path+(at<0?'':args.path.slice(at))};
  }
  /** The session still holds the text under the old name. No digest matches '', so the model also hears the new name. */
  private renameRead(path:string,oldPath:string){
@@ -3451,6 +3571,10 @@ export class ButlerView extends ItemView {
   * the same drawing rendered two and three times in one reply).
   */
  private pictureCache=new Map<string,{text:string;imageUrl:string}>();
+ /** Checks a base with Obsidian's engine; rows of excluded notes never reach the assistant. */
+ private checkBase(file:TFile|null,text:string){
+  return inspectBase(this.app,file,text,parseYaml,path=>allowedPath(path,this.butler.prefs.excludedFolders,null),!!this.butler.prefs.excludedFolders.trim());
+ }
  private rememberPicture(key:string,picture:{text:string;imageUrl:string}){
   // A handful per reply; each holds a full image data URL.
   if(this.pictureCache.size>=6){const oldest=this.pictureCache.keys().next().value;if(oldest!==undefined)this.pictureCache.delete(oldest);}
@@ -3476,7 +3600,7 @@ export class ButlerView extends ItemView {
  }
  private async tool(name:string,value:unknown,log:HTMLElement,batches?:Map<string,EditBatch>,organization?:OrganizationDraft,sourcePath='',questions?:AskRecord[],cardHost?:HTMLElement,callSignal?:AbortSignal):Promise<ToolOutput>{
   if(!this.offeredToolNames?.has(name))throw Error('This tool is not available in this mode.');
-  const args=record(value),p=this.butler.prefs,epoch=this.attachmentEpoch;
+  const args=this.followToolPath(name,record(value)),p=this.butler.prefs,epoch=this.attachmentEpoch;
   if(name==='ask_user_questions'){
    const decoded=decodeQuestions(args);
    const signal=this.controller?.signal;
@@ -3484,8 +3608,7 @@ export class ButlerView extends ItemView {
     return JSON.stringify({cancelled:true} satisfies AskResult);
    }
    this.cancelActiveQuestionCard(false);
-   // While a reply runs its activity log is out of the document, so send() passes the visible card area.
-   const host=cardHost??log.closest?.('.owla-assistant')?.querySelector<HTMLElement>('.owla-tool-cards')??log;
+   const host=toolCardHost(log,cardHost);
    const result=await new Promise<AskResult>(resolve=>{
     let settled=false;
     const holder:{card:QuestionCard|null}={card:null};
@@ -3531,11 +3654,16 @@ export class ButlerView extends ItemView {
    return JSON.stringify(result);
   }
   if(name==='query_vault_graph'){
-   const source=this.graphSource();
+   const source=this.graphSource(),query=decodeGraphQuery(args),signal=this.controller?.signal;
+   if(!query.path){
+    // A report covers every note. One pass over 10,000 notes froze Obsidian for 140 to 170 ms, so the checks are sliced.
+    const allowed=await this.butler.allowedNotes(source.notes(),()=>epoch!==this.attachmentEpoch||!!signal?.aborted);
+    source.allowed=path=>allowed.has(path);
+   }
    // The per-note allowed() checks are statSync+realpath; the pass cache makes
    // repeated graph queries in one turn ~1 ms instead of ~70-140 ms at 5k notes
    // (performance audit 4). queryGraph is synchronous: the intended bounded pass.
-   return this.butler.withPathCheckCache(()=>JSON.stringify(queryGraph(source,decodeGraphQuery(args))));
+   return this.butler.withPathCheckCache(()=>JSON.stringify(queryGraph(source,query)));
   }
   if(name==='list_vault_paths'){
    const {folder='',offset=0}=args;
@@ -3628,8 +3756,8 @@ export class ButlerView extends ItemView {
    const pending=this.annotationDrafts.get(source);
    const comments=[...(pending?.comments??[]),comment];
    pending?.card.remove();
-   const reply=log.closest('.owla-assistant');
-   const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card owla-enter');
+   const reply=(cardHost??log).closest('.owla-assistant');
+   const card=toolCardHost(log,cardHost).createDiv('owla-edit-card owla-enter');
    this.annotationDrafts.set(source,{comments,card});
    card.createEl('p',{text:'PDF comments · '+source+'\n'+comments.map(item=>'Page '+item.page+' · '+item.text).join('\n')});
    const review=card.createEl('button',{text:'Review annotated copy…'});
@@ -3649,25 +3777,31 @@ export class ButlerView extends ItemView {
    let scope=folder?this.butler.resolvedVaultFolder(folder):null;
    if(folder&&(!this.butler.allowedVaultFile(folder)||!scope))throw Error('Choose an allowed vault folder.');
    const prefix=scope?scope.path+'/':'';
-   const found:{path:string;score:number}[]=[];
+   const found:{path:string;score:number;order:number}[]=[];
    const scanned=new Map<string,string>(),tooLarge:string[]=[];
-   const files=this.butler.withPathCheckCache(()=>this.app.vault.getMarkdownFiles().filter(f=>(!prefix||f.path.startsWith(prefix))&&this.butler.allowedNote(f.path)));
+   const files=this.app.vault.getMarkdownFiles().filter(f=>!prefix||f.path.startsWith(prefix));
    const openText=new Map<string,string>();
-   for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,view.editor.getValue());}
-   const queue=files.slice();
+   for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,openNoteText(view));}
+   const signal=this.controller?.signal,stopped=()=>epoch!==this.attachmentEpoch||!!signal?.aborted;
+   // Obsidian answers cached reads without ever letting go of the interface, so the scan pauses by itself:
+   // one search over 10,000 notes froze Obsidian for 0.3 s, and longer with more or longer notes.
+   let next=0,until=performance.now()+SLICE_MS,pause:Promise<void>|null=null;
    const worker=async()=>{
-    while(queue.length){
-     if(this.controller?.signal.aborted)throw Error('Stopped.');
-     const file=queue.shift()!;
+    while(next<files.length){
+     if(performance.now()>until)await (pause??=defaultYield().then(()=>{pause=null;until=performance.now()+SLICE_MS;}));
+     if(stopped())throw Error('Stopped.');
+     const order=next++,file=files[order];
+     if(!file||!this.butler.allowedNote(file.path))continue;
      if(file.stat.size>250000){if(!isExcalidrawPath(file.path))tooLarge.push(file.path);continue;}
      const text=noteText(openText.has(file.path)?openText.get(file.path)!:await this.app.vault.cachedRead(file));
      const score=searchScore(file.path,text,query);
-     if(score>0){found.push({path:file.path,score});scanned.set(file.path,text);}
+     if(score>0){found.push({path:file.path,score,order});scanned.set(file.path,text);}
     }
    };
    await Promise.all(Array.from({length:Math.min(8,files.length)},()=>worker()));
-   // Sort once after the scan, not per match (tools audit R4).
-   found.sort((a,b)=>b.score-a.score);found.splice(5);
+   if(stopped())throw Error('Stopped.');
+   // Sort once after the scan, not per match (tools audit R4). Equal scores keep the vault's order, whichever read finished first.
+   found.sort((a,b)=>b.score-a.score||a.order-b.order);found.splice(5);
    // The top two reuse the scanned text instead of a second full read; the
    // snapshot side effect of read_note is preserved so propose_edit still works.
    // A staged note keeps going through read_note (its preview is the source).
@@ -3702,27 +3836,29 @@ export class ButlerView extends ItemView {
    if(!pending)this.addVaultSource('Read '+kind+': '+path,path);
    log.createDiv({text:(pending?'Read staged preview of ':'Read ')+path,cls:'owla-activity'});
    if(kind==='canvas'){
-    const summary=summarizeCanvas(parseCanvas(text)),body=label+noteChunk(summary,offset,next=>({path,offset:next}));
+    const summary=summarizeCanvas(parseCanvas(text)),body=label+noteChunk(summary,offset,next=>({path,offset:next}),undefined,name);
     if(!visual)return body;
     if(!p.visualScreenshots)return body+'\n[Canvas pictures are turned off in OWLA settings (Background screenshots). Work from the text above.]';
     if(!file)return body+'\n[A new canvas has no picture until it is created.]';
-    const cached=this.pictureCache.get(pictureKey('canvas',path,text));
+    const cached=this.pictureCache.get(pictureKey('canvas',path,p.excludedFolders+'\n'+text));
     if(cached){log.createDiv({text:'Reused the picture of '+path,cls:'owla-activity'});return {text:body+cached.text,imageUrl:cached.imageUrl};}
     log.createDiv({text:'Took a background screenshot of '+path+(pending?' (staged version)':''),cls:'owla-activity'});
-    const shot=await captureCanvas(this.app,file,pending?text:undefined);
+    const saved=parseCanvas(await this.app.vault.read(file)),allowed=(target:string)=>allowedPath(target,p.excludedFolders,null);
+    const excluded=p.excludedFolders.trim()?this.app.vault.getFiles().map(item=>item.path).filter(target=>!allowed(target)):[];
+    const shot=await captureCanvas(this.app,file,JSON.stringify(canvasForPicture(parseCanvas(text),saved,allowed)),excluded);
     const canvasOcr=ocrSection(await ocrImageDataUrl(shot.imageUrl,this.butler.vaultStorage()));
     const picture={text:'\n[Picture: the canvas as Obsidian draws it'+(pending?', with the staged changes':'')+'.]'+canvasOcr,imageUrl:shot.imageUrl};
-    this.rememberPicture(pictureKey('canvas',path,text),picture);
+    this.rememberPicture(pictureKey('canvas',path,p.excludedFolders+'\n'+text),picture);
     return {text:body+picture.text,imageUrl:picture.imageUrl};
    }
    if(kind==='base'){
     const data=parseBase(text,parseYaml),problems=baseProblems(data);
     log.createDiv({text:'Checked '+path+' with Obsidian’s Bases engine',cls:'owla-activity'});
-    const check=await inspectBase(this.app,pending?.edit.create?null:file,text);
-    return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}));
+    const check=await this.checkBase(pending?.edit.create?null:file,text);
+    return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}),undefined,name);
    }
    const drawing=parseExcalidraw(text,excalidrawDecoder());
-   const body=label+noteChunk(summarizeExcalidraw(drawing),offset,next=>({path,offset:next}));
+   const body=label+noteChunk(summarizeExcalidraw(drawing),offset,next=>({path,offset:next}),undefined,name);
    if(!visual)return body;
    // A scene beyond the render limit stays text-only so huge drawings never
    // chew minutes of render time; the message names the bulk alternatives.
@@ -3763,7 +3899,7 @@ export class ButlerView extends ItemView {
     const problems=baseProblems(parseBase(after,parseYaml));
     if(problems.length)throw Error('The base is invalid: '+problems.slice(0,8).join('; ')+'. Fix it and propose again.');
     log.createDiv({text:'Checked the proposed base with Obsidian’s Bases engine',cls:'owla-activity'});
-    const check=await inspectBase(this.app,create?null:this.app.vault.getFileByPath(path),after);
+    const check=await this.checkBase(create?null:this.app.vault.getFileByPath(path),after);
     if(check.errors.length)throw Error('Obsidian’s Bases engine reports: '+check.errors.slice(0,6).join('; ')+'. Fix it and propose again.');
     note=baseReport([],check);
    }else{
@@ -3879,7 +4015,7 @@ export class ButlerView extends ItemView {
    // The same copy is built again at export time from the note as it is then.
    const copy=prepareExportCopy({text,basename:file.basename,options,breaksBefore:breaksBefore as string[],sizeOf:await this.exportImageSizes(file,text)});
    if(copy.unknownHeadings.length)throw Error('No heading '+copy.unknownHeadings.map(title=>JSON.stringify(title)).join(', ')+' in this note. Use the exact heading titles in breaksBefore.');
-   this.stagePdfExport(log,file,options,output,copy,breaksBefore as string[]);
+   this.stagePdfExport(log,file,options,output,copy,breaksBefore as string[],cardHost);
    log.createDiv({text:'Prepared a PDF export of '+file.path,cls:'owla-activity'});
    const staged=batches?.has(file.path)?' The note has changes staged in this reply: the user accepts or declines them before exporting, so the PDF shows the kept version.':'';
    return 'PDF export of '+file.path+' is ready for the user to confirm in chat after this reply; nothing is written before that. Output: '+target+' ('+options.pageSize+(options.landscape?' landscape':'')+', margin '+options.margin+', '+options.downscalePercent+'%'+(options.includeName?', file name as title':'')+').'+staged
@@ -4005,10 +4141,9 @@ export class ButlerView extends ItemView {
   try{const vault=this.app.vault as unknown as {getConfig?:(key:string)=>unknown};const value=vault.getConfig?.('pdfExportSettings');return value&&typeof value==='object'?value as Record<string,unknown>:undefined;}catch{return undefined;}
  }
  /** A chat card offering the export. Nothing is written until the user confirms it. */
- private stagePdfExport(log:HTMLElement,file:TFile,options:PdfExportOptions,requested:string|undefined,copy:ExportCopy,breaksBefore:string[]){
+ private stagePdfExport(log:HTMLElement,file:TFile,options:PdfExportOptions,requested:string|undefined,copy:ExportCopy,breaksBefore:string[],cardHost?:HTMLElement){
   this.pdfExportDrafts.get(file.path)?.remove();
-  const reply=log.closest('.owla-assistant');
-  const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card owla-enter');
+  const card=toolCardHost(log,cardHost).createDiv('owla-edit-card owla-enter');
   this.pdfExportDrafts.set(file.path,card);
   card.createEl('p',{text:'Export to PDF · '+file.path});
   card.createEl('p',{text:options.pageSize+(options.landscape?' landscape':'')+' · margin '+options.margin+' · '+options.downscalePercent+'%'+(copy.changes.length?' · layout fixed in a temporary copy, the note is not changed':'')+(copy.remaining.length?' · estimated layout: '+copy.remaining.length+' possible problem'+(copy.remaining.length===1?'':'s'):'')});
@@ -4604,6 +4739,7 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
+   if(batch.deferred&&!edit.create&&this.butler.addsActiveContent(edit))card.createEl('p',{text:'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
    const {accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
@@ -4847,7 +4983,7 @@ export class ButlerView extends ItemView {
    this.noteSuggestionTimer=undefined;
    const cached=this.noteSuggestionCache.get(file.path);
    if(cached?.mtime===file.stat.mtime){this.renderNoteSuggestions(cached.prompts);return;}
-   const {instructions,text}=noteSuggestionPrompt(file.basename,view.editor.getValue());
+   const {instructions,text}=noteSuggestionPrompt(file.basename,openNoteText(view));
    const controller=new AbortController();
    this.noteSuggestionAbort=controller;
    void this.butler.assist.run('noteSuggestions',{instructions,text:boundedText(text,false),maxChars:500,signal:controller.signal}).then(result=>{
@@ -5030,6 +5166,7 @@ export class ButlerView extends ItemView {
  // one was out of usage, signed out or not running.
  if(override?.provider&&override.provider!==provider){provider=override.provider;bridge=this.butler.bridgeFor(provider);}
  const batches = new Map<string,EditBatch>();
+ this.stagedEdits=batches;
  const organization:OrganizationDraft={};
  let toolQueue:Promise<unknown>=Promise.resolve();
  const toolGuard=new ToolGuard();
@@ -5113,7 +5250,7 @@ export class ButlerView extends ItemView {
  };
  const failTool=(block:ToolCallBlock,error:unknown)=>{
   block.details.open=false;
-  block.content.createDiv({text:'Failed: '+friendlyError(error),cls:'owla-tool-output'});
+  block.content.createDiv({text:'Failed: '+toolErrorText(error),cls:'owla-tool-output'});
  };
  /** Collapses the live activity, keeps plain notes, and groups tool calls by name. */
  const finalizeActivity=(thoughtMs:number)=>{
@@ -5138,7 +5275,7 @@ export class ButlerView extends ItemView {
   summary.setText('Sources & activity');
   disclosure.open=false;
  };
- this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();this.replyRenames=[];if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
+ this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();this.replyRenames=[];if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),silence=new ReplySilence(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0,silence.ms())),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
 const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
 const win=content.ownerDocument?.defaultView;
 let frame:number|undefined,lastPaint=0,deadline=0,finish: (()=>void)|undefined;
@@ -5431,13 +5568,15 @@ const settleReply=async(markdown:string)=>{
   this.automaticLabel.setText('Selecting model and reasoning effort…');
   this.status.setText('Selecting locally…');
   let needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage||pdfSelectionImages.length);
-  const selectable=bridge.selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+  const available=bridge.selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+  // When every model Automatic may use was refused this session, it tries them again instead of moving to one that costs extra.
+  const selectable=currentModels(provider,available).length?available:bridge.selectableModels;
   let candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
-  if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
+  if(!candidates.length)candidates=routingModels(currentModels(provider,selectable),needsImg);
   if(!candidates.length&&dropPdfSelectionImages()){
    needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
    candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
-   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
+   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable),needsImg);
   }
   context=this.trimSelectionsForWindow(selected,routingContext,candidates,context,activity,attachedStart);
   if(keepPdfSelectionImages())needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
@@ -5445,7 +5584,7 @@ const settleReply=async(markdown:string)=>{
   if(!candidates.length&&dropPdfSelectionImages()){
    needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
    candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
-   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
+   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable),needsImg);
    candidates=routingModels(candidates,needsImg,routingContext.estimatedTokens);
   }
   if(!candidates.length)throw Error('No model context window fits this request after trimming. Remove attachments or shorten the conversation.');
@@ -5490,6 +5629,28 @@ const settleReply=async(markdown:string)=>{
  let toolsUsed=false;
  let turnStartMs=Date.now();
  const isAutoTurn=choosesProvider||(automatic&&!override);
+ // A short but complete reply is kept while a stronger model tries, and shown when that attempt fails.
+ let thin:{result:ProviderRunResult;provider:ProviderId;route:NonNullable<typeof route>;upkeepRoute:AutoRoute|undefined}|undefined;
+ let thinKept=false;
+ const keepThinReply=async()=>{
+  if(!thin?.result.text.trim()||signal.aborted||toolsUsed)return false;
+  if(thin.provider!==provider){
+   await releaseReply();
+   provider=thin.provider;bridge=this.butler.bridgeFor(provider);
+   releaseReply=bridge.hold();this.releaseReply=releaseReply;
+  }
+  ({result,route}=thin);thinKept=true;
+  if(upkeep)this.upkeepRoute=thin.upkeepRoute;
+  if(choosesProvider)this.butler.autoProvider=provider;
+  this.automaticLabel.setText('Auto · '+(choosesProvider?this.butler.providerName(provider)+' · ':'')+route.model+' · '+route.effort);
+  this.lastAutomaticRoute=route;
+  cancelReveal();
+  text='';firstTextAt=null;
+  this.previews.clear();
+  stream.empty();
+  activity.createDiv({text:'The stronger model failed · keeping the first reply from '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
+  return true;
+ };
  while(true){
   const chatInstructions=prefixToolNames(baseInstructions,provider),attemptReferences=prefixToolNames(turnReferences.join('\n'),provider);
   const attemptInstructions=chatInstructions+(attemptReferences?'\n'+attemptReferences:'');
@@ -5512,8 +5673,9 @@ const settleReply=async(markdown:string)=>{
     throw Error('The previous attachments exceed this model’s context window. Choose a model with a larger context window.');
    }
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
-    toolsUsed=true;
+   silence.sign();
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,signal,onText:delta=>{silence.sign();text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{silence.sign();if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
+    toolsUsed=true;silence.toolStarted();
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
      if(callSignal?.aborted)throw Error('The provider cancelled this tool call.');
@@ -5544,7 +5706,7 @@ const settleReply=async(markdown:string)=>{
       throw error;
      }
     });
-    toolQueue=operation.catch(()=>{});
+    toolQueue=operation.catch(()=>{}).finally(()=>silence.toolEnded());
     return operation;
    }});
    // A follow-up can be a one-word clarification. Its length alone should
@@ -5569,6 +5731,7 @@ const settleReply=async(markdown:string)=>{
      :await this.pickRetryRoute({provider,route:route,choosesProvider,offers:autoOffers,task:autoTask,candidates:autoCandidates,home:autoHome,needsImage:needsImg,estimatedTokens:routingContext.estimatedTokens,context:routingContext,failed:failedRoutes,specs,signal});
     if(escalated){
      qualityEscalations++;
+     thin??={result,provider,route,upkeepRoute:this.upkeepRoute};
      if(escalated.provider!==provider){
       await releaseReply();
       const previous=this.butler.providerName(provider);
@@ -5591,7 +5754,7 @@ const settleReply=async(markdown:string)=>{
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
      if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
-     catch{signal.throwIfAborted();break;}
+     catch{signal.throwIfAborted();await keepThinReply();break;}
      signal.throwIfAborted();
      continue;
     }
@@ -5627,7 +5790,10 @@ const settleReply=async(markdown:string)=>{
    if(retryable){
     next=await this.pickRetryRoute({provider,route:route,choosesProvider,offers:autoOffers,task:autoTask,candidates:autoCandidates,home:autoHome,needsImage:!!(inputImages.length||this.pdfAttachments.size||visual.needsImage||pdfSelectionImages.length),estimatedTokens:routingContext.estimatedTokens,context:routingContext,failed:failedRoutes,specs,signal});
    }
-   if(!next)throw error;
+   if(!next){
+    if(nothingUsable&&await keepThinReply())break;
+    throw error;
+   }
    autoAttempts++;
    if(next.provider!==provider){
     await releaseReply();
@@ -5651,13 +5817,16 @@ const settleReply=async(markdown:string)=>{
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
    if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
-   catch{signal.throwIfAborted();throw error;}
+   catch{signal.throwIfAborted();if(await keepThinReply())break;throw error;}
    signal.throwIfAborted();
   }
  }
+ if(!result)throw Error('The provider returned no reply.');
+ const webSources=result.sources;
  this.previews.clear();
  const turnLatencyMs=Math.max(0,Date.now()-turnStartMs);
- if(isAutoTurn){
+ // A kept thin reply was already recorded against its model.
+ if(isAutoTurn&&!thinKept){
   const outcomeKind=autoTask?.kind??heuristicTaskClass(prompt,routingContext,true)?.kind??'lookup';
   this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{
    provider,
@@ -5680,6 +5849,8 @@ const settleReply=async(markdown:string)=>{
  this.butler.recordExhaustion(provider);
  const switched=this.butler.applyFallback();
  let reviewStatus='';
+ // From here on each edit is applied and followed as a pending edit.
+ this.stagedEdits=null;
  const errors:string[]=[];
  const removals=organization.removals??[];
  const movePaths=organization.review?.moves.flatMap(move=>[move.from,move.to])??[];
@@ -5761,7 +5932,7 @@ const settleReply=async(markdown:string)=>{
  disclosure.open=false;
  summary.setText('Sources & activity');
  for(const source of this.turnSources)this.renderTurnSource(disclosure,source);
- for(const source of result.sources)disclosure.createEl('a',{text:source.title,attr:{href:source.url,target:'_blank',rel:'noopener noreferrer'}});
+ for(const source of webSources)disclosure.createEl('a',{text:source.title,attr:{href:source.url,target:'_blank',rel:'noopener noreferrer'}});
  if(isAutoTurn&&this.butler.prefs.showRoutingDetails){
   const latestDecision=getRoutingDecisions().at(-1);
   if(latestDecision)renderRoutingDetails(disclosure,latestDecision,true);
@@ -5770,7 +5941,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session&&!thinKept?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}
@@ -5781,7 +5952,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   actions.createEl('button',{text:captured.start===captured.end?'Insert at cursor…':'Replace selection…'}).onclick =
    () => void this.applyReplyAction(() => insertion(captured.path,captured.text,text,captured.start,captured.end),changes,assistantEntry);
   actions.createEl('button',{text:'Append to note…'}).onclick =
-   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append Codex response',this.butler.prefs.excludedFolders),changes,assistantEntry);
+   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append reply',this.butler.prefs.excludedFolders),changes,assistantEntry);
  }
  this.status.setText('');
  if(switched)this.switchNotice(content,switched);
@@ -5877,8 +6048,8 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   const state=this.butler.recordExhaustion(provider);
   if(!state.exhausted){
    // The full selectable list, not only the curated six, so a run of refusals
-   // can still reach a model that works.
-   const current=this.butler.bridgeFor(provider).selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+   // can still reach a model that works, except one that can cost extra.
+   const current=this.butler.bridgeFor(provider).selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m))&&!mayUsePaidCredits(provider,modelKey(provider,m)));
    const pool=routingModels(current,needsImage,opts.estimatedTokens);
    const filtered=pool.filter((model,index)=>!failedKey(provider,modelKey(provider,model))&&pool.findIndex(other=>other.id===model.id)===index);
    if(!filtered.length)return null;
@@ -6068,7 +6239,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   if(tab!=='general'&&tab!=='automatic')this.usageRefreshers.get(tab)?.();
  }
  private privacyText(){
-  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, or Anthropic through Claude Code. Apple’s on-device model chooses which, on this Mac. Suggested edits are applied provisionally for you to accept or decline.';
+  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, Anthropic through Claude Code, or Apple through Siri AI. OWLA chooses which on this Mac, with its built-in router or Apple’s on-device model. Suggested edits are applied provisionally for you to accept or decline.';
   const provider=this.butler.prefs.provider;
   return provider==='claude'
   ?'Use your existing Claude Code login. Selected note context and attachments are processed by Anthropic under your Claude plan. Suggested edits are applied provisionally for you to accept or decline.'
@@ -6269,7 +6440,7 @@ class ButlerSettingsTab extends PluginSettingTab {
      button.setButtonText(prefs.smartAssistModel||'Choose model').onClick(async()=>{
       try{
        if(!models().length)await this.butler.connect({provider:chosen,automatic:true});
-       new ModelPicker(this.app,this.butler,models().map(m=>modelKey(chosen,m)),async id=>{
+       new ModelPicker(this.app,this.butler,chosen,models().map(m=>modelKey(chosen,m)),async id=>{
         if(prefs.smartAssistProvider!==chosen)return;
         prefs.smartAssistModel=id;prefs.smartAssistEffort='';await save();
        }).open();
@@ -6548,7 +6719,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   }),
   this.usageSection('siri','Siri AI usage limits','Private Cloud Compute quota reported by fm quota-usage for your Apple Account. The on-device model has no usage limit.'),
   ...this.assistSettings(),
-  {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt and attachment names. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{
+  {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt, the headings of the open note, recent chat topics and the kinds of files you attached. Clear requests are settled by OWLA’s built-in router. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{
    setting.settingEl.addClass('owla-wrap-controls');
    const available=hasFoundationModelsCLI();
    if(!available)setting.descEl.createDiv({text:'The Foundation Models CLI is unavailable on this Mac.'});

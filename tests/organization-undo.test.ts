@@ -90,10 +90,9 @@ test('undo removes the empty created folder when the system trash refuses it',as
   const done=await v.accept([{from:'Inbox/a.md',to:'Topics/a.md'}]);
   // Obsidian 1.15.1 and later resolve to false and leave the folder in place.
   v.org.app.fileManager.trashFile=async()=>false;
-  const removed:unknown[]=[];
-  v.org.app.vault.adapter={rmdir:async(path:string,recursive:boolean)=>{removed.push([path,recursive]);rmdirSync(join(v.base,path));}};
+  // The real adapter's rmdir(path,false) rejects even an empty folder.
+  v.org.app.vault.adapter={rmdir:async()=>{throw Error('Path is a directory: rm returned EISDIR');}};
   assert.deepEqual(await v.org.undo(done),[]);
-  assert.deepEqual(removed,[['Topics',false]]);
   assert.equal(v.exists('Topics'),false);
  }finally{v.cleanup();}
 });

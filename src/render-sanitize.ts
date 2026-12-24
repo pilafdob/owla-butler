@@ -63,6 +63,27 @@ export function diagramCanFetch(source:string):boolean{
  return /\b(?:style|classDef|linkStyle)\b[^\n]*\\/.test(source);
 }
 
+/** Base views that only write text. Any other view type may load something, such as a map. */
+const PLAIN_BASE_VIEWS=new Set(['table','list','cards']);
+/**
+ * Whether a base block could load a file or web address when it is drawn: a
+ * formula can build an address from note names and properties, and a cards view
+ * can show it as a cover (`image:`). Such a base is shown as code instead.
+ * Doubtful cases, such as a backslash that can spell a name another way or a
+ * base that cannot be read, count as loading.
+ */
+export function baseCanFetch(source:string,parse:(text:string)=>unknown):boolean{
+ if(/image|html/i.test(source)||HIDING_ESCAPE.test(source))return true;
+ try{
+  const base=parse(source);
+  if(base===null||base===undefined)return false;
+  if(typeof base!=='object'||Array.isArray(base))return true;
+  const views=(base as {views?:unknown}).views;
+  if(views===undefined||views===null)return false;
+  return !Array.isArray(views)||!views.every(view=>PLAIN_BASE_VIEWS.has(String((view as {type?:unknown}|null)?.type)));
+ }catch{return true;}
+}
+
 /** Inside a Mermaid diagram or MathJax output, which Obsidian renders itself. */
 function inTrustedRenderer(el:SanitizableElement):boolean{
  for(let current:SanitizableElement|null=el;current;current=current.parentElement){

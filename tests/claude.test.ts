@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {claudeArguments,webSources,decodeClaudeModels,friendlyClaudeError,imageBlock,supportedClaudeVersion,toolContent,CLAUDE_NO_EFFORT,CLAUDE_TOOL_PREFIX} from '../src/claude';
+import {claudeArguments,claudeUpdateHint,webSources,decodeClaudeModels,friendlyClaudeError,imageBlock,supportedClaudeVersion,toolContent,CLAUDE_NO_EFFORT,CLAUDE_TOOL_PREFIX} from '../src/claude';
 import {decodeClaudeRateLimit,usageWindows} from '../src/usage';
 import {claudeExhaustion,describeProviders} from '../src/exhaustion';
 import {prefixToolNames,toolName} from '../src/provider';
@@ -23,6 +23,14 @@ test('Claude Code version check requires the verified stream-json protocol',()=>
  assert.equal(supportedClaudeVersion('2.1.321 (Claude Code)'),false);
  assert.equal(supportedClaudeVersion('1.0.99'),false);
  assert.equal(supportedClaudeVersion('unknown'),false);
+});
+
+test('an older supported Claude Code still connects and only gets an update hint',()=>{
+ for(const old of ['2.1.322 (Claude Code)','2.1.352 (Claude Code)','2.1.353']){
+  assert.equal(supportedClaudeVersion(old),true,old);
+  assert.equal(claudeUpdateHint(old),' · update to 2.1.354 recommended',old);
+ }
+ for(const current of ['2.1.354 (Claude Code)','2.1.1000','2.2.0','3.0.0'])assert.equal(claudeUpdateHint(current),'',current);
 });
 
 test('the Claude model catalogue drops the default alias and keeps real effort levels',()=>{

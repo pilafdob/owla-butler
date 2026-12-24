@@ -2,14 +2,41 @@
 
 ## 5.0.0
 
-A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. This entry is the detailed record of everything on `5.0.0-RC` compared with `main`, written from the code at RC commit `8a3ad64`. It is meant to be mined for marketing copy: every measured number is listed once, in "Measured figures", with its test conditions.
+A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
-**Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
+### Since 5.0.0-dev.5
+
+- **Security: a base in a chat reply** that could load a web address is shown as code, as such diagrams already are.
+- **Security: canvas pictures and base checks** load nothing before you accept a change, and leave excluded files out. In a picture, lists such as bases and searches are blank while a folder is excluded.
+- **Chat replies stay inside OWLA.** Other plugins no longer process them. **Visible change:** blocks and inline queries of plugins such as Dataview appear as plain code in the chat. Text, tables, code, math, diagrams, callouts and ordinary bases look as before, and notes are not affected.
+- **Notes open in reading view:** edits are now shown and saved. Before, an accepted edit stayed in the hidden editor and never reached the note.
+- **Edits with web content or plugin code wait for Accept.** An edit that adds a web image, HTML, a block or query of a plugin, or a template is written only when you accept it, because an open note loads or runs it at once. Its card says that it is not in the note yet. All other edits still appear in the note right away.
+- **Large vaults:** a vault search, a link or tag report and the daily upkeep check no longer hold up Obsidian while they run. In a generated vault of 10,000 notes the longest pause during a search went from about 0.35 s to 0.03 s; the search itself takes as long as before and finds the same notes. The first `@` in the composer opens its list after about 0.03 s instead of 0.2 s, because OWLA checks only the suggestions it shows. Stop now ends a running search at once. Notes with the same search score always come in the same order.
+- **Claude Fable and paid credits:** Claude Code can bill Fable as paid usage credits without asking, depending on your plan. Automatic mode no longer picks it, including on a retry, and the model lists mark it "may use paid credits". You can still choose it yourself.
+- **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
+- **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
+- **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
+- **Full chat history:** OWLA 4 allowed 20 manually saved chats. With all 20 taken, 5.0 showed an error after every reply. It now says once per chat that the chat is not being saved and why. Your saved chats are still never dropped.
+- **Before a saved chat is dropped:** with 20 saved chats, a notice names the auto-saved chat that the next new one deletes, so you can rename it to keep it.
+- **Silent provider:** when a reply shows nothing new for three minutes, its status line says so. Nothing is stopped automatically.
+- **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
+- **Renaming a note during a reply** no longer loses the edit the assistant prepared for it. Before, the reply ended with "This file is excluded from OWLA Butler".
+- **Automatic model choice:** when every plan is nearly used up, OWLA picks the model that fits the task instead of the most expensive one. Models marked `:free` are no longer merged into one. If OWLA asks a stronger model because a reply was short and that model fails, the short reply is kept.
+- **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
+- **Replies in several parts:** text before and after a tool call no longer runs together in one word, and accented letters split between two chunks of command output stay intact.
+- **Translate** now turns French, Spanish and other languages into German. Before, it could treat them as German and translate them into English. One or two words can still be read as the wrong language.
+- **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
+- **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
+- **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
+- **Image search** lists Wikimedia Commons results by relevance instead of by page number.
+- **Two slash commands in a row**, such as `/a /b`, are both expanded.
+- **PDF comments and PDF exports are visible again.** The card with **Review annotated copy…** or **Export PDF…** was hidden inside the folded **Sources & activity**. For a PDF comment the chat also refused new messages until that hidden card was answered.
+- **New bases** can be proposed again on Obsidian 1.16.
+- **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
+- **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
 
 ### Since 5.0.0-dev.4
 
-- **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
-- **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undo then still knows that the image is OWLA's, so it can be removed on a retry, and an empty folder OWLA created is removed directly instead of being left behind.
 - **Security: replies can no longer load anything from the web by being shown.** HTML in a reply (an image, video or SVG image) and an image inside a Mermaid diagram contacted their web address before OWLA removed them, and on Obsidian 1.16 an `<iframe>` stayed in the chat as a live web page. A note with hidden instructions could have used that to send text out. Replies are now cleaned in a document that cannot load anything, in the chat and in Quick Action windows. A diagram that could load a file is shown as code; other diagrams are drawn as before.
 - **Undo after a restart.** An accepted edit can still be undone after you start a new chat or restart Obsidian: with **Undo** on its card in the reopened chat, or with `/undo`, which names the note and asks first. OWLA checks the note before it writes. If you changed the note since, it says so and puts back only the edited passage; if it cannot find that passage exactly once, or the file is a canvas, base or drawing that changed, it refuses. This covers the edits still among the 20 recovery snapshots (5 MB per vault) and edits accepted from this version on. New notes, moves, deletions and notes renamed since the edit are not covered.
 - **Open file card:** the composer shows the open note, canvas, base or drawing that goes with the next message. Its × leaves the file out of this chat's messages and note suggestions. It stays out until a new chat, or until **+ → Include … again** or **Add note** brings it back. The assistant can still read it through vault search.
@@ -94,7 +121,7 @@ Pull requests #63 to #68 on `5.0.0-RC`.
 - **Out of date** detection is faster; pending edits follow renamed notes and declining an edit to a deleted note works.
 - **Edit summaries.** A one-line Smart Assist summary below the buttons, grounded in the real before/after change; an answer that names things outside the change is dropped. It arrives below the buttons, so it never moves Accept and Decline.
 - **Risky edit warning.** Deterministic fixed rules, no model: empties the note, removes at least 400 characters and over 40%, removes or empties frontmatter or its properties, removes headings (renames excluded), removes links, rewrites the whole note (under 10% of lines kept in notes of 10 lines or more). At most four reasons per card. Skipped for Excalidraw.
-- **Live edit previews.** While a reply runs, proposed Markdown edits show as a preview in the editor (added and removed lines, staggered 60 ms), up to 200,000 characters. Nothing is written until you accept. One card per edit: the reply's row is hidden while the review card shows it.
+- **Live edit previews.** While a reply runs, proposed Markdown edits show as a preview in the editor (added and removed lines, staggered 60 ms), up to 200,000 characters. The preview writes nothing. When the reply ends, edits to existing notes are applied provisionally, and Decline restores the old text; new notes, images and edits reviewed together with moves or deletions are written only on Accept. One card per edit: the reply's row is hidden while the review card shows it.
 - **Editor diff alignment.** Added lines show as one even full-width block per change, aligned with the removed text; tables stay inside the block.
 - **Notes created by OWLA** drop an opening heading that only repeats the filename.
 - **Images in edits.** Image edits are deferred until accepted. After a restart, an image card whose download is gone cannot be accepted. Undo of an image edit marks the card undone even if the file cannot be trashed.
@@ -179,7 +206,7 @@ Pull requests #63 to #68 on `5.0.0-RC`.
 
 ### Privacy and docs
 
-- PRIVACY.md (effective 14 December 2026) and README now describe Smart Assist's separate requests, image search destinations, the welcome dialog and the Smart Assist Features tab. The note that "nothing is sent until you press Send" no longer holds because Smart Assist can make separate requests.
+- PRIVACY.md (effective 14 December 2026) and README now describe Smart Assist's separate requests, image search destinations, the welcome dialog and the Smart Assist Features tab. Smart Assist can make separate requests without **Send**.
 
 ### Measured figures
 
@@ -208,7 +235,7 @@ Do not use: the "morning freeze" (1 to 3 s, test artifact: the harness raised th
 
 ### Known limits
 
-- Everything above was checked in a throwaway vault on macOS with a simulated provider or Gemini, by screenshots and code review. Real Codex, OpenCode, Claude Code and Hermes tool turns, Windows behaviour (COM0 names, case folding, npm shims) and how native macOS menus and focus rings look on screen were not verified in this entry; TESTING.md holds the release checks.
+- The 5.0.0-dev sections were checked in a throwaway vault on macOS with a simulated provider or Gemini, by screenshots and code review. Real Codex, OpenCode, Claude Code and Hermes tool turns, Windows behaviour (COM0 names, case folding, npm shims) and how native macOS menus and focus rings look on screen were not verified in this entry; TESTING.md holds the release checks.
 - One reply can stage edits in about 20 notes at most (40-tool-call cap), and a failed reply drops the edits it staged (same on `main`).
 - Each reply keeps a copy of the open note for Insert at cursor and Append to note: with a 5 MB note open, +5 MB heap per reply (10 replies: +50 MB, freed on New chat; same on `main`).
 - The risky-edit check runs synchronously when a card is drawn: 44 ms for a 1 MB note, 224 to 277 ms for 5 MB.

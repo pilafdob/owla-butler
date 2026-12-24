@@ -27,6 +27,13 @@ test('every model and effort is one choice whose label names provider, model, id
  assert.deepEqual(luna.route,{provider:'codex',model:'gpt-6-luna',effort:'low'});
 });
 
+test('Claude Fable carries a short cost note in the override list; the same family elsewhere does not',()=>{
+ const labels=(provider:'claude'|'opencode',id:string)=>routeChoices([{provider,model:model(id,'Fable 5.2',['high'])}]).slice(1).map(choice=>choice.label);
+ assert.deepEqual(labels('claude','fable'),['Claude Code · Fable 5.2 · fable · high (default) · may use paid credits']);
+ assert.deepEqual(labels('claude','sonnet').some(label=>/credits/.test(label)),false);
+ assert.deepEqual(labels('opencode','anthropic/claude-fable-5-2').some(label=>/credits/.test(label)),false);
+});
+
 test('the current override or last automatic route is listed first, then Automatic',()=>{
  const choices=routeChoices(items,{provider:'codex',model:'gpt-6-luna',effort:'high'});
  assert.equal(choices[0].label,'Codex · GPT-6 Luna · gpt-6-luna · high');

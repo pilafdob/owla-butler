@@ -24,7 +24,7 @@ import {mkdirSync,readFileSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
+import {nextParagraph,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
@@ -138,13 +138,27 @@ export function shimLaunch(file:string,args:string[],platform:NodeJS.Platform=pr
  return native?{file:native,args}:{file,args};
 }
 
+const MINIMUM_CLAUDE_VERSION='2.1.322';
 /** OWLA needs the stream-json control protocol with in-process MCP servers and safe mode. */
-export function supportedClaudeVersion(version:string):boolean{
- const match=version.match(/(\d+)\.(\d+)\.(\d+)/);
- if(!match)return false;
- const [major,minor,patch]=[Number(match[1]),Number(match[2]),Number(match[3])];
- if(major!==2)return major>2;
- return minor>1||(minor===1&&patch>=322);
+export function supportedClaudeVersion(version:string):boolean{return claudeVersionAtLeast(version,MINIMUM_CLAUDE_VERSION);}
+
+/**
+ * Versions 2.1.352 to 2.1.354 fixed `claude -p` results that kept only their last
+ * part, made-up tool calls with built-in tools off, and turns that ended with an
+ * error after a usage-limit update. Older versions still connect; the connection
+ * status recommends the update.
+ */
+export const RECOMMENDED_CLAUDE_VERSION='2.1.354';
+export function claudeUpdateHint(version:string):string{
+ return claudeVersionAtLeast(version,RECOMMENDED_CLAUDE_VERSION)?'':' · update to '+RECOMMENDED_CLAUDE_VERSION+' recommended';
+}
+
+function claudeVersionAtLeast(version:string,minimum:string):boolean{
+ const parts=(text:string)=>text.match(/(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number);
+ const found=parts(version),wanted=parts(minimum);
+ if(!found||!wanted)return false;
+ const differs=found.findIndex((part,index)=>part!==wanted[index]);
+ return differs<0||found[differs]>wanted[differs];
 }
 
 export function friendlyClaudeError(error:unknown):string{
@@ -314,7 +328,7 @@ export class ClaudeBridge implements ProviderBridge{
   if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.');
   const run=(args:string[])=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000});};
   this.version=(await run(['--version'])).trim();
-  if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version 2.1.322 or newer (claude update), then reconnect.');
+  if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version '+MINIMUM_CLAUDE_VERSION+' or newer (claude update), then reconnect.');
   let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status']));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
   const auth=record(authStatus);
   if(generation!==this.generation)throw Error('Claude Code connection cancelled.');
@@ -332,7 +346,7 @@ export class ClaudeBridge implements ProviderBridge{
   this.loggedIn=true;
   this.accountType=typeof auth.authMethod==='string'?auth.authMethod:'claude.ai';
   this.plan=typeof account.subscriptionType==='string'?account.subscriptionType:'';
-  this.setStatus('Connected to Claude Code'+(this.plan?' · '+this.plan:''));
+  this.setStatus('Connected to Claude Code'+(this.plan?' · '+this.plan:'')+claudeUpdateHint(this.version));
  }
 
  /**
@@ -420,7 +434,7 @@ export class ClaudeBridge implements ProviderBridge{
   const sources=new Map<string,string>();
   // Bounded so a long turn with many searches cannot grow the map without limit.
   const addSource=(url:string,title:string)=>{if(sources.size<500||sources.has(url))sources.set(url,title.slice(0,200));};
-  let streamed='',lastAssistant='',stderr='',usedWeb=false;
+  let streamed='',lastAssistant='',stderr='',usedWeb=false,newMessage=false;
   this.exhaustion=null;
   try{
    const result=await new Promise<ProviderRunResult>((resolve,reject)=>{
@@ -493,7 +507,8 @@ export class ClaudeBridge implements ProviderBridge{
      }
      if(type==='stream_event'){
       const event=record(message.event),delta=record(event.delta);
-      if(message.parent_tool_use_id==null&&event.type==='content_block_delta'&&delta.type==='text_delta'&&typeof delta.text==='string'){streamed+=delta.text;options.onText(delta.text);}
+      if(message.parent_tool_use_id==null&&event.type==='content_block_delta'&&delta.type==='text_delta'&&typeof delta.text==='string'){const part=newMessage?nextParagraph(streamed,delta.text):delta.text;newMessage=false;streamed+=part;options.onText(part);}
+      else if(message.parent_tool_use_id==null&&event.type==='message_start')newMessage=true;
       return;
      }
      if(type==='assistant'){

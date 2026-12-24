@@ -116,6 +116,8 @@ export class OpencodeAvailability{
   const failure=classifyOpencodeFailure(message);
   const timed=resetsAt!==null&&resetsAt>now?resetsAt:now+OPENCODE_RETRY_AFTER_SECONDS;
   const block={reason:failure.reason,kind:failure.kind};
+  // A model that only refuses a reasoning setting stays usable without one (SessionModelAvailability.rejectsEffort).
+  if(failure.kind==='effort')return failure;
   if(failure.scope==='model')this.models.set(model.id,{...block,until:Number.POSITIVE_INFINITY});
   else if(failure.scope==='pool')this.pools.set(opencodePool(model),{...block,until:timed});
   else if(failure.scope==='account')this.accounts.set(opencodeSource(model),{...block,until:timed});

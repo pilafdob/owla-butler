@@ -540,8 +540,10 @@ export function nearestEffort(model:ProviderModel,effort:string):string{
  * all become `claudesonnet5`. Codex and Claude Code ids pass through the same rule.
  */
 export function canonicalModelKey(key:string):string{
- const raw=key.includes('/')?key.split('/').pop()!:key;
- const colon=raw.indexOf(':');const model=colon>0?raw.slice(colon+1):raw;
+ // A source stands before the first slash or colon. A colon in the name itself is a variant
+ // (`qwen/qwen3-coder:free`, `ollama/qwen3:8b`); only the price tier `:free` is not part of the model.
+ const colon=key.indexOf(':');
+ const model=(key.includes('/')?key.split('/').pop()!:colon>0?key.slice(colon+1):key).replace(/:free$/i,'');
  return model.toLowerCase().replace(/[^a-z0-9]/g,'');
 }
 
@@ -649,6 +651,9 @@ export function scoreEntries(
   // If intelligence mode raised the floor above every model, relax to task.difficulty before last-resort cap sort.
   :scored.some(item=>item.profile.capability>=task.difficulty&&!(item.usage&&item.usage.remaining<15))
   ?scored.filter(item=>item.profile.capability>=task.difficulty&&!(item.usage&&item.usage.remaining<15))
+  // Every capable plan is nearly used up: the fitting model still beats the dearest one.
+  :scored.some(item=>item.profile.capability>=task.difficulty)
+  ?scored.filter(item=>item.profile.capability>=task.difficulty)
   // Nothing qualifies: fall back to the most capable model offered.
   :[...scored].sort((a,b)=>b.profile.capability-a.profile.capability).slice(0,1);
  return pool.sort((a,b)=>a.score-b.score);
