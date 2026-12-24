@@ -3,7 +3,10 @@
  * renderer or engine of the file type, in a temporary leaf that is closed
  * again, and never saves: saving is disabled on the temporary view first.
  */
-import type {App,TFile,WorkspaceLeaf} from 'obsidian';
+import type {App,TFile,View,WorkspaceLeaf} from 'obsidian';
+import {parseBase,readsOtherNotes,undrawnBase} from './bases';
+import {namesExcluded} from './canvas';
+import {baseCanFetch} from './render-sanitize';
 import type {ElementFactory,ExcalidrawElement} from './excalidraw';
 
 /*
@@ -17,7 +20,7 @@ type ElectronWindow={electron?:{remote?:{getCurrentWebContents?():WebContents}};
 type CanvasNodeInternals={isContentMounted?:boolean;contentEl?:HTMLElement;mountContent?():void;getData?():{type?:string}};
 type CanvasInternals={wrapperEl:HTMLElement;deselectAll?():void;zoomToFit?():void;nodes?:Map<string,CanvasNodeInternals>};
 type BaseValue={toString?():string}|null|undefined;
-type BaseEntry={getValue?(property:string):BaseValue};
+type BaseEntry={file?:{path?:string};getValue?(property:string):BaseValue};
 type BaseViewConfig={order?:unknown;get?(key:string):unknown;filters?:unknown};
 type BasesController={results?:Map<unknown,BaseEntry>;errorEl?:HTMLElement;errors?:Iterable<unknown>;error?:{message?:string}|string|null;viewName?:string;getQueryViewNames?():string[];getViewConfig?(name:string):BaseViewConfig|undefined;query?:{formulas?:unknown;filters?:unknown;views?:BaseViewConfig[];getViewConfig?(name:string):BaseViewConfig|undefined}};
 type TemporaryView={getViewType?():string;setViewData(data:string,clear:boolean):void;save?:()=>Promise<void>;requestSave?:()=>void;saveImmediately?:()=>Promise<void>;canvas?:CanvasInternals;controller?:BasesController};
@@ -34,7 +37,7 @@ type ExcalidrawApi={
  decompressFromBase64?(data:string):string;
 };
 type ExcalidrawGlobal={getAPI():ExcalidrawApi}&Partial<ExcalidrawApi>;
-type AppInternals={internalPlugins?:{plugins?:Record<string,{enabled?:boolean}|undefined>};plugins?:{enabledPlugins?:Set<string>;plugins?:Record<string,unknown>}};
+type AppInternals={viewRegistry?:{getViewCreatorByType?(type:string):((leaf:WorkspaceLeaf)=>View)|undefined};internalPlugins?:{plugins?:Record<string,{enabled?:boolean}|undefined>};plugins?:{enabledPlugins?:Set<string>;plugins?:Record<string,unknown>}};
 
 const internal=(app:App,id:string)=>(app as unknown as AppInternals).internalPlugins?.plugins?.[id]?.enabled===true;
 export const canvasAvailable=(app:App)=>internal(app,'canvas');
@@ -87,20 +90,27 @@ function imageUrl(image:NativeImage):string{
  return 'data:image/png;base64,'+sized.toPNG().toString('base64');
 }
 
+/** Empties the parts of a canvas that show excluded files: embeds of them, and live lists (bases, searches, plugin queries), whose rows cannot be told apart. */
+function blankExcluded(wrapper:HTMLElement,excluded:readonly string[]){
+ if(!excluded.length)return;
+ for(const embed of Array.from(wrapper.querySelectorAll('.internal-embed')))if(namesExcluded(embed.getAttribute('src')??'',excluded))embed.empty();
+ for(const list of Array.from(wrapper.querySelectorAll('.bases-embed, .bases-view, .internal-query, [class*="block-language-"], .dataview')))list.empty();
+}
+
 /**
  * A picture of a canvas as Obsidian draws it: cards with rendered Markdown,
- * embedded notes and images, groups, edges and labels. With `text`, the
- * staged (unsaved) version is drawn instead of the file.
+ * embedded notes and images, groups, edges and labels. `text` is drawn instead
+ * of the file (see canvasForPicture). Embeds of `excluded` files stay blank.
  *
  * Obsidian draws only what is on screen, so the canvas is laid over the window
  * for well under a second, captured and put back, like Obsidian's own image
  * export. The caller reports this in the activity log.
  */
-export async function captureCanvas(app:App,file:TFile,text?:string):Promise<{imageUrl:string;width:number;height:number}>{
+export async function captureCanvas(app:App,file:TFile,text:string,excluded:readonly string[]):Promise<{imageUrl:string;width:number;height:number}>{
  // Opening can wait on animation frames, which a covered window does not run; the view exists before that finishes.
  return withTemporaryView(app,leaf=>Promise.race([leaf.openFile(file,{active:false}),pause(3000)]),async view=>{
   if(view.getViewType?.()!=='canvas'||!view.canvas)throw Error('Obsidian could not open this canvas.');
-  if(text!==undefined){view.setViewData(text,false);await pause(200);}
+  view.setViewData(text,false);await pause(200);
   const canvas=view.canvas,wrapper=canvas.wrapperEl;
   const parent=wrapper.parentElement,next=wrapper.nextSibling,style=wrapper.getAttribute('style');
   const width=Math.min(1600,window.innerWidth),height=Math.min(1200,window.innerHeight);
@@ -127,7 +137,9 @@ export async function captureCanvas(app:App,file:TFile,text?:string):Promise<{im
     await pause(150);
    }
    await pause(250);
+   blankExcluded(wrapper,excluded);
    await within(contents.capturePage(tiny),10000,'The canvas capture timed out.');
+   blankExcluded(wrapper,excluded);
    const image=await within(contents.capturePage(rect),10000,'The canvas capture timed out.');
    if(image.isEmpty?.())throw Error('The canvas capture came back empty.');
    return {imageUrl:imageUrl(image),width,height};
@@ -139,7 +151,7 @@ export async function captureCanvas(app:App,file:TFile,text?:string):Promise<{im
  });
 }
 
-export type BaseInspection={errors:string[];views:string[];view:string;results:number|null;columns:string[];rows:string[][]};
+export type BaseInspection={errors:string[];views:string[];view:string;results:number|null;columns:string[];rows:string[][];hidden?:boolean};
 
 /** Finds `{type:'invalid',parseError}` nodes, which is how the Bases engine marks a formula or filter it cannot parse. */
 function invalidExpressions(value:unknown,at:string,found:string[],seen=new Set<unknown>()){
@@ -154,13 +166,21 @@ function invalidExpressions(value:unknown,at:string,found:string[],seen=new Set<
  * Runs base text through Obsidian's own Bases engine: parse errors, unknown
  * view types, invalid formulas and filters, and the first result rows of the
  * shown view with its columns. `file` is the base being edited, or null for a
- * new one.
+ * new one. Rows of notes that `allowed` refuses are left out, and a base that
+ * could load a web address is calculated without being drawn.
  */
-export async function inspectBase(app:App,file:TFile|null,text:string,rowLimit=20):Promise<BaseInspection>{
- const open=async(leaf:WorkspaceLeaf)=>{if(file)await leaf.openFile(file,{active:false});else await leaf.setViewState({type:'bases',active:false});};
+export async function inspectBase(app:App,file:TFile|null,text:string,parse:(text:string)=>unknown,allowed:(path:string)=>boolean,excluding:boolean,rowLimit=20):Promise<BaseInspection>{
+ const risky=(value:string)=>baseCanFetch(value,parse);
+ const undrawn=risky(text),saved=file&&!undrawn&&!risky(await app.vault.cachedRead(file))?file:null;
+ const open=async(leaf:WorkspaceLeaf)=>{
+  if(saved){await leaf.openFile(saved,{active:false});return;}
+  // Obsidian 1.16 opens an empty tab for a base view without a file, so make the view directly.
+  const create=(app as unknown as AppInternals).viewRegistry?.getViewCreatorByType?.('bases');
+  if(create)await leaf.open(create(leaf));else await leaf.setViewState({type:'bases',active:false});
+ };
  return withTemporaryView(app,open,async view=>{
   if(view.getViewType?.()!=='bases'||!view.controller)throw Error('Obsidian could not open this base.');
-  view.setViewData(text,false);
+  view.setViewData(undrawn?undrawnBase(text,parse):text,false);
   const controller=view.controller;
   for(let waited=0;waited<3000;waited+=150){await pause(150);if(controller.results||controller.errorEl?.textContent)break;}
   const errors:string[]=[];
@@ -174,10 +194,12 @@ export async function inspectBase(app:App,file:TFile|null,text:string,rowLimit=2
   const views:string[]=controller.getQueryViewNames?.()??[];
   const viewName:string=controller.viewName??views[0]??'';
   const config=controller.getViewConfig?.(viewName)??controller.query?.getViewConfig?.(viewName);
-  const rawOrder=Array.isArray(config?.order)?config.order:config?.get?.('order');
+  const written=undrawn?parseBase(text,parse).views?.find(item=>item.name===viewName)?.order:undefined;
+  const rawOrder=undrawn?written:Array.isArray(config?.order)?config.order:config?.get?.('order');
   const order=Array.isArray(rawOrder)?rawOrder.filter((item):item is string=>typeof item==='string'):[];
   const columns=order.length?order:['file.name'];
-  const entries:BaseEntry[]=controller.results?[...controller.results.values()]:[];
+  if(excluding&&readsOtherNotes(text))return {errors:[...new Set(errors)],views,view:viewName,results:null,columns,rows:[],hidden:true};
+  const entries:BaseEntry[]=(controller.results?[...controller.results.values()]:[]).filter(entry=>!!entry.file?.path&&allowed(entry.file.path));
   const rows=entries.slice(0,rowLimit).map(entry=>columns.map(column=>{
    try{const value=entry.getValue?.(column);const text=value==null?'':typeof value.toString==='function'?value.toString():'';return text==='null'?'':text.slice(0,120);}catch{return '';}
   }));
