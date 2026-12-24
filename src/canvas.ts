@@ -4,6 +4,7 @@
  * and Obsidian's renderer are handled by the caller.
  * Spec: https://jsoncanvas.org/spec/1.0/
  */
+import {isDeepStrictEqual} from 'node:util';
 import {record} from './validation';
 
 export type CanvasSide='top'|'right'|'bottom'|'left';
@@ -28,6 +29,12 @@ export function parseCanvas(text:string):CanvasData{
  const nodes=data.nodes===undefined?[]:data.nodes,edges=data.edges===undefined?[]:data.edges;
  if(!Array.isArray(nodes)||!Array.isArray(edges))throw Error('Canvas nodes and edges must be arrays.');
  return {...data,nodes:nodes as CanvasNode[],edges:edges as CanvasEdge[]};
+}
+
+/** Whether two canvas texts hold the same canvas. Obsidian and other programs write the same content with different spacing. */
+export function sameCanvas(first:string,second:string):boolean{
+ if(first===second)return true;
+ try{return isDeepStrictEqual(parseCanvas(first),parseCanvas(second));}catch{return false;}
 }
 
 /** Every rule a canvas must meet; returns problems, empty when valid. */

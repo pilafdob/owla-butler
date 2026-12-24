@@ -2,10 +2,10 @@
 // holds what is needed to check the note, and newer text is never lost.
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {loadMain} from './helpers/load-main';
 import {acceptedEditIds,backupEdit,readAcceptedEdit,recordAcceptedEdit,removeAcceptedEdit} from '../src/recovery';
 import {ChatStore} from '../src/chats';
@@ -23,6 +23,7 @@ function vault(notes:Record<string,string>){
  const base=folder(),entries=new Map<string,any>(),trashed:string[]=[];
  mkdirSync(join(base,'vault'));
  const disk=(path:string)=>join(base,'vault',path);
+ for(const path of Object.keys(notes))mkdirSync(dirname(disk(path)),{recursive:true});
  const add=(path:string,text:string|Uint8Array)=>{writeFileSync(disk(path),text);const file=new obsidian.TFile(path);file.stat={size:text.length,mtime:1};entries.set(path,file);};
  for(const [path,text] of Object.entries(notes))add(path,text);
  const read=(path:string)=>readFileSync(disk(path),'utf8');
@@ -47,7 +48,15 @@ function vault(notes:Record<string,string>){
   assert.equal(await butler.resolveEdit(batch,true),true);
   return batch;
  };
- return {app,restart,accept,read,add,trashed,write:(path:string,text:string)=>writeFileSync(disk(path),text),
+ return {app,restart,accept,read,add,disk,trashed,write:(path:string,text:string)=>writeFileSync(disk(path),text),
+  /** Renames a note or folder the way Obsidian reports it: the item first, then each note in a folder. */
+  rename:(butler:any,from:string,to:string)=>{
+   renameSync(disk(from),disk(to));
+   const inside=[...entries.keys()].filter(path=>path===from||path.startsWith(from+'/'));
+   for(const path of inside){const file=entries.get(path),next=to+path.slice(from.length);entries.delete(path);file.path=next;entries.set(next,file);}
+   butler.followAcceptedRename(to,from);
+   for(const path of inside)if(path!==from)butler.followAcceptedRename(to+path.slice(from.length),path);
+  },
   remove:(path:string)=>{rmSync(disk(path));entries.delete(path);},exists:(path:string)=>existsSync(disk(path))};
 }
 /** A sidebar with only what undo touches. confirm answers the question dialog. */
@@ -219,6 +228,27 @@ test('a saved chat keeps the undo id of accepted edits only',()=>{
  const base={path:'A.md',undo:id};
  store.save('T',[{role:'assistant',content:'x',edits:[{...base,status:'accepted'},{...base,status:'undone'},{...base,status:'accepted',undo:'../x'}]}]);
  assert.deepEqual(store.list()[0].messages[0].edits,[{path:'A.md',status:'accepted',undo:id},{path:'A.md',status:'undone'},{path:'A.md',status:'accepted'}]);
+});
+
+test('Undo follows a renamed note or folder, in the same session and after a restart',async()=>{
+ const v=vault({'Old/A.md':'one two','Old/B.md':'three four'}),first=v.restart();
+ const {edit:a}=await v.accept(first,edit('one two','one 2','Old/A.md'));
+ await v.accept(first,edit('three four','three 4','Old/B.md'));
+ v.rename(first,'Old','New');
+ v.rename(first,'New/A.md','New/C.md');
+ // Another note now has the old name; it is never touched.
+ mkdirSync(dirname(v.disk('Old/A.md')),{recursive:true});v.add('Old/A.md','one 2');
+ await first.restoreEdit(a);
+ assert.equal(v.read('New/C.md'),'one two');
+ assert.equal(v.read('Old/A.md'),'one 2');
+ const second=v.restart();
+ // Moved again before anything was undone in this session.
+ v.rename(second,'New/B.md','New/D.md');
+ const butler=v.restart(),stored=await butler.latestStoredEdit();
+ assert.equal(stored?.edit.path,'New/D.md');
+ await butler.restoreStoredEdit(stored);
+ assert.equal(v.read('New/D.md'),'three four');
+ assert.equal(butler.hasStoredUndo(),false);
 });
 
 /** Just enough of Obsidian's element helpers to build and click a card. */
