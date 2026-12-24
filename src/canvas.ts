@@ -31,10 +31,20 @@ export function parseCanvas(text:string):CanvasData{
  return {...data,nodes:nodes as CanvasNode[],edges:edges as CanvasEdge[]};
 }
 
-/** Whether two canvas texts hold the same canvas. Obsidian and other programs write the same content with different spacing. */
+/**
+ * Whether two canvas texts hold the same canvas. Obsidian and other programs write the same content with different
+ * spacing, and an open canvas fills in the sides of an edge that names none, without saving them.
+ */
 export function sameCanvas(first:string,second:string):boolean{
  if(first===second)return true;
- try{return isDeepStrictEqual(parseCanvas(first),parseCanvas(second));}catch{return false;}
+ try{
+  const a=parseCanvas(first),b=parseCanvas(second),others=new Map(b.edges.map(edge=>[edge.id,edge]));
+  for(const edge of a.edges){
+   const other=others.get(edge.id);
+   if(other)for(const side of ['fromSide','toSide'] as const)if(edge[side]===undefined||other[side]===undefined){delete edge[side];delete other[side];}
+  }
+  return isDeepStrictEqual(a,b);
+ }catch{return false;}
 }
 
 /** Every rule a canvas must meet; returns problems, empty when valid. */

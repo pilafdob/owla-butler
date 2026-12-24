@@ -273,7 +273,13 @@ test('automatic titles clean the first request and ignore assistant introduction
  assert.equal(title('Sure! I am OWLA Butler. Review `weekly` sales!'),'Review weekly sales');
  assert.equal(title('Plan the garden for next summer and fall'),'Plan the garden for next summer');
  assert.equal(title('What is the budget and the colour palette in this note?'),'What is the budget');
- assert.equal(title('Schreib eine kurze Mail an den und die'),'Schreib eine kurze mail');
+ assert.equal(title('Schreib eine kurze Mail an den und die'),'Schreib eine kurze Mail');
+ // Names and German nouns keep the capital the user gave them; shouting and HTML do not reach the title.
+ assert.equal(title('email Anna about the trip to Paris'),'Email Anna about the trip');
+ assert.equal(title('Wie viel kostet die Pumpe & <b>Rohr</b> im Haus?'),'Wie viel kostet die Pumpe Rohr');
+ assert.equal(title('PLEASE FIX THIS TABLE NOW'),'Fix this table now');
+ assert.equal(suggestedChatTitle('Trip To Paris With Anna','Plan a trip to Paris with Anna','Your trip to Paris is planned.'),'Trip to Paris with Anna');
+ assert.equal(suggestedChatTitle('Kosten der Pumpe im Haus','Was kostet die Pumpe im Haus?','Die Kosten der Pumpe sind 335.'),'Kosten der Pumpe im Haus');
  assert.equal(suggestedChatTitle(bad,'Who are you?',bad),'');
  assert.equal(suggestedChatTitle('“**Review Garden Plans**.”','Can you review my garden plans?',bad),'Review garden plans');
  assert.equal(suggestedChatTitle('OWLA Butler setup','Install the plugin',bad),'');

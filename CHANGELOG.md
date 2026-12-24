@@ -18,6 +18,12 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
 - **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
 - **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
+- **Edits to an open canvas** with a connecting line that OWLA drew are no longer refused with "The note changed since this proposal". Obsidian adds the sides of such a line only in the open canvas, and OWLA took that for a change.
+- **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
+- **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
+- **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
+- **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
+- **"Start a new chat?"** closes when you send the draft it asked about. Before, it stayed open, and its button then stopped the running reply.
 
 ### Since 5.0.0-dev.5
 
