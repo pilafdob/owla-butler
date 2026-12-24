@@ -213,6 +213,16 @@ test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
  assert.equal(raw['Notes/D.canvas'],text);
 });
 
+test('an edit prepared from an open canvas applies to the same canvas saved with other spacing',async()=>{
+ const butler=makeButler(),{path,text}={path:'Notes/D.canvas',text:raw['Notes/D.canvas']};
+ raw[path]='{"nodes":[],"edges":[]}';
+ const after='{\n\t"nodes":[],\n\t"edges":[],\n\t"x":1\n}';
+ await butler.apply({path,before:'{\n\t"nodes":[],\n\t"edges":[]\n}',after,reason:'r'});
+ assert.equal(raw[path],after);
+ await assert.rejects(butler.apply({path,before:'{"nodes":[],"edges":[]}',after:'{}',reason:'r'}),/changed since this proposal/);
+ raw[path]=text;
+});
+
 // ---------------------------------------------------------------- error redaction
 
 test('Chat history redacts bearer tokens and home paths in storage errors',()=>{

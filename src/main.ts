@@ -62,7 +62,7 @@ import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeIma
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
 import {streamWordCount,anchoredScrollTop,formatElapsedLabel,ReplySilence,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
-import {applyCanvasOperations,canvasForPicture,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
+import {applyCanvasOperations,canvasForPicture,canvasProblems,parseCanvas,sameCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
@@ -1275,7 +1275,7 @@ export default class Butler extends Plugin {
   // Structured formats keep exact-byte freshness and changes.
   const plain=canonical.toLowerCase().endsWith('.md')&&!isExcalidrawPath(canonical)&&!isExcalidrawNote(edit.before);
   const prepare = (current:string) => {
-   assertFresh(plain?noteText(current):current,plain?noteText(edit.before):edit.before);
+   if(!sameFileContent(canonical,current,edit.before))assertFresh(plain?noteText(current):current,plain?noteText(edit.before):edit.before);
    this.editBackups.set(edit,backupEdit(this.vaultStorage(),edit));
    beforeWrite?.();
   };
@@ -1534,7 +1534,7 @@ export default class Butler extends Plugin {
     this.validateNoteEdit(batch.edit);
     const current=await this.currentText(batch.edit.path);
     if(mini&&current!==batch.edit.before)throw Error(changedNote);
-    assertFresh(current,batch.edit.before);
+    if(!sameFileContent(batch.edit.path,current,batch.edit.before))assertFresh(current,batch.edit.before);
     stage();
    }else await this.apply(batch.edit,stage);
   } finally {
@@ -1822,6 +1822,8 @@ function baseReport(problems:string[],check:{errors:string[];views:string[];view
  }
  return lines.join('\n');
 }
+/** Whether a file still holds the expected content. An open canvas is read from its view, which spaces the same canvas differently than another program may have saved it. */
+const sameFileContent=(path:string,current:string,expected:string)=>current===expected||path.toLowerCase().endsWith('.canvas')&&sameCanvas(current,expected);
 /** The text of an open note. The editor behind a reading view is hidden and can hold an older version. */
 const openNoteText=(view:MarkdownView)=>view.getMode()==='preview'?view.getViewData():view.editor.getValue();
 /** Characters of the active note sent with a message; the rest is read with read_note. */
@@ -4592,7 +4594,7 @@ export class ButlerView extends ItemView {
   for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>('button'))) button.disabled = this.decidingAll || this.butler.resolvingEdits.has(batch);
  }
  /** Marks a pending card out of date when the note no longer matches what the edit expects. */
- private async checkPendingFreshness(batch:EditBatch) {
+ private async checkPendingFreshness(batch:EditBatch,again=true) {
   if(this.closing)return;
   const {edit} = batch;
   if (edit.create) return;
@@ -4601,7 +4603,9 @@ export class ButlerView extends ItemView {
   if (this.closing || !this.butler.pendingEdits.includes(batch)) return;
   const expected = batch.deferred ? edit.before : edit.after;
   const plain = edit.path.toLowerCase().endsWith('.md') && !isExcalidrawPath(edit.path) && !isExcalidrawNote(edit.before);
-  const same = plain ? noteText(current) === noteText(expected) : current === expected;
+  const same = plain ? noteText(current) === noteText(expected) : sameFileContent(edit.path,current,expected);
+  // An open canvas or base shows a change to its file a moment later, so look twice before calling the edit out of date.
+  if(!same&&!plain&&again){window.setTimeout(()=>void this.checkPendingFreshness(batch,false),1000);return;}
   if (!same) { this.markPendingCard(batch, 'stale', 'The note changed after this edit was proposed.'); this.editCards.get(batch)?.('', undefined, {state:'stale'}); return; }
   if (this.cardProblems.get(batch)?.state !== 'stale') return;
   this.cardProblems.delete(batch);

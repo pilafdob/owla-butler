@@ -32,6 +32,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Two slash commands in a row**, such as `/a /b`, are both expanded.
 - **PDF comments and PDF exports are visible again.** The card with **Review annotated copy…** or **Export PDF…** was hidden inside the folded **Sources & activity**. For a PDF comment the chat also refused new messages until that hidden card was answered.
 - **New bases** can be proposed again on Obsidian 1.16.
+- **Canvas edits:** the card of an edit to an open canvas no longer says "Out of date" by mistake, and an edit to a canvas that another program saved with different spacing is no longer refused.
 - **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
 
