@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {DEFAULTS,type Proposal} from '../src/core';
 import {insertBelow,miniPosition,miniStack,miniTransition} from '../src/mini';
 import {SmartAssist} from '../src/smart-assist';
+import {quizPieces,quizPrompt} from '../src/quick-actions';
 import {loadMain} from './helpers/load-main';
 
 test('clamp both edges, including after content growth and a narrow viewport',()=>{
@@ -407,6 +408,59 @@ test('whole note includes the tail before offering Copy and deferred Insert, lon
  body.find('Insert')!.onclick();await tick();
  assert.equal(plugin.miniEdits.size,1);
  assert.equal(note(),before);
+});
+/** Smart Assist on a fake on-device model (2,600 bytes per request at a 4,096-token context) or provider. */
+async function assisted(answer:(text:string,instructions:string)=>string,local=true){
+ const all=await fixture(),{plugin}=all,seen:string[]=[];
+ const prefs={...DEFAULTS,smartAssistProvider:local?'' as const:'codex' as const};
+ const bridge={id:local?'siri':'codex',resolveModel:()=>({id:'system',context:4096}),run:async({text,instructions}:{text:string;instructions:string})=>{
+  seen.push(text);return {text:answer(text,instructions)};}};
+ plugin.prefs={...plugin.prefs,smartAssistProvider:'codex'};
+ plugin.assist=new SmartAssist({settings:()=>prefs,supported:()=>local,resolve:async()=>({model:local?'system':'mini',cwd:'',effort:'',executable:'',bridge:bridge as never})},'darwin');
+ return {...all,seen};
+}
+const shown=(body:El)=>body.querySelectorAll().map(el=>el.text);
+const settle=()=>new Promise(resolve=>setTimeout(resolve,30));
+const longSection=Array.from({length:1200},(_,i)=>'fact'+i).join(' ');
+for(const local of [true,false])test('a summary of a long section covers its end on '+(local?'the on-device model':'a provider'),async()=>{
+ const text=local?longSection:longSection.repeat(3),{run,setNote,seen,body}=await assisted(()=>'Short summary',local);
+ setNote(text);run('section');await settle();
+ assert.ok(seen.length>2);
+ assert.equal(seen.slice(0,seen.findIndex(part=>part.startsWith('Short'))).join(''),text);
+ assert.ok(body.find('Copy'));
+});
+test('a quiz on a long section asks about its start, middle and end',async()=>{
+ const pair=(n:string)=>'Q: About '+n+'?\nA: '+n;
+ const {run,setNote,seen,body}=await assisted((text,instructions)=>/exactly one/.test(instructions)?pair(text.match(/fact\d+/)![0]):[1,2,3].map(n=>pair('cut'+n)).join('\n'));
+ setNote(longSection);run('quiz');await settle();
+ assert.equal(seen.length,3);
+ assert.ok(seen[0].startsWith('fact0 '));assert.ok(seen[2].endsWith('fact1199'));
+ assert.equal(shown(body).filter(text=>/^About fact\d+\?$/.test(text)).length,3);
+});
+test('long quiz answers are shown whole',async()=>{
+ const answer='word '.repeat(60)+'end',{run,body}=await assisted(()=>[1,2,3].map(n=>'Q: Question '+n+'?\nA: '+answer).join('\n'));
+ run('quiz');await settle();
+ assert.equal(shown(body).filter(text=>text===answer).length,3);
+});
+test('an explanation is shown whole, and a selection too long to read is refused instead of cut',async()=>{
+ const long='Step. '.repeat(300)+'Done.',{run,body,seen}=await assisted(()=>long);
+ run('explain');await settle();
+ assert.ok(body.find('Copy'));
+ assert.ok(!shown(body).some(text=>text.startsWith('Text too long')));
+ const other=await assisted(()=>'Short');
+ other.setNote(longSection);other.run('explain','A.md',{selection:longSection,end:longSection.length});await settle();
+ assert.equal(other.seen.length,0);assert.equal(seen.length,1);
+ assert.ok(other.body.find('Text too long. Try a shorter selection.'));
+ const endless=await assisted(()=>'word '.repeat(2000));
+ endless.run('explain');await settle();
+ assert.ok(endless.body.find('The answer was too long. Try a shorter selection or section.'));
+});
+test('quiz pieces share three questions and skip a few leftover words',()=>{
+ const long=(n:number)=>String(n).repeat(300);
+ assert.deepEqual(quizPieces([long(1),'rest']).map(piece=>piece.count),[3]);
+ assert.deepEqual(quizPieces([long(1),long(2)]).map(piece=>piece.count),[2,1]);
+ assert.deepEqual(quizPieces([1,2,3,4,5].map(long)),[1,3,5].map(n=>({text:long(n),count:1})));
+ for(const count of [1,2,3])assert.ok(quizPrompt(count).length<=160);
 });
 test('link candidates exclude private and self notes, and are checked again at Accept',async()=>{
  const {plugin,body,run,setNote,note}=await fixture();

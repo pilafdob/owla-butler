@@ -16,8 +16,9 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
 - **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
 - **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
-- **Full chat history:** OWLA 4 allowed 20 manually saved chats. With all 20 taken, 5.0 showed an error after every reply. It now says once per chat that the chat is not being saved and why. Your saved chats are still never dropped.
-- **Before a saved chat is dropped:** with 20 saved chats, a notice names the auto-saved chat that the next new one deletes, so you can rename it to keep it.
+- **Ask for a change to a waiting edit.** **Change…** on a review card takes a request such as "shorter" instead of making you decline and explain again. The note gets its original text back while OWLA works, so Accept, Decline and Undo work as for any edit. Text you typed elsewhere in the note stays. If you stop the reply or no new version comes, the earlier edit returns with your request still in the field. Only for a single waiting Markdown edit or note draft; not for drawings, canvases, bases, images or Quick Actions windows. If Obsidian closes before the reply ends, the note keeps its original text and the earlier edit is gone.
+- **500 saved chats instead of 20.** Chat history no longer deletes the oldest auto-saved chat when you start your 21st. At 500 it still does; chats you renamed or saved stay. The old chat is now removed only after the new one is saved, so a failed save costs nothing. To delete old chats sooner, set **General → Delete chats after**. More chats also means more private text on your disk, outside your vault. Chats already deleted by the old limit do not come back. Measured in Node on Linux with 500 chats of 30 messages (24 MB): the first listing after a start takes about 0.1 s, later ones a few milliseconds; searching all of them takes about 0.05 s.
+- **Full chat history:** when every place is taken by chats you saved or renamed, OWLA says once per chat that the new chat is not being saved and why, instead of showing an error after every reply.
 - **Silent provider:** when a reply shows nothing new for three minutes, its status line says so. Nothing is stopped automatically.
 - **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
 - **Renaming a note during a reply** no longer loses the edit the assistant prepared for it. Before, the reply ended with "This file is excluded from OWLA Butler".
@@ -25,6 +26,10 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
 - **Replies in several parts:** text before and after a tool call no longer runs together in one word, and accented letters split between two chunks of command output stay intact.
 - **Translate** now turns French, Spanish and other languages into German. Before, it could treat them as German and translate them into English. One or two words can still be read as the wrong language.
+- **Quick Actions on long text:** Summarize this section covers the whole section, and Quiz me asks about its start, middle and end. Before, both read only the first part without saying so, about 400 words on the smaller on-device model. A selection too long to explain is refused instead of cut.
+- **Quick Actions answers** are no longer cut off after 800 characters, which could end an explanation mid-word or make a quiz fail.
+- **TL;DR of a long reply** covers the whole reply on the on-device model, not only its beginning.
+- **Undo after renaming:** an accepted edit can still be undone after its note or folder is renamed or moved in Obsidian, also after a restart. Before, OWLA said that the note no longer exists.
 - **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
 - **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
 - **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
@@ -32,12 +37,14 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Two slash commands in a row**, such as `/a /b`, are both expanded.
 - **PDF comments and PDF exports are visible again.** The card with **Review annotated copy…** or **Export PDF…** was hidden inside the folded **Sources & activity**. For a PDF comment the chat also refused new messages until that hidden card was answered.
 - **New bases** can be proposed again on Obsidian 1.16.
+- **Canvas edits:** the card of an edit to an open canvas no longer says "Out of date" by mistake, and an edit to a canvas that another program saved with different spacing is no longer refused.
 - **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
 - **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
 - **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
 - **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
 - **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
+- **Privacy text corrected:** README, PRIVACY.md, the settings and the site said that OWLA never reads or copies sign-ins. For Hermes it keeps a filtered copy of the `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. This was already so in 4.0.0. The two helper programs that OWLA compiles on a Mac are now described too. The behaviour is unchanged.
 
 ### Since 5.0.0-dev.4
 
@@ -108,7 +115,7 @@ Pull requests #63 to #68 on `5.0.0-RC`.
 ### Chat history
 
 - **Auto-save.** With **Keep chat history** (on by default), each finished chat saves itself under its first message (up to 60 characters). Chats you rename or save by hand are kept. Setting off: nothing saves automatically.
-- **20-chat cap.** At 20 saved chats the oldest auto-saved chat is dropped. Saving fails with a message if all 20 are protected.
+- **20-chat cap.** At 20 saved chats the oldest auto-saved chat is dropped. Saving fails with a message if all 20 are protected. (Raised to 500 after dev.5, see above.)
 - **History panel.** Search (matches titles, text, typed slash commands and display text), rename, delete, **Delete all chats** (after a confirmation), grouped by date, ordered by the latest activity. The panel traps focus, closes with Escape, does not open when a chat cannot be switched to yet, is hidden from the Tab order and screen readers while closed, and closes when you start a new chat or send a message.
 - **Rename.** Selects the chat name on open; Enter or click saves; an empty name shows an inline error. The title field applies the shared 80-character chat title limit.
 - **Whole chats.** A reopened chat keeps up to 200 messages of up to 50,000 characters each (files up to 2 MB, with a parse cache), and says so when it drops older messages. Before 5.0 it kept the last 6 messages, each cut at 6,000 characters. A chat's context for the model is still the last six exchanges, announced once in a notice.

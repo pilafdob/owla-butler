@@ -124,9 +124,18 @@ export function addLinks(section:string,result:string,names:string[]){
  }
  return section;
 }
-export function quizPairs(value:string){
- const pairs=[...value.matchAll(/^Q:\s*(.+)\r?\nA:\s*(.+)$/gim)].slice(0,3);
- return pairs.length===3?pairs.map(([,question,answer])=>({question,answer})):[];
+/** Up to three pieces of a long section, from its start, middle and end, with the number of questions to ask about each. */
+export function quizPieces(pieces:string[]):{text:string;count:number}[]{
+ // A few words left over at the end are too little to ask about.
+ const usable=pieces.filter(piece=>piece.trim().length>=200),from=usable.length?usable:pieces.slice(0,1);
+ if(from.length<3)return from.map((text,i)=>({text,count:from.length===1?3:2-i}));
+ return [from[0],from[Math.floor((from.length-1)/2)],from[from.length-1]].map(text=>({text,count:1}));
+}
+export const quizPrompt=(count:number)=>count===3?quickActions.quiz[1]
+ :'Write exactly '+(count===1?'one short question and answer pair':'two short question and answer pairs')+' about this text. Alternate Q: and A: lines. No other text.';
+export function quizPairs(value:string,count=3){
+ const pairs=[...value.matchAll(/^Q:\s*(.+)\r?\nA:\s*(.+)$/gim)].slice(0,count);
+ return pairs.length===count?pairs.map(([,question,answer])=>({question,answer})):[];
 }
 export function checklist(value:string){
  return value.split(/\r?\n/).flatMap(line=>{
