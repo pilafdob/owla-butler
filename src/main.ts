@@ -1295,6 +1295,8 @@ export default class Butler extends Plugin {
     // and decline (which writes the original back) must not rewrite every line.
     return plain&&current.includes('\r\n')?noteText(edit.after).replace(/\n/g,'\r\n'):edit.after;
    });
+   // A reading view takes over the new text a moment later. What is read from it next, such as the note for "Change…", must not be the old text.
+   for(let tries=0;tries<20&&views.some(open=>open.file?.path===canonical&&noteText(open.getViewData())!==noteText(edit.after));tries++)await new Promise(resolve=>nodeTimeout(resolve,25));
   }
  }
 
