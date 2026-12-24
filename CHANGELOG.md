@@ -28,6 +28,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Quick Actions on long text:** Summarize this section covers the whole section, and Quiz me asks about its start, middle and end. Before, both read only the first part without saying so, about 400 words on the smaller on-device model. A selection too long to explain is refused instead of cut.
 - **Quick Actions answers** are no longer cut off after 800 characters, which could end an explanation mid-word or make a quiz fail.
 - **TL;DR of a long reply** covers the whole reply on the on-device model, not only its beginning.
+- **Undo after renaming:** an accepted edit can still be undone after its note or folder is renamed or moved in Obsidian, also after a restart. Before, OWLA said that the note no longer exists.
 - **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
 - **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
 - **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
