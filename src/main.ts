@@ -1684,18 +1684,24 @@ export default class Butler extends Plugin {
 
  /** Pending edits follow their note (or its folder) when it is renamed or moved, so Decline still reverts the right file. */
  followPendingRename(path:string,oldPath:string){
-  let changed=false;
+  const moved:[EditBatch,EditBatch][]=[];
   const pending=this.pending.map(batch=>{
-   const from=batch.edit.path;
-   if(batch.edit.create||this.resolvingEdits.has(batch)||(from!==oldPath&&!from.startsWith(oldPath+'/')))return batch;
-   const to=path+from.slice(oldPath.length);
-   if(!this.allowedEditable(to))return batch;
-   changed=true;
-   return {...batch,edit:{...batch.edit,path:to}};
+   const {edit}=batch,to=renamedPath(edit.path,path,oldPath);
+   if(to===null||this.resolvingEdits.has(batch))return batch;
+   // A new note does not exist yet, so only the folder it goes into can move.
+   if(edit.create?edit.path===oldPath||!allowedEditablePath(to,this.prefs.excludedFolders):!this.allowedEditable(to))return batch;
+   const next={...batch,edit:{...edit,path:to}};
+   moved.push([batch,next]);
+   return next;
   });
-  if(!changed)return;
+  if(!moved.length)return;
   savePendingEdits(this.vaultStorage(),pending);
   this.pending=pending;
+  for(const [from,to] of moved){
+   const backup=this.editBackups.get(from.edit);
+   if(backup)this.editBackups.set(to.edit,backup);
+   this.view?.followRenamedEdit(from,to);
+  }
   this.view?.renderPendingEdits();
  }
 
@@ -2607,12 +2613,21 @@ export class ButlerView extends ItemView {
   if(undo)edit.undo=undo;else delete edit.undo;
   this.saveCardChanges();
  }
+ /** A renamed note's pending edit is a new object; its card, saved record and problem stay with it. */
+ followRenamedEdit(from:EditBatch,to:EditBatch){
+  const card=this.editCards.get(from),record=this.archivedChanges.get(from),problem=this.cardProblems.get(from),summary=this.editSummaries.get(from);
+  if(card)this.editCards.set(to,card);
+  if(problem)this.cardProblems.set(to,problem);
+  if(summary)this.editSummaries.set(to,summary);
+  if(record){record.path=to.edit.path;this.archivedChanges.set(to,record);this.saveCardChanges();}
+ }
  private showEditCard(container:HTMLElement,batch:EditBatch,records:EditRecord[]){
   const {edit}=batch;
   const record:EditRecord={path:edit.path,status:'pending',summary:edit.reason.slice(0,400),diff:archiveDiff(editWordDiff(edit))};
   records.push(record);this.archivedChanges.set(batch,record);
-  const open=()=>void this.openChangedPath(edit.path);
-  const review=()=>new EditDiff(this.app,this.butler,batch).open();
+  const open=()=>void this.openChangedPath(record.path);
+  // Looked up when clicked: a rename replaces the pending edit.
+  const review=()=>{const current=this.butler.pendingEdits.find(item=>this.archivedChanges.get(item)===record);if(current)new EditDiff(this.app,this.butler,current).open();};
   this.editCards.set(batch,this.changeCard(container,edit.path,edit.create?'Draft · review to create':batch.deferred?'Proposed edit':'Edited · awaiting review',edit.create||batch.deferred?review:open));
   // While the edit waits for review its full card below is the one card; this row appears once it is decided.
   container.lastElementChild?.addClass?.('owla-edit-row');
@@ -3197,7 +3212,28 @@ export class ButlerView extends ItemView {
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
   this.renameRead(path,oldPath);
   if(this.controller)this.replyRenames.push([path,oldPath]);
-  if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(open=>renamed(open)??open);
+  // Files attached to the next message, or to the waiting one, are sent by path.
+  const follow=(from:string)=>renamed(from)??from;
+  const selections=(items:SelectionItem[])=>items.map(item=>({...item,path:follow(item.path)}));
+  if(this.queuedMessage){
+   const {draft,open}=this.queuedMessage;
+   this.queuedMessage.open=open.map(follow);
+   draft.notes=draft.notes.map(follow);draft.folders=draft.folders.map(follow);draft.selections=selections(draft.selections);
+  }
+  if([...this.notes,...this.folders,...this.selections.map(item=>item.path)].some(from=>renamed(from)!==null)){
+   this.notes=new Set([...this.notes].map(follow));this.folders=new Set([...this.folders].map(follow));this.selections=selections(this.selections);
+   this.renderAttachments();
+  }
+  // A deletion can wait for a change to a note that is renamed or moved in the meantime.
+  const decisions=this.relatedReview?.decisions;
+  if(decisions)for(const [from,state] of [...decisions]){
+   const to=renamed(from);
+   if(to===null)continue;
+   decisions.delete(from);
+   // An accepted move already has its own entry under the new path.
+   if(!decisions.has(to))decisions.set(to,state);
+  }
+  for(const removal of this.removalDrafts.values())removal.requires=[...new Set(removal.requires.map(follow))];
  }
  /** The session still holds the text under the old name. No digest matches '', so the model also hears the new name. */
  private renameRead(path:string,oldPath:string){

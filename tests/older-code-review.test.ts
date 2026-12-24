@@ -115,3 +115,58 @@ test('a heading link as Obsidian writes it is not reported as broken',()=>{
 test('a long canvas or base summary names the tool that continues it',()=>{
  assert.match(noteChunk('abcdef',0,next=>({path:'A.canvas',offset:next}),3,'read_canvas'),/Continue with read_canvas/);
 });
+
+/** A chat view with one pending edit whose card and saved record are known. */
+function reviewed(path:string,edit:object={}){
+ const v=setup({[path]:'new text'}),{butler,view}=v,statuses:string[]=[];
+ const batch={edit:{path,before:'old text',after:'new text',reason:'r',...edit},reasons:['r']};
+ butler.pending=[batch];butler.view=view;
+ Object.assign(view,{renderPendingEdits(){},saveCardChanges(){},renderAttachments(){},changeCard:()=>(status:string)=>{statuses.push(status);}});
+ const records:any[]=[];
+ view.showEditCard({},batch,records);
+ const move=(from:string,to:string)=>{butler.allowedEditable=()=>true;butler.followPendingRename(to,from);view.followRename(to,from);};
+ return {...v,records,statuses,move,pending:()=>butler.pendingEdits[0]};
+}
+
+test('a pending edit keeps its card and saved record when its note is renamed',async()=>{
+ const v=reviewed('A.md');
+ v.move('A.md','B.md');
+ assert.equal(v.pending().edit.path,'B.md');
+ v.butler.resolveEdit=async()=>true;v.butler.undoRecord=()=>undefined;v.view.status={setText(){}};
+ await v.view.decideEdit(v.pending(),true);
+ assert.deepEqual(v.statuses,['Edited']);
+ assert.equal(v.records[0].status,'accepted');
+ assert.equal(v.records[0].path,'B.md');
+});
+
+test('a proposed new note follows its folder when that is renamed',()=>{
+ const v=reviewed('Old/New note.md',{create:true,before:''});
+ v.move('Old','Renamed');
+ assert.equal(v.pending().edit.path,'Renamed/New note.md');
+ assert.equal(v.records[0].path,'Renamed/New note.md');
+});
+
+test('files attached to the next or the waiting message follow a rename',()=>{
+ const v=setup({'Old/A.md':'x'}),{view}=v;
+ view.renderAttachments=()=>{};
+ const selection=()=>({path:'Old/A.md',text:'x'});
+ Object.assign(view,{notes:new Set(['Old/A.md','B.md']),folders:new Set(['Old/Sub']),selections:[selection()],
+  queuedMessage:{open:['Old/A.md'],held:false,draft:{text:'',images:[],pdfs:[],selections:[selection()],notes:['Old/A.md'],folders:['Old']}}});
+ view.followRename('New','Old');
+ assert.deepEqual([...view.notes],['New/A.md','B.md']);
+ assert.deepEqual([...view.folders],['New/Sub']);
+ assert.equal(view.selections[0].path,'New/A.md');
+ const {draft,open}=view.queuedMessage;
+ assert.deepEqual([open,draft.notes,draft.folders,draft.selections[0].path],[['New/A.md'],['New/A.md'],['New'],'New/A.md']);
+});
+
+test('a deletion is not blocked for ever when a note it waits for was edited and then moved',()=>{
+ const v=setup({'New/A.md':'x'}),{view}=v,review={path:'Trash.md'};
+ v.butler.allowedVaultFile=()=>true;
+ view.relatedReview={container:{},decisions:new Map([['Old/A.md','accepted'],['New/A.md','pending']])};
+ view.removalDrafts.set(review,{update(){},requires:['Old/A.md','New/A.md']});
+ view.followRename('New/A.md','Old/A.md');
+ assert.match(view.removalBlocker(review),/Accept the required change first/);
+ view.relatedReview.decisions.set('New/A.md','accepted');
+ assert.equal(view.removalBlocker(review),undefined);
+});
