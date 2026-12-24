@@ -335,3 +335,30 @@ test('a message queued during a reply continues that reply’s session',async()=
  assert.match(requests[1].text,/REQUEST: queued/);
  assert.equal(requests[1].chat?.token,'session-1');
 });
+
+test('an edit staged before its note is renamed follows the note, and the old name keeps working for the model',async()=>{
+ const {view,hidden}=await chat();
+ const files=new Set(['New/A.md','B.md']);
+ view.app={vault:{getAbstractFileByPath:(path:string)=>files.has(path)?{path}:null}};
+ view.butler.allowedEditable=(path:string)=>!hidden.has(path);
+ const events:string[]=[];
+ view.previews={drop:(path:string)=>events.push('drop '+path),publish:(batch:any)=>events.push('publish '+batch.edit.path)};
+ const batch=(path:string,extra={})=>[path,{edit:{path,before:'a',after:'b',reason:'r',...extra},reasons:['r']}];
+ view.controller=new AbortController();
+ view.snapshots.set('Old/A.md','a');
+ const staged=view.stagedEdits=new Map([batch('Old/A.md'),batch('Old/New.md',{create:true}),batch('B.md')] as any);
+ view.followRename('New','Old');
+ assert.deepEqual([...staged.keys()].sort(),['B.md','New/A.md','Old/New.md'],'a note that does not exist yet keeps its path');
+ assert.equal((staged.get('New/A.md') as any).edit.path,'New/A.md');
+ assert.deepEqual(events,['drop Old/A.md','publish New/A.md']);
+ assert.equal(view.snapshots.get('New/A.md'),'a');
+ assert.equal(view.followToolPath('propose_edit',{path:'Old/A.md'}).path,'New/A.md');
+ assert.equal(view.followToolPath('read_note',{path:'Old/A.md#Part'}).path,'New/A.md#Part');
+ assert.equal(view.followToolPath('propose_note',{path:'Old/A.md'}).path,'Old/A.md','a new note may take the old name');
+ assert.equal(view.followToolPath('read_note',{path:'B.md'}).path,'B.md');
+ files.add('Old/A.md');
+ assert.equal(view.followToolPath('read_note',{path:'Old/A.md'}).path,'Old/A.md','another note now has the old name');
+ hidden.add('Private/B.md');view.followRename('Private/B.md','B.md');
+ assert.ok(staged.has('B.md')&&!staged.has('Private/B.md'),'an edit never follows its note into an excluded folder');
+ view.controller=undefined;
+});

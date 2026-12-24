@@ -26,7 +26,7 @@ import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingH
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
-import {ChatStore,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
+import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
 import {QuestionCard,renderQuestionSummary} from './question-card';
 import {join,posix,relative} from 'node:path';
@@ -85,6 +85,10 @@ function elementOf(node:Node|null|undefined):Element|null{return !node?null:node
 function pathsOverlap(first:string,second:string){
  const a=foldPath(first),b=foldPath(second);
  return a===b||a.startsWith(b+'/')||b.startsWith(a+'/');
+}
+/** Where a tool shows a card the user must act on. While a reply runs its activity log is out of the document, so send() passes the visible card area. */
+function toolCardHost(log:HTMLElement,cardHost?:HTMLElement):HTMLElement{
+ return cardHost??log.closest?.('.owla-assistant')?.querySelector<HTMLElement>('.owla-tool-cards')??log;
 }
 /** Cache key for a rendered picture: kind, path and a hash of the exact content drawn. */
 export function pictureKey(kind:'canvas'|'excalidraw',path:string,text:string):string{
@@ -2415,7 +2419,7 @@ export class ButlerView extends ItemView {
    return false;
   }
   if(this.historyPanel?.isOpen())this.historyPanel.close();
-  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.lastMessageAt=undefined;this.enteredCards.clear();this.undoneCards.clear();this.clearWarmup();
+  this.dismissNewChatPrompt();this.setMessageEdit(undefined);this.currentChatId=null;this.savedThrough=undefined;this.historyFullShown=false;this.lastMessageAt=undefined;this.enteredCards.clear();this.undoneCards.clear();this.clearWarmup();
   this.upkeepRoute=undefined;this.leftOutFiles.clear();this.queuedMessage=undefined;this.renderQueued();
   this.resetAssist();this.nextRoute=undefined;this.lastAutomaticRoute=undefined;this.lastAutomaticTaskKind=undefined;this.applyOverrideLabel();this.organizationSummary=undefined;this.relatedReview=undefined;this.historyShortened=false;this.pdfCache.destroyAll();this.pdfSelectionImageCache.clear();for(const card of this.pdfExportDrafts.values())card.remove();this.pdfExportDrafts.clear();this.pdfExportFindings.clear();this.pdfAttachments.clear();this.textAttachments.clear();this.annotationDrafts.clear();this.snapshots.clear();this.liveChat=null;this.readNotes.clear();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.latestUndo=null;this.attachmentEpoch++;this.conversionAbort.abort();this.conversionAbort=new AbortController();this.cancelActiveQuestionCard(false);this.stop();this.history=[];this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();this.renderAttachments();this.discardReplyObservers();this.feed.empty();this.syncFeedStarted();this.composer.value='';this.resizeComposer();this.updateScrollLatest();this.status.setText(this.controller?'Stopping previous turn…':'');
   this.scheduleNoteSuggestions();
@@ -2605,7 +2609,11 @@ export class ButlerView extends ItemView {
  /** Marks the shown card of an accepted edit undone, by undo record. */
  private readonly undoneCards=new Map<string,()=>void>();
  private readonly archivedChanges=new WeakMap<EditBatch|RemovalReview,EditRecord>();
+ /** Edits the running reply has staged but not applied. */
+ private stagedEdits:Map<string,EditBatch>|null=null;
  private savedThrough?:ChatMessage;
+ /** Chat history is full of chats the user keeps; said once per chat, not after every reply. */
+ private historyFullShown=false;
  private lastMessageAt?:string;
  private saveCardChanges(){
   if(!this.currentChatId||!this.savedThrough||this.history.at(-1)!==this.savedThrough)return;
@@ -2814,7 +2822,10 @@ export class ButlerView extends ItemView {
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst,this.lastMessageAt);
    this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);this.butler.cleanupChats?.();
    if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
-  }catch(error){new Notice(friendlyError(error));}
+  }catch(error){
+   if(error instanceof ChatHistoryFullError){if(this.historyFullShown)return;this.historyFullShown=true;}
+   new Notice(friendlyError(error));
+  }
  }
  refreshModel(){
   const automaticModels=this.butler.automaticModels;
@@ -3219,8 +3230,27 @@ export class ButlerView extends ItemView {
   const renamed=(from:string)=>renamedPath(from,path,oldPath);
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
   this.renameRead(path,oldPath);
-  if(this.controller)this.replyRenames.push([path,oldPath]);
+  if(this.controller){this.replyRenames.push([path,oldPath]);this.renameStaged(path,oldPath);}
   if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(open=>renamed(open)??open);
+ }
+ /** Moves what the running reply has read and staged to the note's new name, so its edit is still applied. */
+ private renameStaged(path:string,oldPath:string){
+  for(const [from,text] of [...this.snapshots]){const to=renamedPath(from,path,oldPath);if(to!==null)this.snapshots.set(to,text);}
+  for(const [from,batch] of [...this.stagedEdits??[]]){
+   const to=renamedPath(from,path,oldPath);
+   if(to===null||batch.edit.create||!this.butler.allowedEditable(to))continue;
+   const moved={...batch,edit:{...batch.edit,path:to}};
+   this.stagedEdits?.delete(from);this.stagedEdits?.set(to,moved);
+   this.previews.drop(from);this.previews.publish(moved);
+  }
+ }
+ /** The model keeps using the name a note had when it read it. A path that still exists is left alone. */
+ private followToolPath(name:string,args:Record<string,unknown>):Record<string,unknown>{
+  if(!this.replyRenames.length||typeof args.path!=='string'||name==='propose_note'||name==='propose_deletion')return args;
+  const at=args.path.indexOf('#'),old=at<0?args.path:args.path.slice(0,at);
+  if(!old||this.app.vault.getAbstractFileByPath(old))return args;
+  const path=this.replyRenames.reduce((current,[to,from])=>renamedPath(current,to,from)??current,old);
+  return path===old?args:{...args,path:path+(at<0?'':args.path.slice(at))};
  }
  /** The session still holds the text under the old name. No digest matches '', so the model also hears the new name. */
  private renameRead(path:string,oldPath:string){
@@ -3500,7 +3530,7 @@ export class ButlerView extends ItemView {
  }
  private async tool(name:string,value:unknown,log:HTMLElement,batches?:Map<string,EditBatch>,organization?:OrganizationDraft,sourcePath='',questions?:AskRecord[],cardHost?:HTMLElement,callSignal?:AbortSignal):Promise<ToolOutput>{
   if(!this.offeredToolNames?.has(name))throw Error('This tool is not available in this mode.');
-  const args=record(value),p=this.butler.prefs,epoch=this.attachmentEpoch;
+  const args=this.followToolPath(name,record(value)),p=this.butler.prefs,epoch=this.attachmentEpoch;
   if(name==='ask_user_questions'){
    const decoded=decodeQuestions(args);
    const signal=this.controller?.signal;
@@ -3508,8 +3538,7 @@ export class ButlerView extends ItemView {
     return JSON.stringify({cancelled:true} satisfies AskResult);
    }
    this.cancelActiveQuestionCard(false);
-   // While a reply runs its activity log is out of the document, so send() passes the visible card area.
-   const host=cardHost??log.closest?.('.owla-assistant')?.querySelector<HTMLElement>('.owla-tool-cards')??log;
+   const host=toolCardHost(log,cardHost);
    const result=await new Promise<AskResult>(resolve=>{
     let settled=false;
     const holder:{card:QuestionCard|null}={card:null};
@@ -3657,8 +3686,8 @@ export class ButlerView extends ItemView {
    const pending=this.annotationDrafts.get(source);
    const comments=[...(pending?.comments??[]),comment];
    pending?.card.remove();
-   const reply=log.closest('.owla-assistant');
-   const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card owla-enter');
+   const reply=(cardHost??log).closest('.owla-assistant');
+   const card=toolCardHost(log,cardHost).createDiv('owla-edit-card owla-enter');
    this.annotationDrafts.set(source,{comments,card});
    card.createEl('p',{text:'PDF comments · '+source+'\n'+comments.map(item=>'Page '+item.page+' · '+item.text).join('\n')});
    const review=card.createEl('button',{text:'Review annotated copy…'});
@@ -3914,7 +3943,7 @@ export class ButlerView extends ItemView {
    // The same copy is built again at export time from the note as it is then.
    const copy=prepareExportCopy({text,basename:file.basename,options,breaksBefore:breaksBefore as string[],sizeOf:await this.exportImageSizes(file,text)});
    if(copy.unknownHeadings.length)throw Error('No heading '+copy.unknownHeadings.map(title=>JSON.stringify(title)).join(', ')+' in this note. Use the exact heading titles in breaksBefore.');
-   this.stagePdfExport(log,file,options,output,copy,breaksBefore as string[]);
+   this.stagePdfExport(log,file,options,output,copy,breaksBefore as string[],cardHost);
    log.createDiv({text:'Prepared a PDF export of '+file.path,cls:'owla-activity'});
    const staged=batches?.has(file.path)?' The note has changes staged in this reply: the user accepts or declines them before exporting, so the PDF shows the kept version.':'';
    return 'PDF export of '+file.path+' is ready for the user to confirm in chat after this reply; nothing is written before that. Output: '+target+' ('+options.pageSize+(options.landscape?' landscape':'')+', margin '+options.margin+', '+options.downscalePercent+'%'+(options.includeName?', file name as title':'')+').'+staged
@@ -4040,10 +4069,9 @@ export class ButlerView extends ItemView {
   try{const vault=this.app.vault as unknown as {getConfig?:(key:string)=>unknown};const value=vault.getConfig?.('pdfExportSettings');return value&&typeof value==='object'?value as Record<string,unknown>:undefined;}catch{return undefined;}
  }
  /** A chat card offering the export. Nothing is written until the user confirms it. */
- private stagePdfExport(log:HTMLElement,file:TFile,options:PdfExportOptions,requested:string|undefined,copy:ExportCopy,breaksBefore:string[]){
+ private stagePdfExport(log:HTMLElement,file:TFile,options:PdfExportOptions,requested:string|undefined,copy:ExportCopy,breaksBefore:string[],cardHost?:HTMLElement){
   this.pdfExportDrafts.get(file.path)?.remove();
-  const reply=log.closest('.owla-assistant');
-  const card=(reply?.querySelector<HTMLElement>('.owla-tool-cards')??log).createDiv('owla-edit-card owla-enter');
+  const card=toolCardHost(log,cardHost).createDiv('owla-edit-card owla-enter');
   this.pdfExportDrafts.set(file.path,card);
   card.createEl('p',{text:'Export to PDF · '+file.path});
   card.createEl('p',{text:options.pageSize+(options.landscape?' landscape':'')+' · margin '+options.margin+' · '+options.downscalePercent+'%'+(copy.changes.length?' · layout fixed in a temporary copy, the note is not changed':'')+(copy.remaining.length?' · estimated layout: '+copy.remaining.length+' possible problem'+(copy.remaining.length===1?'':'s'):'')});
@@ -5065,6 +5093,7 @@ export class ButlerView extends ItemView {
  // one was out of usage, signed out or not running.
  if(override?.provider&&override.provider!==provider){provider=override.provider;bridge=this.butler.bridgeFor(provider);}
  const batches = new Map<string,EditBatch>();
+ this.stagedEdits=batches;
  const organization:OrganizationDraft={};
  let toolQueue:Promise<unknown>=Promise.resolve();
  const toolGuard=new ToolGuard();
@@ -5717,6 +5746,8 @@ const settleReply=async(markdown:string)=>{
  this.butler.recordExhaustion(provider);
  const switched=this.butler.applyFallback();
  let reviewStatus='';
+ // From here on each edit is applied and followed as a pending edit.
+ this.stagedEdits=null;
  const errors:string[]=[];
  const removals=organization.removals??[];
  const movePaths=organization.review?.moves.flatMap(move=>[move.from,move.to])??[];

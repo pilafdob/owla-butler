@@ -187,3 +187,19 @@ test('the add menu has a single separator immediately after Chat history',t=>{
  new ButlerView({app:{}},{}).showAddMenu({detail:1},{});
  assert.deepEqual(items,['New chat','Chat history','|','Attach file…','Add note…','Add folder…','Add current selection (select text in a note first)','Commands…']);
 });
+
+test('a history full of kept chats is reported once per chat and saves again after one is deleted',t=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-history-full-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const store=new ChatStore(root);
+ // OWLA 4 only had manual saves, so an updated vault can start with all 20 places taken.
+ const kept=Array.from({length:20},(_,index)=>store.save('Kept '+index,[{role:'user',content:'Question '+index}]));
+ const notices:string[]=[],Notice=obsidian.Notice;
+ obsidian.Notice=class{constructor(text:string){notices.push(text);}};t.after(()=>{obsidian.Notice=Notice;});
+ const view=new ButlerView({app:{}},{prefs:{keepChatHistory:true}});view.chatStore=()=>store;view.suggestChatTitle=()=>{};
+ view.history=[{role:'user',content:'New'},{role:'assistant',content:'Reply'}];
+ view.autoSaveCurrentChat(false);view.autoSaveCurrentChat(false);
+ assert.equal(notices.length,1);assert.match(notices[0],/not being saved.*Delete one in Chat history/);
+ assert.equal(store.list().length,20);assert.equal(view.currentChatId,null);
+ store.remove(kept[0].id);view.autoSaveCurrentChat(false);
+ assert.equal(notices.length,1);assert.ok(store.list().some(chat=>chat.id===view.currentChatId));
+});
