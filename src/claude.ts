@@ -546,7 +546,9 @@ export class ClaudeBridge implements ProviderBridge{
        finish(Error(friendlyClaudeError(detail)));
        return;
       }
-      const text=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
+      const last=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
+      // The result holds only the message after the last tool call. What was shown before it is part of the reply, as with the other providers.
+      const text=streamed.trimEnd().endsWith(last.trim())?streamed:last;
       if(options.requireWeb&&!usedWeb){finish(Error('Claude Code did not run live web search. No online answer was verified.'));return;}
       finish(null,{text,sources:usedWeb?webSources(text,sources):[]});
      }

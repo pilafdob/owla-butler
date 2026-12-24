@@ -10,6 +10,7 @@ import {claudeModelUsage,decodeClaudeUsage,usageWindows} from '../src/usage';
 import {remainingUsage} from '../src/auto-route';
 import {SessionModelAvailability} from '../src/opencode-availability';
 import {providerOutageKind} from '../src/route-cooldowns';
+import {ClaudeBridge} from '../src/claude';
 import {CodexBridge} from '../src/codex';
 import {GeminiBridge} from '../src/gemini';
 import {HermesBridge} from '../src/hermes';
@@ -109,4 +110,22 @@ test('OpenCode: a server that dies during a reply names its reason',async()=>{
    prompt:async()=>{setTimeout(()=>bridge.fail(Error('OpenCode disconnected. Last error: database is locked')),60);throw Error('The OpenCode event stream closed.');}});
   await assert.rejects(bridge.run(turn()),/database is locked/);
  }finally{server.close();server.closeAllConnections();}
+});
+
+test('Claude: text shown before a tool call stays in the finished reply',{skip:process.platform==='win32'},async()=>{
+ const folder=mkdtempSync(join(tmpdir(),'owla-claude-parts-')),file=join(folder,'claude');
+ writeFileSync(join(folder,'fake.mjs'),`import {createInterface} from 'node:readline';
+const send=value=>process.stdout.write(JSON.stringify(value)+'\\n'),event=event=>send({type:'stream_event',parent_tool_use_id:null,event});
+const say=text=>{event({type:'message_start'});event({type:'content_block_delta',delta:{type:'text_delta',text}});};
+for await(const line of createInterface({input:process.stdin})){
+ const message=JSON.parse(line);
+ if(message.request_id==='owla-init')send({type:'control_response',response:{subtype:'success',request_id:'owla-init',response:{}}});
+ else if(message.type==='user'){say('The answer is 42.');say('I also proposed the edit.');send({type:'result',subtype:'success',is_error:false,result:message.message.content[0].text==='other'?'Another text.':'I also proposed the edit.'});}
+}`);
+ writeFileSync(file,'#!/bin/sh\nexec "'+process.execPath+'" "'+join(folder,'fake.mjs')+'"\n',{mode:0o700});
+ const bridge=new ClaudeBridge() as any;bridge.connect=async()=>{};bridge.executable=file;
+ try{
+  assert.equal((await bridge.run(turn())).text,'The answer is 42.\n\nI also proposed the edit.');
+  assert.equal((await bridge.run({...turn(),text:'other'})).text,'Another text.','a result that was not streamed wins');
+ }finally{bridge.disconnect();rmSync(folder,{recursive:true,force:true});}
 });
