@@ -26,7 +26,7 @@ import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingH
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
-import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
+import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,MAX_SAVED_CHATS,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
 import {QuestionCard,renderQuestionSummary} from './question-card';
 import {join,posix,relative} from 'node:path';
@@ -2783,7 +2783,7 @@ export class ButlerView extends ItemView {
      this.setChatTitle(currentId,newTitle);
      new Notice(existing?.title===newTitle?'Chat saved locally. Attachments are saved as references only.':'Chat renamed locally.');
     }else{
-     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();this.warnNextDropped();
+     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();
      new Notice('Chat saved locally. Attachments are saved as references only.');
     }
     this.savedThrough=this.history.at(-1);
@@ -2794,13 +2794,16 @@ export class ButlerView extends ItemView {
  async openChat(chat:ChatSummary){
   if(this.controller){new Notice('Finish or stop this reply first.');return;}
   if(this.queuedMessage){new Notice('Send or remove the waiting message first.');return;}
+  let messages:ChatMessage[];
+  try{messages=chat.messages.map(m=>({...m}));}
+  catch(error){new Notice(friendlyError(error));this.historyPanel?.refresh();return;}
   // An unsent draft and its attachments come along to the opened chat instead of being cleared.
   const draft:Draft|null=this.canRestoreDraft()?null:{text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]};
   if(!this.newChat())return;
   if(this.historyPanel?.isOpen())this.historyPanel.close(false);
   if(draft)this.restoreDraft(draft);
   this.currentChatId=chat.id;this.lastMessageAt=chat.lastMessageAt;
-  this.history=chat.messages.map(m=>({...m}));
+  this.history=messages;
   this.savedThrough=this.history.at(-1);
   this.clearNoteSuggestions();
   this.feed.empty();
@@ -2853,19 +2856,12 @@ export class ButlerView extends ItemView {
    }catch{/* The chat keeps its first-message title. */}
   });
  }
- /** With all 20 places taken, names the chat the next new one replaces, while it can still be kept. */
- private warnNextDropped(){
-  const next=this.chatStore().nextDropped();
-  // With 19 kept chats it is the open one, whose title can still change.
-  if(next)new Notice('You have 20 saved chats. The next new chat deletes '+(next.id===this.currentChatId?'this one':'“'+next.title+'”')+'. Rename it to keep it.',10_000);
- }
  /** Saves the current conversation under its automatic title, creating or updating its chat. */
  private autoSaveCurrentChat(editedFirst:boolean){
   if(!this.butler.prefs.keepChatHistory)return;
   try{
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst,this.lastMessageAt);
    this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);this.butler.cleanupChats?.();
-   if(result.isNew)this.warnNextDropped();
    if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
   }catch(error){
    if(error instanceof ChatHistoryFullError){if(this.historyFullShown)return;this.historyFullShown=true;}
@@ -6602,7 +6598,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     await this.butler.save();
    }));
   }},
-  {name:'Keep chat history',desc:'Save each finished chat automatically under its first message (up to 60 characters). At 20 chats the oldest auto-saved chat is dropped; chats you rename or save manually are kept. Off: nothing is saved automatically and Save chat renames the current chat.',visible:general(),render:setting=>{setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.keepChatHistory).onChange(async value=>{this.butler.prefs.keepChatHistory=value;await this.butler.save();}));}},
+  {name:'Keep chat history',desc:'Save each finished chat automatically under its first message (up to 60 characters). At '+MAX_SAVED_CHATS+' chats the oldest auto-saved chat is dropped; chats you rename or save manually are kept. Off: nothing is saved automatically and Save chat renames the current chat.',visible:general(),render:setting=>{setting.addToggle(toggle=>toggle.setValue(this.butler.prefs.keepChatHistory).onChange(async value=>{this.butler.prefs.keepChatHistory=value;await this.butler.save();}));}},
   {name:'Delete chats after',desc:'Saved chats whose last message is older than this are deleted automatically.',visible:general(),render:setting=>{setting.addDropdown(dropdown=>{
    for(const days of CHAT_RETENTION_DAYS)dropdown.addOption(String(days),days?days+' days':'Never');
    dropdown.setValue(String(this.butler.prefs.deleteChatsAfterDays)).onChange(async value=>{this.butler.prefs.deleteChatsAfterDays=Number(value);await this.butler.save();});
@@ -6786,6 +6782,8 @@ class ButlerSettingsTab extends PluginSettingTab {
  }
 }
 
+/** Longest stretch one history search works before Obsidian gets a turn. */
+const SEARCH_STEP_MS=16;
 export class ChatHistoryPanel{
  private chats:SavedChat[]=[];
  private query='';
@@ -6811,7 +6809,7 @@ export class ChatHistoryPanel{
   clearAll.onclick=()=>this.removeAll();
   actions.appendChild(close);
   this.search=panel.createEl('input',{cls:'owla-history-search',attr:{type:'search',placeholder:'Search chats','aria-label':'Search saved chats',autocomplete:'off'}});
-  this.search.addEventListener('input',()=>{this.query=this.search.value;this.render();});
+  this.search.addEventListener('input',()=>{this.query=this.search.value;void this.runSearch();});
   this.list=panel.createDiv('owla-history-list');
   this.list.setAttribute('role','list');
   this.overlay.addEventListener('keydown',event=>{
@@ -6825,16 +6823,35 @@ export class ChatHistoryPanel{
  private overlay!:HTMLElement;
  private search!:HTMLInputElement;
  private list!:HTMLElement;
+ private found:SavedChat[]=[];
+ private searches=0;
+ /** Lists the chats that match the search field. A long history is read in short steps, so typing stays fluid; a newer search ends an older one. */
+ private async runSearch(){
+  const search=++this.searches,query=this.query,found:SavedChat[]=[];
+  if(query.trim()){
+   const store=this.view.chatStore();
+   let pause=performance.now()+SEARCH_STEP_MS;
+   for(const chat of this.chats){
+    if(performance.now()>pause){
+     await new Promise(resolve=>window.setTimeout(resolve,0));
+     if(search!==this.searches||!this.isOpen())return;
+     pause=performance.now()+SEARCH_STEP_MS;
+    }
+    if(store.matches(chat,query))found.push(chat);
+   }
+  }
+  this.found=found;this.render();
+ }
  /** Reloads the chats and re-renders when the panel is open. */
  refresh(){
   try{this.chats=this.view.chatStore().list();}catch(error){new Notice(friendlyError(error));return;}
   this.view.refreshHome();
-  if(!this.overlay.hasClass('owla-hidden'))this.render();
+  if(!this.overlay.hasClass('owla-hidden'))void this.runSearch();
  }
  open(){
   try{
    this.chats=this.view.chatStore().list();
-   this.query='';
+   this.query='';this.searches++;
    this.build();
    // build() keeps an existing search field, so clear it too or it would show a filter that no longer applies.
    this.search.value='';
@@ -6875,7 +6892,7 @@ export class ChatHistoryPanel{
    empty.createEl('p',{text:'No saved chats yet.'});
    return;
   }
-  const filtered=filterSavedChats(this.chats,this.query);
+  const filtered=this.query.trim()?this.found:this.chats;
   if(!filtered.length){
    const empty=this.list.createDiv({cls:'owla-history-empty'});
    empty.setAttribute('role','status');
@@ -6913,7 +6930,7 @@ export class ChatHistoryPanel{
     const renamed=this.view.setChatTitle(chat.id,title);
     new Notice('Chat renamed.');
     if(!this.isOpen())return;
-    if(!filterSavedChats([renamed],this.query).length){this.search.value=this.query='';this.render();}
+    if(!filterSavedChats([renamed],this.query).length){this.search.value=this.query='';this.searches++;this.render();}
     this.list.querySelector<HTMLButtonElement>('[data-chat-id="'+chat.id+'"]')?.focus();
    }catch(error){new Notice(friendlyError(error));}
   }).open();
@@ -6928,7 +6945,7 @@ export class ChatHistoryPanel{
   }).open();
  }
 }
-class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to 20 chats can be saved; delete an unwanted saved chat to free a slot.'});
+class ChatTitleModal extends Modal{constructor(app:App,butler:Butler,private name:string,private accept:(title:string)=>void){super(app);butler.ownModal(this);}onOpen(){this.setTitle('Rename chat');this.contentEl.createEl('p',{text:'Rename this chat. Its saved messages stay as they are. Up to '+MAX_SAVED_CHATS+' chats can be saved.'});
   const field=new Setting(this.contentEl).setName('Chat name');
   const error=this.contentEl.createDiv({cls:'owla-error',attr:{role:'alert'}});
   error.hidden=true;

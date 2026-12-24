@@ -16,8 +16,8 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
 - **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
 - **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
-- **Full chat history:** OWLA 4 allowed 20 manually saved chats. With all 20 taken, 5.0 showed an error after every reply. It now says once per chat that the chat is not being saved and why. Your saved chats are still never dropped.
-- **Before a saved chat is dropped:** with 20 saved chats, a notice names the auto-saved chat that the next new one deletes, so you can rename it to keep it.
+- **500 saved chats instead of 20.** Chat history no longer deletes the oldest auto-saved chat when you start your 21st. At 500 it still does; chats you renamed or saved stay. To delete old chats sooner, set **General → Delete chats after**. More chats also means more private text on your disk, outside your vault. Chats already deleted by the old limit do not come back. Measured in Node on Linux with 500 chats of 30 messages (24 MB): the first listing after a start takes about 0.1 s, later ones a few milliseconds; searching all of them takes about 0.05 s.
+- **Full chat history:** when every place is taken by chats you saved or renamed, OWLA says once per chat that the new chat is not being saved and why, instead of showing an error after every reply.
 - **Silent provider:** when a reply shows nothing new for three minutes, its status line says so. Nothing is stopped automatically.
 - **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
 - **Renaming a note during a reply** no longer loses the edit the assistant prepared for it. Before, the reply ended with "This file is excluded from OWLA Butler".
@@ -104,7 +104,7 @@ Pull requests #63 to #68 on `5.0.0-RC`.
 ### Chat history
 
 - **Auto-save.** With **Keep chat history** (on by default), each finished chat saves itself under its first message (up to 60 characters). Chats you rename or save by hand are kept. Setting off: nothing saves automatically.
-- **20-chat cap.** At 20 saved chats the oldest auto-saved chat is dropped. Saving fails with a message if all 20 are protected.
+- **20-chat cap.** At 20 saved chats the oldest auto-saved chat is dropped. Saving fails with a message if all 20 are protected. (Raised to 500 after dev.5, see above.)
 - **History panel.** Search (matches titles, text, typed slash commands and display text), rename, delete, **Delete all chats** (after a confirmation), grouped by date, ordered by the latest activity. The panel traps focus, closes with Escape, does not open when a chat cannot be switched to yet, is hidden from the Tab order and screen readers while closed, and closes when you start a new chat or send a message.
 - **Rename.** Selects the chat name on open; Enter or click saves; an empty name shows an inline error. The title field applies the shared 80-character chat title limit.
 - **Whole chats.** A reopened chat keeps up to 200 messages of up to 50,000 characters each (files up to 2 MB, with a parse cache), and says so when it drops older messages. Before 5.0 it kept the last 6 messages, each cut at 6,000 characters. A chat's context for the model is still the last six exchanges, announced once in a notice.
