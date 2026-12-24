@@ -108,8 +108,9 @@ export function autoChatTitle(messages:readonly TitleMessage[]):string{
  if(/^summarize$/i.test(text))return 'Summarize this note';
  const count=text.split(' ').length;
  // The user's own spelling: names and German nouns keep their capital, a message typed in capitals does not.
- const own=/\p{Ll}/u.test(text);
- return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text,()=>own)||'New chat discussion';
+ // Behind "About", the first word's capital is only the start of the message.
+ const own=/\p{Ll}/u.test(text),start=count<=2?text.split(' ')[0]:'';
+ return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text,word=>own&&word!==start)||'New chat discussion';
 }
 const TITLE_STOPWORDS=new Set(['the','and','for','with','from','into','about','that','this','what','which','how','why','when','where','who','your','you','are','was','were','can','could','would','should','will','please','make','give','tell','show','need','want','some','any','all','new','der','die','das','und','oder','mit','von','für','wie','ist','sind','bitte','eine','einen','einer']);
 // Words a title may add without the chat using them: they frame the topic and name nothing in it.
