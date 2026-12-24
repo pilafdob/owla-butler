@@ -1,5 +1,5 @@
 import {MiniWindow} from './mini-window';
-import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
+import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,quizPieces,quizPrompt,type QuickInput,type QuickMenu} from './quick-actions';
 import {miniStack,listToTable,dateLines} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
 import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,MarkdownPreviewRenderer,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
@@ -17,7 +17,7 @@ import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
 import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
-import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
+import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,modelPieces,summarizeAll,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {REPORT_PREFIX,UPKEEP_RULES,withoutUpkeepReport,UPKEEP_TASK,isUpkeepRequest,pickUpkeepRoute,upkeepModels} from './upkeep-route';
 import {currentModels,mayUsePaidCredits,PAID_CREDITS_NOTE,type TaskKind} from './model-profiles';
@@ -1353,33 +1353,27 @@ export default class Butler extends Plugin {
   const {text,instructions}=quickPrompt(action,source,names);
   const {signal}=panel.controller;
   let problem='';
-  const summarize=['whole','tldr','description'].includes(action);
-  const extract=action==='todos'||action==='dates';
+  const feature=action==='tags'?'tagSuggestions':'quickActions',maxChars=replaces(action)?32000:action==='explain'?4000:2000;
+  const answerTooLong=()=>{problem='The answer was too long. Try a shorter selection or section.';};
   const run=async(input:string,prompt:string):Promise<string|null>=>{
-   let limit=-1,localContext:number|undefined;
-   const result=await this.assist.run(action==='tags'?'tagSuggestions':'quickActions',{
-    instructions:prompt,text:input,maxChars:replaces(action)?32000:2000,signal,allowed:valid,
-    overflow:replaces(action)||summarize||extract?(size,context)=>{limit=size;localContext=context;}:undefined,
-   });
-   if(limit<0)return result;
-   if(!limit||replaces(action)){problem='Text too long. Try a shorter selection.';return null;}
-   // Reduce complete chunks, including the tail, before asking for the final summary.
+   const request={instructions:prompt,text:input,maxChars,signal,allowed:valid};
+   if(['section','whole','tldr','description'].includes(action))return summarizeAll(this.assist,feature,request,answerTooLong);
+   // The beginning of a long text is enough for a title, a heading, tags or links.
+   if(['title','heading','tags','links'].includes(action))return this.assist.run(feature,request);
+   let pieces:string[]=[];
+   const result=await this.assist.run(feature,{...request,overflow:(limit,context)=>{
+    if(!limit){if(replaces(action))problem='Text too long. Try a shorter selection.';else answerTooLong();}
+    else if(action==='todos'||action==='dates'||action==='quiz')pieces=modelPieces(input,context);
+    else problem='Text too long. Try a shorter selection.';
+   }});
+   if(!pieces.length)return result;
    const parts:string[]=[];
-   while(input.length){
-    const chunk=boundedText(input,localContext!==undefined,localContext);
-    const boundary=chunk.lastIndexOf('\n');
-    let size=boundary>chunk.length/2?boundary+1:chunk.length;
-    if(size<input.length&&/[\uD800-\uDBFF]/.test(input[size-1]))size--;
-    const piece=input.slice(0,size);
-    input=input.slice(size);
-    if(!piece.trim())continue;
-    const part=extract?await run(piece,prompt):await this.assist.run('quickActions',{
-     instructions:'Summarize this part of a note in one concise sentence.',text:piece,maxChars:300,signal,allowed:valid
-    });
+   for(const {text:piece,count} of action==='quiz'?quizPieces(pieces):pieces.map(text=>({text,count:0}))){
+    const part=await run(piece,count?quizPrompt(count):prompt);
     if(!part)return null;
-    parts.push(part);
+    parts.push(count?quizPairs(part,count).map(pair=>'Q: '+pair.question+'\nA: '+pair.answer).join('\n'):part);
    }
-   return extract?parts.join('\n'):run(parts.join('\n'),prompt);
+   return parts.join('\n');
   };
   if(action==='links'&&!names.length){panel.finish();panel.body.createDiv({text:'No matching links found.'});return;}
   // A list becomes a table without a model, so every item survives exactly.
@@ -5024,7 +5018,7 @@ export class ButlerView extends ItemView {
    details.createEl('summary',{text:features.tldr[0]});
    const body=details.createDiv({attr:{'aria-live':'polite'}});
    const signal=this.assistAbort.signal;
-   void this.butler.assist.run('tldr',{instructions:'Summarize the reply in one or two sentences.',text,maxChars:450,signal}).then(value=>{
+   void summarizeAll(this.butler.assist,'tldr',{instructions:'Summarize the reply in one or two sentences.',text:text.slice(0,16_000),maxChars:800,signal}).then(value=>{
     if(!value||signal.aborted)details.remove();
     else body.setText(value);
    });

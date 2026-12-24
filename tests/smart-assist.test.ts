@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULTS,readSettings,writeSettings} from '../src/core';
 import {PROVIDER_IDS,type ProviderBridge,type ProviderRunOptions} from '../src/provider';
-import {boundedText,chooseSmartAssistEngine,features,noteSuggestionPrompt,noteSuggestionPrompts,SmartAssist,type Feature} from '../src/smart-assist';
+import {boundedText,chooseSmartAssistEngine,features,noteSuggestionPrompt,noteSuggestionPrompts,summarizeAll,SmartAssist,type Feature} from '../src/smart-assist';
 
 const keys=Object.keys(features) as Feature[];
 test('Smart Assist switches migrate on, persist across devices and isolate provider preferences',()=>{
@@ -143,7 +143,7 @@ test('view fills the collapsed summary, inserts chips without sending and reuses
  view.assistReply(row,heading,'x'.repeat(1201));
  assert.equal(heading.children[0].tag,'details');
  assert.equal(heading.children[0].children[0].text,'TL;DR');
- await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve));
  assert.equal(heading.children[0].children[1].text,'Summary');
  assert.equal(row.children.length,0);
  const batch={edit:{path:'A.md'},reasons:['reason']};
@@ -259,4 +259,12 @@ test('every Smart Assist instruction fits the 160 characters the runner keeps',a
   }
  }
  assert.ok(found.some(text=>text.startsWith('Write a 3 to 6 word')),'the chat title instruction is checked');
+});
+
+test('the TL;DR of a long reply covers its end on the on-device model',async()=>{
+ const reply=Array.from({length:900},(_,i)=>'fact'+i).join(' '),seen:string[]=[];
+ const bridge={id:'siri',resolveModel:()=>({id:'system',context:4096}),run:async({text}:{text:string})=>{seen.push(text);return {text:'Short'};}} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:async()=>({bridge,model:'system',effort:'',executable:'',cwd:''})},'darwin');
+ assert.equal(await summarizeAll(assist,'tldr',{...request,text:reply,maxChars:800}),'Short');
+ assert.equal(seen.slice(0,-1).join(''),reply);
 });

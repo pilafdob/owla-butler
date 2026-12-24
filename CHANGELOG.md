@@ -25,6 +25,9 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
 - **Replies in several parts:** text before and after a tool call no longer runs together in one word, and accented letters split between two chunks of command output stay intact.
 - **Translate** now turns French, Spanish and other languages into German. Before, it could treat them as German and translate them into English. One or two words can still be read as the wrong language.
+- **Quick Actions on long text:** Summarize this section covers the whole section, and Quiz me asks about its start, middle and end. Before, both read only the first part without saying so, about 400 words on the smaller on-device model. A selection too long to explain is refused instead of cut.
+- **Quick Actions answers** are no longer cut off after 800 characters, which could end an explanation mid-word or make a quiz fail.
+- **TL;DR of a long reply** covers the whole reply on the on-device model, not only its beginning.
 - **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
 - **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
 - **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
