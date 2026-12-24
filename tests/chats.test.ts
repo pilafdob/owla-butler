@@ -340,3 +340,19 @@ test('a listed chat deleted before it is opened reports that instead of opening 
   assert.deepEqual(store.search('hi'),[]);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('at the cap, a chat that cannot be saved costs no older chat, and one that cannot be removed does not block the new one',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-order-'));
+ try{
+  const store=smallStore(root) as any,messages=[{role:'user',content:'hi'}];
+  for(let n=0;n<20;n++)store.saveAuto('chat '+n,messages);
+  const {write,remove}=ChatStore.prototype as any;
+  store.write=()=>{throw Error('disk full');};
+  assert.throws(()=>store.saveAuto('new',messages),/disk full/);
+  assert.equal(store.list().length,20);
+  store.write=write;store.remove=()=>{throw Error('locked');};
+  const {chat}=store.saveAuto('new',messages);
+  assert.ok(store.list().some((item:any)=>item.id===chat.id));
+  store.remove=remove;
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
