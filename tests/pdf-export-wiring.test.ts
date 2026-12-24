@@ -10,6 +10,7 @@ import {test,before,after} from 'node:test';import assert from 'node:assert/stri
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';import {tmpdir} from 'node:os';
 import {loadMain} from './helpers/load-main';
+import {PDFDocument} from 'pdf-lib';
 import {OWLA_PAGE_BREAK} from '../src/pdf-export';
 import {pdfSelectionAttempt,PDF_SELECTION_IMAGE_CACHE_MAX,pdfSelectionCacheKey} from '../src/pdf-selection';
 import {prefixToolNames,toolName,PROVIDER_IDS} from '../src/provider';
@@ -131,6 +132,19 @@ test('export_pdf and propose_page_breaks are offered on desktop with strict sche
  obsidian.Platform.isDesktopApp=false;
  try{assert.ok(!makeButler().buildToolSpecs().specs.some((spec:any)=>spec.name==='export_pdf'),'hidden on mobile');}
  finally{obsidian.Platform.isDesktopApp=true;}
+});
+
+test('PDF export and comment cards go to the visible card area, not the collapsed activity log',async()=>{
+ reset();
+ // While a reply runs the activity log is detached, so closest() finds no reply; send() passes the card area.
+ const view=makeView(makeButler()),log=el(),cards=el();
+ view.offeredToolNames.add('propose_pdf_annotation');view.renderPendingEdits=()=>{};
+ await view.tool('export_pdf',{path:'Notes/Long.md',reason:'print'},log,new Map(),undefined,'',undefined,cards);
+ assert.ok(cards.find('Export PDF…'));assert.equal(log.find('Export PDF…'),null);
+ const doc=await PDFDocument.create();doc.addPage();writeFileSync(join(vault,'Notes/Guide.pdf'),await doc.save());
+ await view.tool('propose_pdf_annotation',{path:'Notes/Guide.pdf',page:1,text:'Check'},log,new Map(),undefined,'',undefined,cards);
+ assert.ok(cards.find('Review annotated copy…'),'the chat waits for this decision, so it must be reachable');
+ assert.equal(log.find('Review annotated copy…'),null);
 });
 
 test('export_pdf reports the estimate and stages a card without writing anything',async()=>{

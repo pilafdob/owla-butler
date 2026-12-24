@@ -596,6 +596,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .owla-edit-header.owla-has-undo > .owla-state-pill { margin-left: auto; }
 .owla-card-problem { margin: 6px 0 0; color: var(--owla-state); font-size: var(--font-ui-smaller); }
+.owla-card-held { margin: 6px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-edit-card[data-state="stale"] .owla-card-problem { color: var(--text-normal); }
 .owla-question-card {
  --owla-state: var(--interactive-accent);
@@ -984,6 +985,11 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-bulk-bar { position: static; box-shadow: none; }
 .owla-bulk-count { flex: 1 1 auto; min-width: 0; }
 .owla-bulk-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+
+/* "Change…" under a waiting edit. */
+.owla-revision { margin-top: 10px; }
+.owla-revision textarea { display: block; width: 100%; min-height: 0; max-height: 9em; padding: 6px 8px; resize: none; field-sizing: content; font-size: var(--font-ui-small); line-height: 1.4; }
+.owla-edit-card .owla-revision .owla-message-actions { margin-top: 6px; }
 
 /* Edit cards. */
 .owla-edit-path { overflow-wrap: anywhere; }

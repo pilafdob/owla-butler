@@ -369,6 +369,8 @@ export async function runCli(file:string,args:string[],options:CliSpawnOptions&{
    }
    return next;
   };
+  // Decoded as a stream: a character can be split between two chunks.
+  child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
   child.stdout.on('data',(chunk:Buffer|string)=>{stdout=collect(stdout,chunk);});
   child.stderr.on('data',(chunk:Buffer|string)=>{stderr=collect(stderr,chunk);});
   child.on('error',error=>finish(Error('Could not start '+name+': '+error.message)));

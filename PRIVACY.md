@@ -1,6 +1,6 @@
 # Privacy notice
 
-Effective date: December 14, 2026
+Effective date: December 24, 2026
 
 OWLA Butler is a free, open-source Obsidian plugin. It runs entirely on your computer. **The developer of OWLA Butler does not collect, receive, store or sell any personal data from you.** There is no OWLA account, no OWLA server, no telemetry, no analytics and no advertising.
 
@@ -11,7 +11,7 @@ This notice explains where your data does go when you use OWLA, so you can decid
 OWLA is a cloud-backed assistant. When you press **Send**, OWLA passes the following to the assistant you selected (Codex, Claude Code, Gemini, OpenCode or Hermes Agent, or Siri AI on macOS 27):
 
 - your message;
-- the note you are looking at, including unsaved text and your selection, and a short summary of it (properties, outline and links);
+- the note you are looking at, including unsaved text and your selection, and a short summary of it (properties, outline and links), unless you remove its card above the composer;
 - the images, PDFs, notes and folders you attached;
 - the last exchanges of the current chat;
 - note text, document excerpts and PDF pages the assistant asks for through OWLA's tools while answering, never from excluded folders.
@@ -24,7 +24,13 @@ OWLA does not upload your whole vault. Smart Assist can make separate requests w
 
 Smart Assist is on by default. Disable it or individual features under **Settings → OWLA Butler → Smart Assist Features**. By default, Smart Assist uses only the Apple on-device model where available, including for tag suggestions and Quick Actions. If you choose a Smart Assist provider, it handles all Smart Assist model requests, even on supported Macs.
 
-If you choose a provider, it can receive bounded reply text for follow-ups and summaries and edit reasons and diff excerpts when review cards appear, including restored pending changes. Note suggestions send the open note's title and first 4000 characters. Editor Quick Actions can send a section, selection or note text, including unsaved edits. **Automatic** chooses among compatible connected providers. Their terms and usage limits apply. Smart Assist has no vault tools or web search, never uses Private Cloud Compute and does not add requests to chat history.
+If you choose a provider, it can receive bounded reply text for the TL;DR, your first request and the start of the reply for chat titles, and the note's path with excerpts of the changed text when review cards appear, including restored pending changes. Note suggestions send the open note's title and first 4,000 characters. Editor Quick Actions can send a section, selection or note text, including unsaved edits. **Automatic** chooses among compatible connected providers. Their terms and usage limits apply. Smart Assist has no vault tools or web search, never uses Private Cloud Compute and does not add requests to chat history.
+
+## Vault upkeep
+
+Vault upkeep is off by default. Its check runs on your computer without a model and skips excluded folders. **Run /upkeep** sends the report, which contains note paths, link targets and tags, to the assistant you use. The latest result is stored in the plugin's `data.json` inside your vault, so it syncs if you sync that folder.
+
+## Follow-up messages
 
 After a reply from Claude Code, Codex or Gemini, the provider's session stays open for up to five minutes so your next message in that chat can continue it. OWLA saves no copy of it. Claude Code and Codex hold it in memory only. Antigravity (Gemini) saves its own conversation file, as it does for every OWLA message, and OWLA deletes that when the process ends.
 
@@ -45,7 +51,11 @@ These services may process data outside your country, including in the United St
 
 - **Automatic model selection** (macOS) runs on your Mac with Apple's on-device model. Its request is not sent to the cloud.
 - **Saved chats, pending review records, recovery snapshots and working folders** are stored outside your vault, under `~/Library/Application Support/OWLA Butler/vaults/<vault-id>/` on macOS and `%LOCALAPPDATA%\OWLA Butler\vaults\<vault-id>\` on Windows. **Settings** are stored in the vault's `.obsidian/plugins/owla-butler/data.json`. These files can contain note text; review them before sharing or syncing them, and delete them to remove the data.
-- **Credentials.** OWLA never reads or copies the sign-ins of your assistants.
+- **Recovery snapshots** hold a note's text from before an edit and, once you accept, the text the edit added, so you can undo it after a restart. OWLA keeps at most 20 of them within 5 MB per vault and deletes the oldest first. Undoing an accepted edit deletes its record. Deleting a chat does not delete them.
+- **Automatic selection records** note which models worked and how long they took in this vault. They hold no note or chat text.
+- **Sign-ins.** Codex, Claude Code, OpenCode and Antigravity use their own sign-ins, which OWLA does not copy. For Codex, OWLA places a link to your sign-in file in a folder of its own.
+- **Hermes Agent sign-ins.** When you connect Hermes, OWLA links your Hermes sign-in files. It also reads Hermes' `.env` file and keeps a filtered copy, which can contain your providers' API keys, in `hermes-private` inside the vault's OWLA folder named above. Where Windows does not allow links, OWLA copies the sign-in files there too. OWLA uses these copies only to run Hermes on your computer and does not remove them when you disconnect Hermes. To remove them, close Obsidian and delete `hermes-private`; using Hermes in OWLA again recreates them.
+- **Helper programs on a Mac.** With Xcode or its command line tools installed, OWLA compiles two small programs from source code included in the plugin, when they are first needed, and keeps them in its folders outside the vault. One reads handwriting in canvases and drawings, the other reads the context size of Apple's on-device model. Both run on your Mac and nothing is downloaded.
 
 ## Your choices and rights
 

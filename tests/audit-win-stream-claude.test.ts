@@ -127,6 +127,7 @@ test('connect runs the version/auth probes and the CRLF handshake through the sh
   await bridge.connect(wrapper,folder);
   assert.equal(bridge.ready,true);
   assert.equal(bridge.version,'2.1.322 (Claude Code)');
+  assert.match(bridge.status,/^Connected to Claude Code.* · update to 2\.1\.354 recommended$/,'an older version connects and says so');
   assert.equal(bridge.plan,'pro');
   assert.equal(bridge.accountType,'claude.ai');
   assert.ok(bridge.usage,'the get_usage handshake reports plan usage');

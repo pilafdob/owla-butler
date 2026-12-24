@@ -28,15 +28,43 @@ export function quickMenu(selection:string,tags:boolean,editable=true){
  return menu;
 }
 
+/**
+ * Common short words per language. A word may stand in several lists ("du" is
+ * German and French, "was" German and English), so languages are compared with
+ * each other instead of counting such a word as proof of German.
+ */
+const words=(text:string)=>new Set(text.split(' '));
+const GERMAN=words('der die das den dem des ein eine einen einer einem eines und oder aber ist sind war waren sein haben hat hatte habe ich du er sie es wir ihr uns mir sich nicht auch zu mit von vom im in an am auf aus für bei beim um über unter als so man nur noch dann doch nein ja zum zur wie was wo wer warum wenn weil dass dies diese dieser dieses hier heute morgen gestern hallo welt guten tag danke bitte geht kann können wird sehr gut kein keine jetzt zeit deutsch bin bist seid schon seine meine dein mein liebe freunde abend schön dich mich euch nach vor bis alle brauchen treffen besprechung projekt soll sollte muss müssen wurde werden durch gegen ohne zwischen montag dienstag mittwoch donnerstag freitag samstag sonntag');
+const OTHERS=[
+ 'the is this that these those a an he she you we they i to of and or but it with for from in on at by as are was were be been not no so do does did have has had my your his her our their how what when where who why can could will would should please if about all there here am me him us',
+ 'le la les un une des du de et ou mais est sont était il elle on nous vous je tu ils elles es ne pas que qui dans en au aux sur pour par avec sans ce cette ces se son sa ses mon ma mes plus très avons avez ont a à où si comme tout',
+ 'el la los las un una unos unas de del y o pero es son era está están yo tú él ella nosotros no que en al por para con sin se su sus mi tu más muy como si lo le les ha han hay este esta esto cuando donde todo',
+ 'il lo la gli le i un una uno di del della dei delle e o ma è sono era io tu lui lei noi non che in al alla da dal nel nella per con senza si su suo sua mio mia più molto come se ho ha hanno questo questa abbiamo',
+ 'o a os as um uma de do da dos das e ou mas é são era eu tu ele ela nós não que em no na nos nas ao por para com sem se seu sua meu minha mais muito como há este esta isso temos',
+ 'de het een en of maar is zijn was waren ik je jij hij zij ze we wij u niet ook met van voor in op aan te er die dat dit deze der den des naar bij uit om als zo wat wie hoe waar geen nog wel heeft hebben kan moet wordt mijn over door',
+ 'og er det den de en et at der som til på af av ikke jeg du vi han hun har med for men om var kan skal vil i fra så meg mig sig seg eller hvad hva når',
+ 'och är det den de en ett att som till på av inte jag du vi han hon har med för men om var kan ska vill i från så mig sig eller vad när vår är',
+ 'on ja ei se että tämä hän minä sinä me te he mutta myös kun niin jos olen ovat oli ole mitä joka ta ma see et ka kas aga',
+ 've bir bu şu o da de için ile var yok ne mi mı çok daha ama gibi ben sen biz siz değil olarak kadar en günü',
+ 'a az és egy nem hogy is van volt de ha csak már meg ez mint még vagy én te ő mi ti ki mi vannak',
+ 'i u je se na da za od su ne to iz po ali kao smo sam si bi koji koja što nije ima imamo s o do mi ti on ona mir v že nie się jest w z jak tak pro ale aby pre',
+ 'et in est non ad cum ut sed qui quae quod sunt ex ab per esse si nec erat atque aut ego tu es me te se hic haec hoc',
+].map(words);
+/** A word that only one language has says more than a shared one. */
+const weight=(word:string)=>[GERMAN,...OTHERS].filter(list=>list.has(word)).length===1?2:1;
+/** Whether German fits a selection at least as well as every other language; Translate then goes into English. */
 export function isGerman(text:string){
- const words=text.toLowerCase().match(/\p{L}+/gu)??[];
- const german=/^(der|die|das|den|dem|des|ein|eine|einen|einer|einem|und|oder|aber|ist|sind|war|sein|haben|hat|ich|du|er|sie|es|wir|ihr|uns|mir|sich|nicht|auch|zu|mit|von|im|auf|aus|zum|zur|wie|was|wo|wer|wenn|dass|dies|diese|hier|heute|morgen|hallo|welt|guten|tag|danke|bitte|geht|kann|wird|sehr|gut|kein|noch|jetzt|zeit|deutsch|bin|bist|schon|seine|meine|liebe|freunde|abend|schön|dich|mich|euch|nach|bis|brauchen|treffen|besprechung|projekt|soll|muss|wurde|werden)$/;
- let score=0;
- for(const word of words){
-  if(german.test(word)||/[äöüß]/.test(word))score++;
-  else if(/^(the|is|this|that|a|an|you|we|to|of|and|it|with|for|from|i|are|my|how|can|will|please)$/.test(word))score--;
+ let german=0,foreign=0;
+ const others=OTHERS.map(()=>0);
+ for(const word of text.normalize('NFC').toLowerCase().match(/\p{L}+/gu)??[]){
+  const points=weight(word);
+  if(GERMAN.has(word))german+=points;
+  else if(/[äöüß]/.test(word))german++;
+  // Letters German does not use, such as é, ñ, å, č or another script.
+  if(/[^a-zäöüß]/.test(word))foreign++;
+  else for(let i=0;i<OTHERS.length;i++)if(OTHERS[i].has(word))others[i]+=points;
  }
- return score>0;
+ return german>0&&german>=foreign+Math.max(...others);
 }
 
 export const replaces=(action:QuickAction)=>['fix','rewrite','translate','formal','casual','bullets','table'].includes(action);
@@ -96,9 +124,18 @@ export function addLinks(section:string,result:string,names:string[]){
  }
  return section;
 }
-export function quizPairs(value:string){
- const pairs=[...value.matchAll(/^Q:\s*(.+)\r?\nA:\s*(.+)$/gim)].slice(0,3);
- return pairs.length===3?pairs.map(([,question,answer])=>({question,answer})):[];
+/** Up to three pieces of a long section, from its start, middle and end, with the number of questions to ask about each. */
+export function quizPieces(pieces:string[]):{text:string;count:number}[]{
+ // A few words left over at the end are too little to ask about.
+ const usable=pieces.filter(piece=>piece.trim().length>=200),from=usable.length?usable:pieces.slice(0,1);
+ if(from.length<3)return from.map((text,i)=>({text,count:from.length===1?3:2-i}));
+ return [from[0],from[Math.floor((from.length-1)/2)],from[from.length-1]].map(text=>({text,count:1}));
+}
+export const quizPrompt=(count:number)=>count===3?quickActions.quiz[1]
+ :'Write exactly '+(count===1?'one short question and answer pair':'two short question and answer pairs')+' about this text. Alternate Q: and A: lines. No other text.';
+export function quizPairs(value:string,count=3){
+ const pairs=[...value.matchAll(/^Q:\s*(.+)\r?\nA:\s*(.+)$/gim)].slice(0,count);
+ return pairs.length===count?pairs.map(([,question,answer])=>({question,answer})):[];
 }
 export function checklist(value:string){
  return value.split(/\r?\n/).flatMap(line=>{

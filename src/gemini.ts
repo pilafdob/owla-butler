@@ -31,7 +31,7 @@ import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
-import {TurnRefused,waitForTurn} from './provider';
+import {nextParagraph,TurnRefused,waitForTurn} from './provider';
 import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
@@ -619,16 +619,19 @@ export class GeminiBridge implements ProviderBridge{
   options.signal.addEventListener('abort',onAbort,{once:true});
   this.active={controller};
   this.mcp.setTools(options.tools,options.tool);
-  let text='';let usedWeb=false;let failure:Error|undefined;let settled=false;let webRefused=false;let thinking=false;
+  let text='';let usedWeb=false;let failure:Error|undefined;let settled=false;let webRefused=false;let thinking=false;let ownSession=false;let afterTool=false;
   const declines:string[]=[];
   this.updateCallback=update=>{
+   // Until this turn has its own session, updates still belong to an earlier, stopped reply.
+   if(!ownSession)return;
    const type=typeof update.sessionUpdate==='string'?update.sessionUpdate:'';
    if(type==='agent_thought_chunk'){
     if(!thinking){thinking=true;options.onActivity('Gemini is thinking…');}
    }else if(type==='agent_message_chunk'){
     const content=record(update.content),delta=typeof content.text==='string'?content.text:'';
-    if(delta){text+=delta;options.onText(delta);}
+    if(delta){const part=afterTool?nextParagraph(text,delta):delta;afterTool=false;text+=part;options.onText(part);}
    }else if(type==='tool_call'||type==='tool_call_update'){
+    if(type==='tool_call')afterTool=true;
     const title=typeof update.title==='string'?update.title.slice(0,120):'';
     if(title&&type==='tool_call')options.onActivity('Using '+title+'…');
     if(geminiWebToolCall(update)){
@@ -650,6 +653,7 @@ export class GeminiBridge implements ProviderBridge{
    // Only this chat's own last turn is continued; anything else gets a new session and the replayed history.
    if(kept){this.sessionId=kept.value.id;this.session=kept.value.state;sessionId=this.sessionId;}
    else if(this.sessionUsed){await waitForTurn(this.newSession(options.cwd,this.generation,controller.signal),controller.signal);sessionId=this.sessionId;}
+   ownSession=true;
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch fails the turn: running another model while OWLA
@@ -687,7 +691,7 @@ export class GeminiBridge implements ProviderBridge{
   if(failure){
    if(LIMIT_ERROR.test(failure.message)||/resource.?exhausted/i.test(failure.message))
     this.exhaustion={provider:'gemini',exhausted:true,resetsAt:Math.floor(Date.now()/1000)+GEMINI_LIMIT_RETRY_SECONDS,reason:'Gemini usage limit reached.',scope:'provider'};
-   throw failure;
+   throw failure instanceof TurnRefused||failure.message==='Stopped.'?failure:Error(friendlyGeminiError(failure));
   }
   this.exhaustion=null;
   void this.readUsage().catch(()=>{/* The usage section shows the error. */});

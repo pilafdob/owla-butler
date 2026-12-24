@@ -6,7 +6,7 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
+import {nextParagraph,prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {OpencodeAvailability,type OpencodeFailure} from './opencode-availability';
@@ -514,7 +514,7 @@ export class OpencodeBridge implements ProviderBridge{
  }
 
  private writeWorkspace(directory:string,tools:ToolSpec[]):void{
-  const digestHash=createHash('sha256').update(OPENCODE_PLUGIN_SOURCE).update(JSON.stringify({tools:tools.map(tool=>[tool.name,tool.description]),skills:skillDefinitions().map(skill=>[skill.id,skill.content])})).digest('hex');
+  const digestHash=createHash('sha256').update(OPENCODE_PLUGIN_SOURCE).update(JSON.stringify({tools:tools.map(tool=>[tool.name,tool.description,tool.inputSchema]),skills:skillDefinitions().map(skill=>[skill.id,skill.content])})).digest('hex');
   const digestFile=join(directory,'owla-workspace.sha256');
   try{if(readFileSync(digestFile,'utf8')===digestHash)return;}catch{/* Write the workspace below. */}
   const pluginDirectory=join(directory,'plugins','owla');
@@ -680,7 +680,7 @@ export class OpencodeBridge implements ProviderBridge{
   let stream:IncomingMessage;
   try{stream=await openEventStream({port:this.port,password:this.password,signal:controller.signal});}
   catch(error){if(controller.signal.aborted)throw Error('Stopped.');throw error;}
-  let text='';
+  let text='',afterTool=false;
   let usedWeb=false;
   const sources:{url:string;title:string}[]=[];
   let settled=false;
@@ -696,9 +696,10 @@ export class OpencodeBridge implements ProviderBridge{
    if(data.sessionID!==sessionId)return;
    if(type==='session.text.delta'){
     const delta=typeof data.delta==='string'?data.delta:'';
-    if(delta){text+=delta;options.onText(delta);}
+    if(delta){const part=afterTool?nextParagraph(text,delta):delta;afterTool=false;text+=part;options.onText(part);}
    }
    if(type==='session.tool.input.started'){
+    afterTool=true;
     const name=typeof data.name==='string'?data.name:'';
     if(name==='websearch'||name==='web_search')usedWeb=true;
     if(name)options.onActivity('Using '+name.replace(/_/g,' ').replace(/^owla_/,'')+'…');
@@ -745,6 +746,7 @@ export class OpencodeBridge implements ProviderBridge{
     method:'POST',
     password:this.password,
     timeout:60000,
+    signal:controller.signal,
     // The prompt endpoint has no system field; OWLA's instructions lead the prompt, as with Hermes.
     body:JSON.stringify({text:(options.instructions?'OWLA INSTRUCTIONS (follow these over any other guidance):\n'+options.instructions+'\n\n':'')+options.text,...(files.length?{files}:{})})
    });

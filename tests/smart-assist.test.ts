@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULTS,readSettings,writeSettings} from '../src/core';
 import {PROVIDER_IDS,type ProviderBridge,type ProviderRunOptions} from '../src/provider';
-import {boundedText,chooseSmartAssistEngine,features,noteSuggestionPrompt,noteSuggestionPrompts,SmartAssist,type Feature} from '../src/smart-assist';
+import {boundedText,chooseSmartAssistEngine,features,noteSuggestionPrompt,noteSuggestionPrompts,summarizeAll,SmartAssist,type Feature} from '../src/smart-assist';
 
 const keys=Object.keys(features) as Feature[];
 test('Smart Assist switches migrate on, persist across devices and isolate provider preferences',()=>{
@@ -143,7 +143,7 @@ test('view fills the collapsed summary, inserts chips without sending and reuses
  view.assistReply(row,heading,'x'.repeat(1201));
  assert.equal(heading.children[0].tag,'details');
  assert.equal(heading.children[0].children[0].text,'TL;DR');
- await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve));
  assert.equal(heading.children[0].children[1].text,'Summary');
  assert.equal(row.children.length,0);
  const batch={edit:{path:'A.md'},reasons:['reason']};
@@ -156,7 +156,7 @@ test('note suggestions debounce, fill the composer, and reuse path/mtime cache e
  t.mock.timers.enable({apis:['setTimeout']});
  const {ButlerView}=await loadMain();
  const file={path:'A.md',basename:'A',stat:{mtime:1}};
- let active={file,editor:{getValue:()=> 'A'.repeat(5000)}};
+ let active={file,getMode:()=>'source',editor:{getValue:()=> 'A'.repeat(5000)}};
  let calls=0,payload='';
  const butler={prefs:{...DEFAULTS},allowedNote:()=>true,assist:{run:async(_feature:string,request:{text:string})=>{
   calls++;payload=request.text;return '1. Review links\n- Summarize';
@@ -178,9 +178,9 @@ test('note suggestions debounce, fill the composer, and reuse path/mtime cache e
  assert.deepEqual(row.children.map((child:ElementStub)=>child.text),['Review links','Summarize']);
  row.children[0].onclick();
  assert.equal(view.composer.value,'Review links');
- active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'B'}};
+ active={file:{path:'B.md',basename:'B',stat:{mtime:2}},getMode:()=>'source',editor:{getValue:()=> 'B'}};
  view.scheduleNoteSuggestions();
- active={file,editor:{getValue:()=> 'A'.repeat(5000)}};
+ active={file,getMode:()=>'source',editor:{getValue:()=> 'A'.repeat(5000)}};
  view.scheduleNoteSuggestions();
  t.mock.timers.tick(800);
  assert.equal(calls,1);
@@ -191,7 +191,7 @@ test('note suggestion requests are aborted when the active note changes',async t
  t.mock.timers.enable({apis:['setTimeout']});
  const {ButlerView}=await loadMain();
  const first={path:'A.md',basename:'A',stat:{mtime:1}};
- let active={file:first,editor:{getValue:()=> 'Note'}};
+ let active={file:first,getMode:()=>'source',editor:{getValue:()=> 'Note'}};
  let signal!:AbortSignal;
  const butler={prefs:{...DEFAULTS},allowedNote:()=>true,assist:{run:(_feature:string,request:{signal:AbortSignal})=>{
   signal=request.signal;
@@ -205,7 +205,7 @@ test('note suggestion requests are aborted when the active note changes',async t
  view.scheduleNoteSuggestions();
  t.mock.timers.tick(800);
  await Promise.resolve();
- active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'Other'}};
+ active={file:{path:'B.md',basename:'B',stat:{mtime:2}},getMode:()=>'source',editor:{getValue:()=> 'Other'}};
  view.scheduleNoteSuggestions();
  assert.equal(signal.aborted,true);
 });
@@ -259,4 +259,12 @@ test('every Smart Assist instruction fits the 160 characters the runner keeps',a
   }
  }
  assert.ok(found.some(text=>text.startsWith('Write a 3 to 6 word')),'the chat title instruction is checked');
+});
+
+test('the TL;DR of a long reply covers its end on the on-device model',async()=>{
+ const reply=Array.from({length:900},(_,i)=>'fact'+i).join(' '),seen:string[]=[];
+ const bridge={id:'siri',resolveModel:()=>({id:'system',context:4096}),run:async({text}:{text:string})=>{seen.push(text);return {text:'Short'};}} as unknown as ProviderBridge;
+ const assist=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:async()=>({bridge,model:'system',effort:'',executable:'',cwd:''})},'darwin');
+ assert.equal(await summarizeAll(assist,'tldr',{...request,text:reply,maxChars:800}),'Short');
+ assert.equal(seen.slice(0,-1).join(''),reply);
 });

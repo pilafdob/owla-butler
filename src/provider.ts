@@ -84,6 +84,11 @@ export type ProviderRunOptions = {
 
 export type ProviderRunResult = { text: string; sources: { url: string; title: string }[]; /** Continues this session on the next turn of the same chat. */ session?: string };
 
+/** Text that follows a tool call or a new message starts a new paragraph instead of continuing the last word. */
+export function nextParagraph(text: string, delta: string): string {
+  return text.trim() && !/\n\s*$/.test(text) && !/^\s*\n/.test(delta) ? '\n\n' + delta : delta;
+}
+
 export interface ProviderBridge {
   readonly id: ProviderId;
   connect(executable: string, cwd: string, web: boolean, tools?: ToolSpec[]): Promise<void>;

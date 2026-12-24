@@ -15,7 +15,7 @@ class TAbstractFile{constructor(path=''){this.path=path;this.name=path.split('/'
 class TFile extends TAbstractFile{constructor(path=''){super(path);const n=this.name;const i=n.lastIndexOf('.');this.extension=i<0?'':n.slice(i+1);this.basename=i<0?n:n.slice(0,i);}}
 class TFolder extends TAbstractFile{constructor(path='',children=[]){super(path);this.children=children;}}
 class FileSystemAdapter{constructor(base){this.base=base;}getBasePath(){return this.base;}}
-class MarkdownView extends ItemView{}
+class MarkdownView extends ItemView{getMode(){return 'source';}async save(){}}
 const noop=()=>{};
 module.exports={
  App:Base,Plugin,Component,View,ItemView,WorkspaceLeaf:Base,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,

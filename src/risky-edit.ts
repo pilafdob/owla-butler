@@ -1,7 +1,6 @@
-import {lostHeadings} from './note-tools';
+import {FRONTMATTER,lostHeadings} from './note-tools';
 import {isExcalidrawNote,isExcalidrawPath} from './excalidraw';
 
-const FRONTMATTER=/^---\r?\n([\s\S]*?)\r?\n?---(?:\r?\n|$)/;
 const WIKILINK=/!?\[\[[^\]\n]*\]\]/g;
 const MARKDOWN_LINK=/!?\[[^\]\n]*\]\([^)\n]*\)/g;
 
@@ -59,7 +58,7 @@ export function riskyEditReasons(before:string,after:string,path:string):string[
  const beforeFrontmatter=before.match(FRONTMATTER),afterFrontmatter=after.match(FRONTMATTER);
  if(beforeFrontmatter){
   if(!afterFrontmatter)reasons.push('Removes frontmatter');
-  else if(!afterFrontmatter[1].trim())reasons.push('Empties frontmatter');
+  else if(!afterFrontmatter[1]?.trim())reasons.push('Empties frontmatter');
   else{
    const afterKeys=frontmatterKeys(afterFrontmatter[1]);
    const deleted=[...frontmatterKeys(beforeFrontmatter[1])].filter(key=>!afterKeys.has(key));

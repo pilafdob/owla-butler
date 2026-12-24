@@ -330,7 +330,10 @@ function extractPages(json:unknown):WikimediaPage[]{
 export function parseWikimedia(json:unknown):ParsedImageSearch{
  const downloads=new Map<string,string>();
  const results:ImageResult[]=[];
- for(const page of extractPages(json)){
+ // The pages arrive keyed by page number; `index` holds the search rank.
+ const rank=(page:WikimediaPage)=>dimension(page.value.index)??Infinity;
+ const pages=extractPages(json).sort((a,b)=>rank(a)===rank(b)?0:rank(a)-rank(b));
+ for(const page of pages){
   const imageinfo=page.value.imageinfo;
   if(!Array.isArray(imageinfo)||imageinfo.length===0||!isRecord(imageinfo[0]))continue;
   const image=imageinfo[0];

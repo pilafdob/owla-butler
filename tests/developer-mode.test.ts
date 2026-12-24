@@ -71,7 +71,7 @@ test('onload enables the journal from saved settings and registers gated command
   devJournal:new (await import('../src/dev-journal')).DevJournal(),
   sessionAvailability:{load:()=>{}},
   codexBridge:{onStatus:null},opencodeBridge:{onStatus:null},claudeBridge:{onStatus:null},hermesBridge:{onStatus:null},geminiBridge:{onStatus:null},siriBridge:{onStatus:null},
-  registerEditorExtension:()=>{},registerView:()=>{},addRibbonIcon:()=>{},
+  registerEditorExtension:()=>{},registerMarkdownPostProcessor:()=>{},registerView:()=>{},addRibbonIcon:()=>{},
   addCommand:(command:any)=>{commands.set(command.id,command);},
   registerEvent:()=>{},registerDomEvent:()=>{},
   addSettingTab:()=>{throw stopped;},
@@ -101,7 +101,7 @@ test('onload with developer mode off leaves the journal disabled',async()=>{
   devJournal:new (await import('../src/dev-journal')).DevJournal(),
   sessionAvailability:{load:()=>{}},
   codexBridge:{onStatus:null},opencodeBridge:{onStatus:null},claudeBridge:{onStatus:null},hermesBridge:{onStatus:null},geminiBridge:{onStatus:null},siriBridge:{onStatus:null},
-  registerEditorExtension:()=>{},registerView:()=>{},addRibbonIcon:()=>{},
+  registerEditorExtension:()=>{},registerMarkdownPostProcessor:()=>{},registerView:()=>{},addRibbonIcon:()=>{},
   addCommand:()=>{},registerEvent:()=>{},registerDomEvent:()=>{},
   addSettingTab:()=>{throw stopped;},
  });

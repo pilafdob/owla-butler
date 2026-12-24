@@ -131,6 +131,32 @@ export class SmartAssist{
  }
 }
 
+/** Splits text into pieces the model can read, at a line break where one is near the end of a piece. Nothing is left out. */
+export function modelPieces(text:string,context?:number){
+ const pieces:string[]=[];
+ while(text.length){
+  const chunk=boundedText(text,context!==undefined,context),boundary=chunk.lastIndexOf('\n');
+  let size=boundary>chunk.length/2?boundary+1:chunk.length;
+  if(size<text.length&&/[\uD800-\uDBFF]/.test(text[size-1]))size--;
+  if(text.slice(0,size).trim())pieces.push(text.slice(0,size));
+  text=text.slice(size);
+ }
+ return pieces;
+}
+/** A summary of the whole text: one too long for the model is summarized piece by piece first. `tooLong` hears of an answer over maxChars. */
+export async function summarizeAll(assist:Pick<SmartAssist,'run'>,feature:Feature,request:Omit<Request,'overflow'>,tooLong?:()=>void):Promise<string|null>{
+ let pieces:string[]=[];
+ const result=await assist.run(feature,{...request,overflow:(limit,context)=>{if(limit)pieces=modelPieces(request.text,context);else tooLong?.();}});
+ if(!pieces.length)return result;
+ const parts:string[]=[];
+ for(const text of pieces){
+  const part=await assist.run(feature,{...request,instructions:'Summarize this part of a longer text in one concise sentence.',text,maxChars:300});
+  if(!part)return null;
+  parts.push(part);
+ }
+ return summarizeAll(assist,feature,{...request,text:parts.join('\n')},tooLong);
+}
+
 export function changeText(reasons:string[],diff:WordDiff){
  return reasons.join('; ').slice(0,500)+'\n'+diff.blocks.flatMap(block=>block.kind==='change'
   ?block.parts.map(part=>part.type+': '+part.text):[]).join('\n');
@@ -300,7 +326,7 @@ export function noteTags(text:string){
   const inline=splitTagComment(list[1].trim()).tags;
   if(inline)for(const tag of inline.replace(/^\[|\]$/g,'').split(/[,\s]+/))if(tag)tags.add(tag.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());
   const rest=front.slice((list.index??0)+list[0].length).split(/\r?\n/);
-  for(const line of rest.slice(1)){const item=line.match(/^\s+-\s*(.+)$/);if(!item)break;tags.add(splitTagComment(item[1].trim()).tags.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());}
+  for(const line of rest.slice(1)){const item=line.match(/^\s*-\s+(.+)$/);if(!item)break;tags.add(splitTagComment(item[1].trim()).tags.replace(/^#/,'').replace(/^["']|["']$/g,'').toLowerCase());}
  }
  for(const match of text.slice(front.length).matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu))tags.add(match[1].toLowerCase());
  return tags;
@@ -325,8 +351,8 @@ function addTags(before:string,value:string){
   else if(inline)block='tags: ['+[...inline.split(/[,\s]+/).filter(Boolean),...names].join(', ')+']'+comment;
   else{
    const rest=front.slice(at+list[0].length);
-   const items=rest.match(/^(?:\r?\n[ \t]+-[^\r\n]*)*/)?.[0]??'';
-   const indent=items.match(/\n([ \t]+)-/)?.[1]??'  ',newline=front.includes('\r\n')?'\r\n':'\n';
+   const items=rest.match(/^(?:\r?\n[ \t]*-[ \t][^\r\n]*)*/)?.[0]??'';
+   const indent=items.match(/\n([ \t]*)-/)?.[1]??'  ',newline=front.includes('\r\n')?'\r\n':'\n';
    const head=front.slice(0,at+list[0].length+items.length);
    return head+names.map(name=>newline+indent+'- '+name).join('')+before.slice(head.length);
   }
@@ -342,8 +368,10 @@ export function suggestionEdit(action:'title'|'tags',path:string,before:string,v
   return after===null?proposal(path,before,'',value,reason):{path,before,after,reason};
  }
  const start=frontmatterBlock(before).length;
- const body=before.slice(start);
- const after=before.slice(0,start)+(start&&!before.slice(0,start).endsWith('\n')?'\n':'')+'# '+value+
+ // The title often stands below a blank line after the properties; it is replaced there, not doubled.
+ const blank=before.slice(start).match(/^(?:[ \t]*\r?\n)+(?=#\s)/)?.[0]??'';
+ const lead=before.slice(0,start+blank.length),body=before.slice(lead.length);
+ const after=lead+(lead&&!lead.endsWith('\n')?'\n':'')+'# '+value+
   (/^#\s/.test(body)?body.slice(body.indexOf('\n')<0?body.length:body.indexOf('\n')):'\n\n'+body);
  if(after===before)throw Error('This note already has that title.');
  return {path,before,after,reason};

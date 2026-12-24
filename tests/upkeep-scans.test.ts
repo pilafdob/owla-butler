@@ -1069,7 +1069,7 @@ test('ButlerView home rows, runUpkeepNow notice and UpkeepListModal integrate sc
     app:{vault:{adapter:{},getName:()=>'test'},workspace:{}},
     loadData:async()=>({}),saveData:async()=>{},save:async()=>{},
     vaultStorage:()=>'/tmp/owla-upkeep-tab-test',
-    registerEditorExtension:()=>{},registerView:()=>{},addRibbonIcon:()=>{},addCommand:(item:{id:string;callback:()=>Promise<void>})=>{
+    registerEditorExtension:()=>{},registerMarkdownPostProcessor:()=>{},registerView:()=>{},addRibbonIcon:()=>{},addCommand:(item:{id:string;callback:()=>Promise<void>})=>{
      if(item.id==='run-upkeep-chat')command=item.callback;
     },
     codexBridge:{},opencodeBridge:{},claudeBridge:{},hermesBridge:{},geminiBridge:{},siriBridge:{},

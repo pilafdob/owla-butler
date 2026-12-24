@@ -76,6 +76,28 @@ export function readAcceptedEdit(root:string,id:string,excluded=''):AcceptedEdit
    images:list(images).map(record).flatMap(image=>typeof image.path==='string'&&typeof image.hash==='string'?[{path:image.path,hash:image.hash}]:[])};
  }catch{return null;}
 }
+/** The note each accepted edit on record belongs to, by id. Damaged records are left out. */
+export function acceptedEditPaths(root:string):Map<string,string>{
+ const paths=new Map<string,string>();
+ for(const id of acceptedEditIds(root)){
+  try{
+   const file=join(backupFolder(root),id+'.json');
+   if(statSync(file).size>MAX_BACKUP_BYTES)continue;
+   const {path}=record(JSON.parse(readFileSync(file,'utf8')));
+   if(typeof path==='string')paths.set(id,path);
+  }catch{/* Vanished or damaged. */}
+ }
+ return paths;
+}
+/** Points an accepted edit at the new path of its note. Best-effort: a failure only costs the undo of that edit. */
+export function moveAcceptedEdit(root:string,id:string,path:string):void{
+ if(!isAcceptedEditId(id))return;
+ const file=join(backupFolder(root),id+'.json'),temp=file+'.tmp';
+ try{
+  writeFileSync(temp,JSON.stringify({...record(JSON.parse(readFileSync(file,'utf8'))),path},null,2),{mode:0o600});
+  retryLocked(()=>renameSync(temp,file));
+ }catch{try{unlinkSync(temp);}catch{/* Never written. */}}
+}
 export function rotateLog(path:string):void{
  // Rotation is best-effort: on Windows the previous log may be held open by an
  // indexer/antivirus or carry a read-only attribute, and a failed rotation must

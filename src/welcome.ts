@@ -19,13 +19,15 @@ export function shouldShowWelcome(previousVersion:string,currentVersion:string,f
 }
 
 export const WHATS_NEW_5 = [
- {title:'Chat composer',description:'The composer grows as you type, Enter sends, and you can watch the live timer, press Stop or scroll to the latest reply.'},
+ {title:'Chat composer',description:'The composer grows as you type, Enter sends, and you can watch the live timer or press Stop. Press Enter during a reply to queue one message.'},
  {title:'Message actions',description:'Hover over a message to copy it, edit and resend a prompt or retry a reply.'},
  {title:'Chat history',description:'The history panel lets you search, rename and delete chats, with automatic saving when Keep chat history is on.'},
  {title:'Mentions',description:'Type @ to attach notes and folders without leaving your draft.'},
  {title:'Tools and thinking',description:'Collapse tool calls and thinking blocks to keep the conversation in view.'},
- {title:'Edit cards',description:'Review colour-coded states and inline word differences, choose Accept all or Decline all, or use Undo on a single edit.'},
- {title:'Smart Assist',description:'Get TL;DR, edit summaries, chat titles and OWLA Quick Actions in the editor’s right-click menu.'},
+ {title:'Edit cards',description:'Review colour-coded states and inline word differences, choose Accept all or Decline all, or use Undo on a single edit, also after a restart.'},
+ {title:'Smart Assist',description:'Get a TL;DR above long replies, edit summaries, chat titles and suggestions for the open note.'},
+ {title:'OWLA Quick Actions',description:'Right-click in a note to explain, summarize, rewrite, translate or organize it. Each action opens in its own small window, and changes wait for your review.'},
  {title:'Smart Assist model',description:'Choose one model for Smart Assist across features, even on Macs with Apple Intelligence.'},
+ {title:'Vault upkeep',description:'Turn it on in Smart Assist Features to check for broken links, orphan notes and more. Nothing changes until you review a fix.'},
  {title:'Image search',description:'Turn on image search in General settings to let the assistant add openly licensed images from Openverse and Wikimedia Commons, with attribution, after your review.'},
 ] as const;

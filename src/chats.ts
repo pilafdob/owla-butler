@@ -1,7 +1,7 @@
 import {record,list} from './validation';
-import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync,lstatSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
+import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,rmSync,unlinkSync,statSync,lstatSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 import type {WordDiff} from './change-cards';
-import {filterSavedChats} from './chat-ui';
+import {filterSavedChats,type ChatSummary} from './chat-ui';
 import {CHAT_RETENTION_DAYS} from './core';
 import {retryLocked} from './fs-retry';
 import {isAcceptedEditId} from './recovery';
@@ -9,8 +9,16 @@ import {decodeAskRecord,type AskRecord} from './ask-user';
 export type {AskRecord};
 export const MAX_CHAT_TITLE_LENGTH=80;
 export const MAX_CHAT_MESSAGES=200;
-const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000;
-const chatCache=new Map<string,{mtimeMs:number;size:number;chat:SavedChat}>();
+/** How many chats history keeps. Every chat is one file, so the limit bounds the folder and the list, not a single read. */
+export const MAX_SAVED_CHATS=500;
+const MAX_MESSAGE_CHARS=50_000,MAX_CHAT_BYTES=2_000_000,MAX_CACHED_BYTES=24_000_000;
+type FileStamp={mtimeMs:number;size:number};
+type ChatEntry=Omit<SavedChat,'messages'>;
+/** Titles and dates of every chat file seen, so listing hundreds of chats only checks whether each file changed. */
+const chatIndex=new Map<string,FileStamp&{entry:ChatEntry}>();
+/** Whole chats, up to a fixed amount of text; the rest is read again when it is opened or searched. */
+const chatCache=new Map<string,FileStamp&{chat:SavedChat}>();
+let cachedBytes=0;
 export type AttachmentRef={kind:'note'|'folder'|'image'|'pdf'|'selection';path?:string;name:string;page?:number};
 type Hunk={removed:string;added:string};
 export type EditRecord={path:string;status:'accepted'|'declined'|'pending'|'undone'|'created'|'deleted';summary?:string;diff?:Hunk[];/** The recovery record that can still undo this accepted edit. */undo?:string};
@@ -132,23 +140,43 @@ function serializeChat(chat:SavedChat){
  chat.messages=chat.messages.slice(start);
  return JSON.stringify(chat);
 }
-function cacheChat(path:string,{mtimeMs,size}:{mtimeMs:number;size:number},chat:SavedChat){
- chatCache.set(path,{mtimeMs,size,chat});
- // Bound retained data even across externally deleted files and different roots.
- if(chatCache.size>100)chatCache.delete(chatCache.keys().next().value as string);
+function forgetText(path:string){
+ const cached=chatCache.get(path);
+ if(cached){cachedBytes-=cached.size;chatCache.delete(path);}
+}
+function forgetChat(path:string){forgetText(path);chatIndex.delete(path);}
+/** `replace` makes room for a chat just written. A chat that was only read never pushes others out, or going through a long history would keep nothing. */
+function cacheChat(path:string,{mtimeMs,size}:FileStamp,chat:SavedChat,replace=false){
+ forgetText(path);
+ const entry:ChatEntry={version:chat.version,id:chat.id,title:chat.title,lastMessageAt:chat.lastMessageAt,created:chat.created,updated:chat.updated,truncated:chat.truncated,autoSaved:chat.autoSaved};
+ chatIndex.set(path,{mtimeMs,size,entry});
+ while(replace&&chatCache.size&&cachedBytes+size>MAX_CACHED_BYTES)forgetText(chatCache.keys().next().value as string);
+ if(cachedBytes+size>MAX_CACHED_BYTES)return;
+ chatCache.set(path,{mtimeMs,size,chat});cachedBytes+=size;
+}
+const isChatFile=(file:string)=>/^[a-f0-9-]{36}\.json$/.test(file);
+/** Every place is taken by chats the user saved or renamed. */
+export class ChatHistoryFullError extends Error{
+ constructor(limit:number){super('This chat is not being saved. You have '+limit+' saved chats, and OWLA never drops the ones you saved or renamed. Delete one in Chat history to make room.');}
 }
 export class ChatStore{
- constructor(private root:string,private readonly maxReads=100,private readonly readText=(path:string)=>readFileSync(path,'utf8')){}
+ constructor(private root:string,private readonly maxReads=MAX_SAVED_CHATS*2,private readonly readText=(path:string)=>readFileSync(path,'utf8'),private readonly limit=MAX_SAVED_CHATS){}
  private folder(){return join(this.root,'saved-chats');}
  private load(path:string,file:string,stat:{mtimeMs:number;size:number}):SavedChat|null{
   const cached=chatCache.get(path);
   if(cached&&cached.mtimeMs===stat.mtimeMs&&cached.size===stat.size)return cached.chat;
-  chatCache.delete(path);
+  forgetChat(path);
   const data=record(JSON.parse(this.readText(path))),time=messageTime(data,stat.mtimeMs);
   const chat=parseChat(file,data,time??new Date().toISOString());
   if(chat&&!time){this.write(chat);return chat;}
   if(chat)cacheChat(path,stat,chat);
   return chat;
+ }
+ /** Title and dates of one chat file, read only when the file is new or changed. */
+ private entry(path:string,file:string,stat:{mtimeMs:number;size:number}):ChatEntry|null{
+  const known=chatIndex.get(path);
+  if(known&&known.mtimeMs===stat.mtimeMs&&known.size===stat.size)return known.entry;
+  return this.load(path,file,stat);
  }
  /** Reads one chat by id, or null when it is missing, damaged or too large. */
  private read(id:string):SavedChat|null{
@@ -163,11 +191,13 @@ export class ChatStore{
   const target=join(this.folder(),chat.id+'.json'),temp=target+'.tmp';
   let created=false;
   try{
+   // A crash during an earlier save can leave its temporary file; it must not block every later save.
+   retryLocked(()=>rmSync(temp,{force:true}));
    writeFileSync(temp,serializeChat(chat),{mode:0o600,flag:'wx'});created=true;
    const stat=statSync(temp);
    retryLocked(()=>renameSync(temp,target));created=false;
    const parsed=parseChat(chat.id+'.json',chat,chat.lastMessageAt);
-   if(parsed)cacheChat(target,stat,parsed);
+   if(parsed)cacheChat(target,stat,parsed,true);
   }
   finally{if(created)try{retryLocked(()=>unlinkSync(temp));}catch{/* Already renamed or no temporary file was created. */}}
  }
@@ -178,31 +208,51 @@ export class ChatStore{
   let files:string[];
   try{if(!lstatSync(folder).isDirectory())return;files=readdirSync(folder);}catch{return;}
   for(const file of files){
+   // What an interrupted save left behind holds chat text too, and may have no chat file next to it.
+   if(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.json\.tmp$/.test(file)){
+    const path=join(folder,file);
+    try{if(lstatSync(path).mtimeMs<cutoff)rmSync(path,{force:true});}catch{/* Tried again at the next cleanup. */}
+    continue;
+   }
    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.json$/.test(file)||file===openId+'.json')continue;
    try{
     const path=join(folder,file),stat=lstatSync(path);
     if(!stat.isFile()||stat.size>MAX_CHAT_BYTES)continue;
-    const cached=chatCache.get(path);
-    if(cached&&Date.parse(cached.chat.lastMessageAt)<cutoff)chatCache.delete(path);
-    const chat=this.load(path,file,stat);
+    const known=chatIndex.get(path);
+    if(known&&Date.parse(known.entry.lastMessageAt)<cutoff)forgetChat(path);
+    const chat=this.entry(path,file,stat);
     if(chat&&Date.parse(chat.lastMessageAt)<cutoff)this.remove(chat.id);
    }catch{/* Leave unreadable or damaged chats alone. */}
   }
  }
+ /** Saved chats, newest first. Each chat's messages are read from its file when they are used, not here. */
  list():SavedChat[]{
-  let files:string[];try{files=readdirSync(this.folder());}catch(e){if(record(e).code==='ENOENT')return [];throw e;}
-  const chats:SavedChat[]=[];let reads=0;
-  for(const file of files.filter(f=>/^[a-f0-9-]{36}\.json$/.test(f))){try{
+  const chats:ChatEntry[]=[];let reads=0;
+  for(const file of this.files()){try{
    const path=join(this.folder(),file),stat=statSync(path);if(stat.size>MAX_CHAT_BYTES)continue;
-   // A damaged folder can hold far more candidates than the 20 chats OWLA
-   // keeps; bound how many files one list call reads into memory. Oversized
-   // files are skipped by stat first, so they never spend this budget.
+   // A damaged folder can hold far more candidates than OWLA keeps; bound how
+   // many files one list call reads into memory. Oversized files are skipped
+   // by stat first, so they never spend this budget.
    if(reads>=this.maxReads)break;reads++;
-   const chat=this.load(path,file,stat);
-   if(chat)chats.push(chat);
+   const entry=this.entry(path,file,stat);
+   if(entry)chats.push(entry);
   }catch{/* Ignore malformed or unavailable saved chats without blocking the rest. */}}
-   return chats.sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,20).map(chat=>({...chat,messages:chat.messages.map(m=>parseMessage(m)!)}));
-  }
+  return chats.sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,this.limit).map(({version,id,title,lastMessageAt,created,updated,truncated,autoSaved})=>{
+   let messages:SavedMessage[]|undefined;
+   const copy=()=>messages??=this.copyMessages(id);
+   return {version,id,title,lastMessageAt,created,updated,get messages(){return copy();},...(truncated?{truncated}:{}),...(autoSaved?{autoSaved}:{})};
+  });
+ }
+ private copyMessages(id:string){
+  const chat=this.read(id);
+  if(!chat)throw Error('This saved chat could not be read.');
+  return chat.messages.map(m=>parseMessage(m)!);
+ }
+ private files():string[]{
+  try{return readdirSync(this.folder()).filter(isChatFile);}catch(e){if(record(e).code==='ENOENT')return [];throw e;}
+ }
+ /** Whether every place is taken. Counting files first avoids listing them after each new chat. */
+ private isFull(){return this.files().length>=this.limit&&this.list().length>=this.limit;}
   private buildChat(title:string,messages:readonly StoredMessage[],autoSaved:boolean,lastMessageAt?:string):SavedChat{
    const created=new Date().toISOString();
    const chat:SavedChat={version:2,id:randomUUID(),title:cleanTitle(title)||'Untitled chat',created,updated:created,lastMessageAt:lastMessageAt??created,...normalizeMessages(messages)};
@@ -211,7 +261,7 @@ export class ChatStore{
  }
  save(title:string,messages:StoredMessage[],lastMessageAt?:string):SavedChat{
   const chat=this.buildChat(title,messages,false,lastMessageAt);
-  if(this.list().length>=20)throw Error('You have 20 saved chats. Delete an unwanted saved chat before saving another.');
+  if(this.isFull())throw Error('You have '+this.limit+' saved chats. Delete an unwanted saved chat before saving another.');
   if(!chat.messages.length)throw Error('Send a message before saving this chat.');
   this.write(chat);
   return chat;
@@ -220,7 +270,7 @@ export class ChatStore{
   * Saves the conversation the user is chatting in, creating the chat on the
   * first turn and updating it afterwards. An auto-saved chat keeps the title
   * it was created with unless its first exchange is replaced. When the
-  * 20-chat cap is reached, the oldest auto-saved chat is dropped, never a
+  * cap (MAX_SAVED_CHATS) is reached, the oldest auto-saved chat is dropped, never a
   * renamed or manually saved one (those carry no autoSaved flag).
   */
  saveAuto(title:string,messages:StoredMessage[],currentId:string|null=null,editedFirst=false,lastMessageAt?:string):{chat:SavedChat;isNew:boolean}{
@@ -235,13 +285,11 @@ export class ChatStore{
   }
   const chat=this.buildChat(title,messages,true,lastMessageAt);
   if(!chat.messages.length)throw Error('Send a message before saving this chat.');
-  const stored=this.list();
-  if(stored.length>=20){
-   const oldest=stored.slice().reverse().find(candidate=>candidate.autoSaved===true&&candidate.id!==currentId);
-   if(!oldest)throw Error('You have 20 saved chats. Delete an unwanted saved chat before saving another.');
-   this.remove(oldest.id);
-  }
+  const oldest=this.isFull()?this.list().reverse().find(candidate=>candidate.autoSaved===true&&candidate.id!==currentId):null;
+  if(oldest===undefined)throw new ChatHistoryFullError(this.limit);
+  // Saved first: if that fails, no older chat was given up for it.
   this.write(chat);
+  if(oldest)try{this.remove(oldest.id);}catch{/* One chat over the limit is better than losing the new one. */}
   return {chat,isNew:true};
  }
  /** Renames a saved chat in place, keeping its id, creation time and messages. */
@@ -259,7 +307,14 @@ export class ChatStore{
  }
  /** Case-insensitive search across titles and message text; the list stays newest first. */
  search(query:string):SavedChat[]{
-  return filterSavedChats(this.list(),query);
+  return this.list().filter(chat=>this.matches(chat,query));
  }
- remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
+ /** Whether a listed chat's title or messages contain the query. Reads the chat only when its title does not. */
+ matches(chat:ChatSummary,query:string){
+  // Not a spread of the listed chat: that would read its messages.
+  if(filterSavedChats([{id:chat.id,title:chat.title,created:chat.created,updated:chat.updated,messages:[]}],query).length)return true;
+  const stored=this.read(chat.id);
+  return !!stored&&filterSavedChats([stored],query).length>0;
+ }
+ remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>rmSync(path+'.tmp',{force:true}));retryLocked(()=>unlinkSync(path));forgetChat(path);}
 }

@@ -10,7 +10,7 @@ import {RecordSplitter} from './stream';
 /** One JSON-RPC message per line, each at most 16 MiB. */
 const newProtocolLines=()=>new RecordSplitter('\n',16*1024*1024);
 import {list,record,redactErrorDetail,untrustedToolText} from './validation';
-import {ChatMessage,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,TurnRefused,waitForTurn} from './provider';
+import {ChatMessage,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,TurnRefused,nextParagraph,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import manifest from '../manifest.json';
@@ -23,12 +23,16 @@ export function replayHistory(history:ChatMessage[]){let used=0;const result:Cha
 /** Raw provider detail can carry bearer tokens, credential assignments or home
  * paths; chat and status are not the place for them (SECURITY-AUDIT-3.6.2 L15). */
 const redactDetail=(t:string)=>redactErrorDetail(t);
+/** An error of one of OWLA's own tools. It can quote a note such as "Quota.md", so it is never read as a provider failure. */
+export const toolErrorText=(e:unknown)=>redactDetail(e instanceof Error?e.message:String(e)).slice(0,800);
+/** A message about a vault file is OWLA's own, whatever words the file name contains. */
+const VAULT_FILE=/\.(?:md|canvas|base|pdf|excalidraw)\b/i;
 export function friendlyError(e:unknown):string{
  // Isolation errors name a feature key; keep them verbatim so a key such as rate_limit_x is not remapped.
  if(e instanceof CodexIsolationError)return e.message;
  const text=e instanceof Error?e.message:String(e);
  // OpenCode, Claude Code and Hermes errors are already worded by their bridges; only raw errors are mapped to Codex wording.
- if(/\b(?:OpenCode|Claude|Hermes|Siri AI)\b/.test(text))return redactDetail(text).slice(0,800);
+ if(/\b(?:OpenCode|Claude|Hermes|Gemini|Antigravity|Siri AI)\b/.test(text)||VAULT_FILE.test(text))return redactDetail(text).slice(0,800);
  if(/429|quota|usage.limit|rate.limit/i.test(text))return 'Codex usage limit reached. Wait for your subscription allowance to reset.';if(/401|unauthorized|authentication|expired.*token/i.test(text))return 'Codex needs you to sign in again with ChatGPT.';return redactDetail(text).slice(0,800);}
 const command=(file:string,args:string[],env:NodeJS.ProcessEnv,signal?:AbortSignal)=>runCli(file,args,{env,signal,timeout:10000,maxBuffer:100000});
 const defaultBinDirectories=()=>defaultCliDirectories();
@@ -394,7 +398,7 @@ export class CodexBridge implements ProviderBridge{
    const tool=params.tool;
    if(method==='item/tool/call'&&active&&params.threadId===active.threadId&&typeof tool==='string'){
     const owner=this.child;const respond=(result:unknown)=>{if(this.child===owner)this.reply(id,result);};
-    void Promise.resolve().then(()=>active.tool(tool,params.arguments)).then(output=>respond({success:true,contentItems:typeof output==='string'?[{type:'inputText',text:untrustedToolText(output)}]:[{type:'inputText',text:untrustedToolText(output.text)},{type:'inputImage',imageUrl:output.imageUrl}]}),e=>respond({success:false,contentItems:[{type:'inputText',text:'Error: '+friendlyError(e)}]}));
+    void Promise.resolve().then(()=>active.tool(tool,params.arguments)).then(output=>respond({success:true,contentItems:typeof output==='string'?[{type:'inputText',text:untrustedToolText(output)}]:[{type:'inputText',text:untrustedToolText(output.text)},{type:'inputImage',imageUrl:output.imageUrl}]}),e=>respond({success:false,contentItems:[{type:'inputText',text:'Error: '+toolErrorText(e)}]}));
    }else this.child?.stdin.write(JSON.stringify({id,error:{code:-32601,message:'This operation is not permitted in OWLA Butler.'}})+'\n');
    return;
   }
@@ -445,7 +449,7 @@ export class CodexBridge implements ProviderBridge{
  private async runTurn(requested:ProviderRunOptions,continued:()=>void):Promise<ProviderRunResult>{
  let options=requested;
  // Nothing below is this turn's own until the thread starts, so Stop never waits for an app-server that does not answer.
- await waitForTurn(this.connect(options.executable,options.cwd,options.web),options.signal);options.signal.throwIfAborted();if(this.active)throw Error('Codex is already responding.');if(this.idle)throw Error('Finish signing in to Codex before sending a message.');await waitForTurn(this.readAccount(),options.signal);options.signal.throwIfAborted();if(this.accountType!=='chatgpt')throw Error('Sign in to Codex with ChatGPT first.');await waitForTurn(this.isolateTurn(options.cwd),options.signal);options.signal.throwIfAborted();const model=this.models.find(m=>(m.model||m.id)===options.model);if(!model)throw Error('The selected Codex model is unavailable. Choose a model and retry.');if(!model.supportedReasoningEfforts.some(e=>e.reasoningEffort===options.effort))throw Error('Choose a supported reasoning level.');if(options.images.length&&model.inputModalities&&!model.inputModalities.includes('image'))throw Error('This model cannot read images. Choose an image-capable model.');
+ await waitForTurn(this.connect(options.executable,options.cwd,options.web),options.signal);options.signal.throwIfAborted();if(this.active)throw Error('Codex is already responding.');if(this.idle)throw Error('Finish signing in to Codex before sending a message.');await waitForTurn(this.readAccount(),options.signal);options.signal.throwIfAborted();if(this.accountType!=='chatgpt')throw Error('Sign in to Codex with ChatGPT first.');await waitForTurn(this.isolateTurn(options.cwd),options.signal);options.signal.throwIfAborted();const model=this.models.find(m=>(m.model||m.id)===options.model);if(!model)throw Error('The selected Codex model is unavailable. Choose a model and retry.');if(options.effort&&!model.supportedReasoningEfforts.some(e=>e.reasoningEffort===options.effort))throw Error('Choose a supported reasoning level.');if(options.images.length&&model.inputModalities&&!model.inputModalities.includes('image'))throw Error('This model cannot read images. Choose an image-capable model.');
  const sessionKey=liveSessionKey(options),kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
  let threadId=kept?.value??'';
  if(kept&&options.chat){continued();options={...options,text:options.chat.text,images:options.chat.images};}
@@ -455,7 +459,7 @@ export class CodexBridge implements ProviderBridge{
   threadId=id;
  }
  const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
- options.signal.throwIfAborted();let text='',usedWeb=false;const sources:{url:string;title:string}[]=[];const sourceUrls=new Set<string>();
+ options.signal.throwIfAborted();let text='',usedWeb=false,textItem:unknown;const sources:{url:string;title:string}[]=[];const sourceUrls=new Set<string>();
  try{const result=await new Promise<ProviderRunResult>((resolve,reject)=>{
  let settled=false,interrupting=false;
  let stopTimer:ReturnType<typeof setTimeout>|undefined;
@@ -490,7 +494,7 @@ export class CodexBridge implements ProviderBridge{
  }
  if(options.signal.aborted&&method==='turn/completed'){end(Error('Stopped.'));return;}
  if(options.signal.aborted)return;
- if(method==='item/agentMessage/delta'&&typeof p.delta==='string'){text+=p.delta;options.onText(p.delta);}
+ if(method==='item/agentMessage/delta'&&typeof p.delta==='string'){const delta=textItem!==undefined&&p.itemId!==textItem?nextParagraph(text,p.delta):p.delta;textItem=p.itemId;text+=delta;options.onText(delta);}
  if(method==='item/started'){
   if(item.type==='webSearch'){
    if(!options.web){end(new TurnRefused('Codex attempted web search while web search is turned off. The task was stopped.'));this.close('Disconnected');return;}
@@ -514,7 +518,7 @@ export class CodexBridge implements ProviderBridge{
   end(turn.status!=='completed'?Error(detail||'Codex '+(typeof turn.status==='string'?turn.status:'did not complete')+'.'):options.requireWeb&&!usedWeb?Error('Codex did not run live web search. No online answer was verified.'):undefined);
  }
  }};options.signal.addEventListener('abort',abort,{once:true});if(options.signal.aborted){end(Error('Stopped.'));return;}
- void this.request('turn/start',{threadId,model:options.model,effort:options.effort,environments:[],input:[{type:'text',text:options.text},...options.images.map(url=>({type:'image',url}))]},30000).then(value=>{const id=record(record(value).turn).id;if(this.active?.threadId===threadId&&typeof id==='string'){
+ void this.request('turn/start',{threadId,model:options.model,...(options.effort?{effort:options.effort}:{}),environments:[],input:[{type:'text',text:options.text},...options.images.map(url=>({type:'image',url}))]},30000).then(value=>{const id=record(record(value).turn).id;if(this.active?.threadId===threadId&&typeof id==='string'){
   this.active.turnId=id;
   if(options.signal.aborted)interrupt();
  }
