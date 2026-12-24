@@ -71,7 +71,7 @@ export function firstChatRequest(messages:readonly TitleMessage[]){
  return user?.display?.trim()||user?.content.trim()||'';
 }
 function plainTitle(value:string){
- return value.slice(0,2000).replace(/!?\[\[([^\]]+)\]\]/g,(_,link:string)=>link.split('|').at(-1)??link)
+ return value.slice(0,2000).replace(/<\/?[a-z][^<>]*>/gi,' ').replace(/!?\[\[([^\]]+)\]\]/g,(_,link:string)=>link.split('|').at(-1)??link)
   .replace(/!?\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*`~[\]]/g,'').replace(/_+/g,' ')
   .replace(/^\s*[#>/-]+\s*/gm,'').replace(/#+/g,'').replace(/\s+/g,' ').replace(/^[\s"'“‘]+|[\s"'”’]+$/g,'')
   .replace(/^(?:title|user|assistant|request|reply)\s*:\s*/i,'').replace(/^[“"'‘]+/,'');
@@ -81,7 +81,8 @@ function topic(value:string){
   .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
 }
 const DANGLING_TITLE_WORD=/^(?:a|an|the|and|or|but|of|to|in|on|at|for|with|by|from|into|about|as|my|your|this|that|der|die|das|den|dem|des|ein|eine|einen|einem|einer|und|oder|aber|mit|von|zu|zum|zur|im|am|an|auf|für|aus|bei|mein|meine|dein|deine)$/i;
-function sentenceTitle(text:string){
+/** `keepsCase` says which words are written as they stand; the others are lower-cased, because title models like Title Case. */
+function sentenceTitle(text:string,keepsCase:(word:string)=>boolean){
  const words=text.split(' ').filter(word=>/[\p{L}\p{N}]/u.test(word)).slice(0,6);
  while(words.length>1&&words.join(' ').length>48)words.pop();
  // A cut title must not end on a dangling article, conjunction or preposition ("…budget and the").
@@ -91,7 +92,7 @@ function sentenceTitle(text:string){
   if(/^owla$/i.test(word))return 'OWLA';
   if(i&&/^owla$/i.test(words[i-1])&&/^butler$/i.test(word))return 'Butler';
   if(/^[A-Z]{2,4}$/.test(word)&&/[a-z]/.test(text))return word;
-  return /[a-z][A-Z]/.test(word)?word:word.toLowerCase();
+  return /[a-z][A-Z]/.test(word)||keepsCase(word)?word:word.toLowerCase();
  }).join(' ').replace(/[^\p{L}\p{N}]+$/u,'');
  const result=title.charAt(0).toUpperCase()+title.slice(1);
  return result.length<=48?result:'';
@@ -106,7 +107,9 @@ export function autoChatTitle(messages:readonly TitleMessage[]):string{
  if(!text)return 'New chat discussion';
  if(/^summarize$/i.test(text))return 'Summarize this note';
  const count=text.split(' ').length;
- return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text)||'New chat discussion';
+ // The user's own spelling: names and German nouns keep their capital, a message typed in capitals does not.
+ const own=/\p{Ll}/u.test(text);
+ return sentenceTitle((count===1?'Discussion about ':count===2?'About ':'')+text,()=>own)||'New chat discussion';
 }
 const TITLE_STOPWORDS=new Set(['the','and','for','with','from','into','about','that','this','what','which','how','why','when','where','who','your','you','are','was','were','can','could','would','should','will','please','make','give','tell','show','need','want','some','any','all','new','der','die','das','und','oder','mit','von','für','wie','ist','sind','bitte','eine','einen','einer']);
 // Words a title may add without the chat using them: they frame the topic and name nothing in it.
@@ -144,7 +147,9 @@ export function suggestedChatTitle(value:string,user:string,reply:string){
  // A model that answered the request instead of titling it speaks in the first person.
  if(/^(?:i|i['’]m|i am|as an ai|my name|we)\b/i.test(text))return '';
  if(!text||/^owla(?: butler)?$/i.test(text)||(/\bowla butler\b/i.test(plainTitle(line))&&!/\bowla butler\b/i.test(plainTitle(user))))return '';
- const title=sentenceTitle(text);
+ // A capital the chat itself uses inside a sentence is a name or a German noun, not Title Case.
+ const names=new Set(Array.from((plainTitle(user)+'\n'+plainTitle(reply)).matchAll(/(?<=[\p{L}\p{N},;)] )\p{Lu}\p{Ll}[\p{L}\p{N}-]*/gu),match=>match[0]));
+ const title=sentenceTitle(text,word=>names.has(word.replace(/[^\p{L}\p{N}]+$/u,'')));
  if(!title)return '';
  if(!titleMatchesChat(title,user,reply))return '';
  const key=title.toLowerCase();

@@ -6210,7 +6210,15 @@ class ButlerSettingsTab extends PluginSettingTab {
  private tabButtons=new Map<SettingsTabId,HTMLButtonElement>();
  /** The open tab. Kept across re-renders so a change does not jump back to General. */
  private tab:SettingsTabId='general';
- renderConnectionStatus(){for(const update of this.connectionUpdaters)update();for(const update of this.usageUpdaters)update();for(const id of PROVIDER_IDS)this.renderUsage(id);}
+ /** The Smart Assist provider state the open rows were built for. */
+ private assistBuiltFor='';
+ private assistState(){const id=this.butler.prefs.smartAssistProvider;return !id||id==='automatic'?id:id+this.butler.isProviderEnabled(id)+this.butler.isProviderConnected(id);}
+ /** Rebuilds the Smart Assist rows after their provider was connected, disconnected or switched off elsewhere; Obsidian keeps showing the old ones. */
+ private refreshAssist(){
+  if(this.tab!=='automatic'||this.assistState()===this.assistBuiltFor)return;
+  nodeTimeout(()=>{if(this.tab==='automatic'&&this.containerEl.isConnected&&this.assistState()!==this.assistBuiltFor)this.update();},0);
+ }
+ renderConnectionStatus(){this.refreshAssist();for(const update of this.connectionUpdaters)update();for(const update of this.usageUpdaters)update();for(const id of PROVIDER_IDS)this.renderUsage(id);}
  constructor(app:App,private butler:Butler){super(app,butler);}
  private bridgeOf(provider:ProviderId):ProviderBridge{return this.butler.bridgeFor(provider);}
  /** General, one tab per provider this machine can run, then Smart Assist. */
@@ -6235,6 +6243,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    button.tabIndex=active?0:-1;
   }
   this.refreshDomState();
+  this.refreshAssist();
   // Usage is read only when its tab is opened, so settings never start every provider at once.
   if(tab!=='general'&&tab!=='automatic')this.usageRefreshers.get(tab)?.();
  }
@@ -6414,6 +6423,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    }
   });
   const provider=prefs.smartAssistProvider;
+  this.assistBuiltFor=this.assistState();
   const assistModelReady=()=>!!provider&&provider!=='automatic'&&eligible(provider)&&this.butler.isProviderEnabled(provider)&&this.butler.isProviderConnected(provider);
   return [
    {name:'Smart Assist',visible,render:setting=>{setting.setHeading();}},
@@ -6454,8 +6464,9 @@ class ButlerSettingsTab extends PluginSettingTab {
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist effort');
      control.addOption('','Prefer low effort');
-     if(prefs.smartAssistEffort)control.addOption(prefs.smartAssistEffort,prefs.smartAssistEffort);
-     for(const option of model?.supportedReasoningEfforts??[])control.addOption(option.reasoningEffort,option.reasoningEffort);
+     const efforts=(model?.supportedReasoningEfforts??[]).map(option=>option.reasoningEffort);
+     // The saved effort stays visible while the model list is not loaded.
+     for(const effort of new Set([...efforts,prefs.smartAssistEffort].filter(Boolean)))control.addOption(effort,effort);
      control.setValue(prefs.smartAssistEffort).onChange(async value=>{prefs.smartAssistEffort=value;await save();});
     });
    }},
