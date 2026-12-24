@@ -131,6 +131,32 @@ export class SmartAssist{
  }
 }
 
+/** Splits text into pieces the model can read, at a line break where one is near the end of a piece. Nothing is left out. */
+export function modelPieces(text:string,context?:number){
+ const pieces:string[]=[];
+ while(text.length){
+  const chunk=boundedText(text,context!==undefined,context),boundary=chunk.lastIndexOf('\n');
+  let size=boundary>chunk.length/2?boundary+1:chunk.length;
+  if(size<text.length&&/[\uD800-\uDBFF]/.test(text[size-1]))size--;
+  if(text.slice(0,size).trim())pieces.push(text.slice(0,size));
+  text=text.slice(size);
+ }
+ return pieces;
+}
+/** A summary of the whole text: one too long for the model is summarized piece by piece first. `tooLong` hears of an answer over maxChars. */
+export async function summarizeAll(assist:Pick<SmartAssist,'run'>,feature:Feature,request:Omit<Request,'overflow'>,tooLong?:()=>void):Promise<string|null>{
+ let pieces:string[]=[];
+ const result=await assist.run(feature,{...request,overflow:(limit,context)=>{if(limit)pieces=modelPieces(request.text,context);else tooLong?.();}});
+ if(!pieces.length)return result;
+ const parts:string[]=[];
+ for(const text of pieces){
+  const part=await assist.run(feature,{...request,instructions:'Summarize this part of a longer text in one concise sentence.',text,maxChars:300});
+  if(!part)return null;
+  parts.push(part);
+ }
+ return summarizeAll(assist,feature,{...request,text:parts.join('\n')},tooLong);
+}
+
 export function changeText(reasons:string[],diff:WordDiff){
  return reasons.join('; ').slice(0,500)+'\n'+diff.blocks.flatMap(block=>block.kind==='change'
   ?block.parts.map(part=>part.type+': '+part.text):[]).join('\n');
