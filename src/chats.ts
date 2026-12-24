@@ -137,6 +137,10 @@ function cacheChat(path:string,{mtimeMs,size}:{mtimeMs:number;size:number},chat:
  // Bound retained data even across externally deleted files and different roots.
  if(chatCache.size>100)chatCache.delete(chatCache.keys().next().value as string);
 }
+/** All 20 places are taken by chats the user saved or renamed, for example the manual saves of OWLA 4. */
+export class ChatHistoryFullError extends Error{
+ constructor(){super('This chat is not being saved. You have 20 saved chats, and OWLA never drops the ones you saved or renamed. Delete one in Chat history to make room.');}
+}
 export class ChatStore{
  constructor(private root:string,private readonly maxReads=100,private readonly readText=(path:string)=>readFileSync(path,'utf8')){}
  private folder(){return join(this.root,'saved-chats');}
@@ -238,7 +242,7 @@ export class ChatStore{
   const stored=this.list();
   if(stored.length>=20){
    const oldest=stored.slice().reverse().find(candidate=>candidate.autoSaved===true&&candidate.id!==currentId);
-   if(!oldest)throw Error('You have 20 saved chats. Delete an unwanted saved chat before saving another.');
+   if(!oldest)throw new ChatHistoryFullError();
    this.remove(oldest.id);
   }
   this.write(chat);
