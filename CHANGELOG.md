@@ -6,6 +6,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.6
 
+- **Edits to an open canvas** with a connecting line that OWLA drew are no longer refused with "The note changed since this proposal". Obsidian adds the sides of such a line only in the open canvas, and OWLA took that for a change.
 - **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
 - **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
 - **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
