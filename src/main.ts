@@ -6551,7 +6551,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   }},
   {name:'Provider terms',visible:general(),render:setting=>{
    setting.settingEl.addClass('owla-provider-terms');
-   const intro=setting.descEl.createEl('p',{text:'OWLA runs each assistant’s own app on this computer with your own sign-in. It never reads or shares your sign-in tokens. Each provider’s terms still apply to how you use your account, and providers can restrict accounts that break them.'});
+   const intro=setting.descEl.createEl('p',{text:'OWLA runs each assistant’s own app on this computer with your own sign-in. It does not share your sign-in with anyone else. Each provider’s terms still apply to how you use your account, and providers can restrict accounts that break them.'});
    intro.setAttr('role','note');
    const items=setting.descEl.createEl('ul');
    for(const [text,url,label] of PROVIDER_TERMS_NOTES){
@@ -6696,7 +6696,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.usageSection('opencode','OpenCode usage limits','Limits reported by OpenCode for the plan or budgets you connected.'),
   // Hermes Agent
   this.enableSection('hermes'),
-  this.connectionSection('hermes','Hermes Agent connection','Hermes Agent must be installed and connected to at least one provider (run hermes setup or hermes model in your terminal). OWLA starts it on demand with your vault tools only.',()=>this.butler.prefs.hermesExecutable||findHermesExecutable(process.env.PATH??''),'Connect Hermes'),
+  this.connectionSection('hermes','Hermes Agent connection','Hermes Agent must be installed and connected to at least one provider (run hermes setup or hermes model in your terminal). OWLA starts it on demand with your vault tools only. It keeps a filtered copy of Hermes’ .env file, which can contain API keys, in its data folder outside the vault.',()=>this.butler.prefs.hermesExecutable||findHermesExecutable(process.env.PATH??''),'Connect Hermes'),
   this.executableSection('hermes','Hermes executable'),
   this.usageSection('hermes','Hermes usage limits','Hermes does not report its connected providers\' limits over its control interface, so no percentages are shown here.'),
   // Gemini (Antigravity CLI)
