@@ -252,6 +252,11 @@ export class ChatStore{
   this.write(chat);
   return {chat,isNew:true};
  }
+ /** The title of the chat that saving one more new chat would drop, or null while there is room. */
+ nextDropped():string|null{
+  const stored=this.list();
+  return stored.length<20?null:stored.reverse().find(chat=>chat.autoSaved===true)?.title??null;
+ }
  /** Renames a saved chat in place, keeping its id, creation time and messages. */
  rename(id:string,title:string,automatic=false):SavedChat{
   if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');

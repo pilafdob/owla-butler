@@ -9,6 +9,8 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 ### Since 5.0.0-dev.5
 
 - **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
+- **Full chat history:** with 20 saved chats, a notice names the auto-saved chat that the next new one deletes, so you can rename it to keep it.
+- **Silent provider:** when a reply shows nothing new for three minutes, its status line says so. Nothing is stopped automatically.
 - **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
 - **Automatic model choice:** when every plan is nearly used up, OWLA picks the model that fits the task instead of the most expensive one. Models marked `:free` are no longer merged into one. If OWLA asks a stronger model because a reply was short and that model fails, the short reply is kept.
 - **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
