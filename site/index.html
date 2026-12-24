@@ -471,7 +471,7 @@
         </div>
         <ul class="facts">
           <li>Each state has one colour, on the card's left edge and in its label: the accent while pending, green once applied, orange when out of date, red when it failed, grey when declined or undone.</li>
-          <li>While a reply runs, proposed Markdown edits show as a live preview in the editor (added and removed lines, up to 200,000 characters). When the reply ends, the edit is applied provisionally; Decline puts the old text back. New notes, images, moves and deletions wait for Accept.</li>
+          <li>While a reply runs, proposed Markdown edits show as a live preview in the editor (added and removed lines, up to 200,000 characters). When the reply ends, the edit is applied provisionally; Decline puts the old text back. New notes, images, moves, deletions and edits that add web content or plugin code wait for Accept.</li>
           <li>The diff sits in the card, word by word (up to 20,000 characters). Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
           <li>Once two or more edits are waiting, Accept all and Decline all appear above them.</li>
           <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. Undo also works after a new chat or a restart, for edits still among the last 20 snapshots, and accepted moves have an Undo move button.</li>
@@ -779,7 +779,7 @@
         </div>
         <div role="tabpanel" aria-labelledby="tt-review" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/02-review.png" width="1200" height="800" loading="lazy" alt="A proposed note edit under review: the old budget lines struck through in red in the editor above the new table, with Accept, Decline and View diff in the chat"></div>
-          <figcaption>Changes are applied provisionally and shown in the editor. <strong>Accept</strong> keeps them, <strong>Decline</strong> restores the snapshot, <strong>View diff</strong> shows the exact Markdown. Moves, renames and deletions go through the same review.</figcaption></figure>
+          <figcaption>Ordinary note edits are applied provisionally and shown in the editor. <strong>Accept</strong> keeps them, <strong>Decline</strong> restores the snapshot, <strong>View diff</strong> shows the exact Markdown. Moves, renames and deletions go through the same review.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-quick" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/08-quick-actions.png" width="1200" height="800" loading="lazy" alt="A Fix spelling and grammar Quick Action window over a note: two typos in the selected paragraph struck through in red with the corrections in green, and Accept, Decline and View diff below"></div>
@@ -1032,7 +1032,7 @@
           <li><span class="nbx">2</span>OWLA defines and runs every tool inside Obsidian. Each path is checked: hidden files, traversal, symlinks out of the vault and excluded folders are refused.</li>
           <li><span class="nbx">3</span>The CLI starts in a private working directory with no shell and no native file access. Your own CLI plugins, MCP servers and skills are not loaded.</li>
           <li><span class="nbx">4</span>The answer streams in as it is written.</li>
-          <li><span class="nbx">5</span>Proposals go into a staged preview. When the reply ends they are applied provisionally and wait for Accept or Decline.</li>
+          <li><span class="nbx">5</span>Proposals go into a staged preview. When the reply ends, ordinary note edits are applied provisionally. All proposals wait for Accept or Decline.</li>
         </ol>
       </div>
       <div>

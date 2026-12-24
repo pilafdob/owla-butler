@@ -596,6 +596,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .owla-edit-header.owla-has-undo > .owla-state-pill { margin-left: auto; }
 .owla-card-problem { margin: 6px 0 0; color: var(--owla-state); font-size: var(--font-ui-smaller); }
+.owla-card-held { margin: 6px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-edit-card[data-state="stale"] .owla-card-problem { color: var(--text-normal); }
 .owla-question-card {
  --owla-state: var(--interactive-accent);

@@ -2,7 +2,7 @@ import {MiniWindow} from './mini-window';
 import {quickMenu,quickPrompt,quickEdit,replaces,changedNote,linkCandidates,quizPairs,type QuickInput,type QuickMenu} from './quick-actions';
 import {miniStack,listToTable,dateLines} from './mini';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout,setInterval as nodeInterval,clearInterval as clearNodeInterval} from 'node:timers';
-import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
+import {App,Platform,Plugin,ItemView,WorkspaceLeaf,MarkdownView,TAbstractFile,TFile,TFolder,FileSystemAdapter,PluginSettingTab,SettingTab,Setting,SettingDefinitionItem,ButtonComponent,Notice,Modal,FuzzySuggestModal,FuzzyMatch,Editor,MarkdownPreviewRenderer,setIcon,setTooltip,addIcon,loadPdfJs,Menu,parseLinktext,parseYaml,resolveSubpath,normalizePath} from 'obsidian';
 import {shouldShowWelcome} from './welcome';
 import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
@@ -56,6 +56,7 @@ import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
 import {sanitizeRenderedReply} from './render-sanitize';
+import {addsActiveContent} from './active-content';
 import {registerReplyGuard,renderInert} from './render-inert';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
@@ -1502,6 +1503,12 @@ export default class Butler extends Plugin {
   accept.onclick=()=>void decide(true);
   decline.onclick=()=>void decide(false);
  }
+ /** Whether an edit adds something that would load or run once it is in an open note. */
+ addsActiveContent(edit:Proposal){
+  // Not in Obsidian's types. Without it, the best-known plugin languages are used.
+  const blocks=(MarkdownPreviewRenderer as unknown as {codeBlockPostProcessors?:Record<string,unknown>}|undefined)?.codeBlockPostProcessors;
+  return addsActiveContent(edit,{parseYaml,blockLanguages:blocks?Object.keys(blocks):null});
+ }
  async applyProvisional(batch:EditBatch, signal?:AbortSignal,owner:'chat'|'mini'='chat') {
   const mini=owner==='mini';
   if (this.pendingLoadError || this.applyingEdit || this.pending.some(item => item.edit.path===batch.edit.path)) {
@@ -1510,6 +1517,8 @@ export default class Butler extends Plugin {
   // Window-owned deferred batches have no provisional writes or chat recovery records.
   if(mini&&(!batch.deferred||batch.edit.create||batch.images?.length))throw Error('Expected a deferred note edit.');
   if(!mini)this.applyingEdit = true;
+  // An open note loads and runs its content at once, so such an edit waits for Accept.
+  if(!batch.edit.create&&!batch.deferred&&this.addsActiveContent(batch.edit))batch.deferred=true;
   try {
    const stage=()=>{
     signal?.throwIfAborted();
@@ -4730,6 +4739,7 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
+   if(batch.deferred&&!edit.create&&this.butler.addsActiveContent(edit))card.createEl('p',{text:'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
    const {accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
