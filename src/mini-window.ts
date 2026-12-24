@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {Component,setIcon,type WorkspaceLeaf} from 'obsidian';
+import {Component,MarkdownView,setIcon,type WorkspaceLeaf} from 'obsidian';
+import {Announcer,focusLost} from './announcer';
 import {formatElapsedLabel} from './chat-ui';
 import {miniPosition,miniTransition,type MiniState} from './mini';
 
@@ -10,6 +11,9 @@ export class MiniWindow extends Component{
  private state:MiniState='working';
  private clearConfirm?:()=>void;
  private deciding=false;
+ private readonly announcer:Announcer;
+ /** Whether the keyboard focus is in this window, also after its control was disabled or removed. */
+ private held=false;
  private closing=false;
  get busy(){return this.deciding;}
  get working(){return this.state==='working';}
@@ -23,7 +27,12 @@ export class MiniWindow extends Component{
   this.deciding=false;
   if(this.controller.signal.aborted||(this.closing&&success))this.close(true);
   this.closing=false;
+  this.keepFocus();
  }
+ focus(){this.doc.defaultView?.focus();this.root.focus();}
+ /** Tells a screen reader what the window shows now. */
+ say(text:string){if(this.state!=='closed')this.announcer.say(text);}
+ private keepFocus(){if(this.held&&this.state!=='closed'&&focusLost(this.doc))this.root.focus();}
  private readonly status:HTMLElement;
  private readonly started=Date.now();
  private readonly stopTimer:()=>void;
@@ -34,6 +43,10 @@ export class MiniWindow extends Component{
   const win=doc.defaultView!;
   const titleId='owla-mini-title-'+randomUUID();
   const root=this.root=doc.body.createDiv({cls:'owla-mini',attr:{role:'dialog','aria-labelledby':titleId,tabindex:'-1'}});
+  this.announcer=new Announcer(root);
+  root.addEventListener('focusin',()=>{this.held=true;});
+  // Without a new target the focus was lost to a change in the window, not moved by the user.
+  root.addEventListener('focusout',event=>{if(event.relatedTarget&&!root.contains(event.relatedTarget as Node))this.held=false;});
   const header=root.createDiv('owla-mini-header');
   setIcon(header.createSpan('owla-mini-icon'),'owla-bird');
   const names=header.createDiv('owla-mini-names');
@@ -79,6 +92,7 @@ export class MiniWindow extends Component{
  pending(decline:()=>void){
   this.state=miniTransition(this.state,'stage').state;
   this.decline=decline;
+  this.keepFocus();
  }
  decided(keep:boolean){
   this.state=miniTransition(this.state,keep?'accept':'decline').state;
@@ -97,19 +111,24 @@ export class MiniWindow extends Component{
   if(next.effect==='confirm'){
    const remote=request!==this.doc;
    if(!remote)this.doc.body.append(this.root);
-   const row=(remote?request.body:this.root).createDiv(remote?'owla-mini-confirm owla-mini-remote':'owla-mini-confirm');
-   row.createSpan({text:after?'Discard the change to '+this.path+'?':'Discard this change?'});
+   const questionId='owla-mini-question-'+randomUUID();
+   const row=(remote?request.body:this.root).createDiv({cls:remote?'owla-mini-confirm owla-mini-remote':'owla-mini-confirm',attr:{role:'group','aria-labelledby':questionId}});
+   const question=after?'Discard the change to '+this.path+'?':'Discard this change?';
+   row.createSpan({text:question,attr:{id:questionId}});
    const discard=row.createEl('button',{text:'Discard'}),cancel=row.createEl('button',{text:'Cancel'});
    const clear=()=>{
     discard.onclick=cancel.onclick=null;
     request.defaultView?.removeEventListener('pagehide',clear);
     row.remove();
     this.clearConfirm=undefined;
+    if(!remote)this.keepFocus();
    };
    this.clearConfirm=clear;
    if(remote)request.defaultView?.addEventListener('pagehide',clear);
    discard.onclick=()=>this.close(true,after);
    cancel.onclick=clear;
+   // The safe answer gets the focus; a screen reader reads the question with it.
+   cancel.focus();
    return;
   }
   this.state=next.state;
@@ -117,7 +136,12 @@ export class MiniWindow extends Component{
   this.controller.abort();
   if(next.effect==='decline')this.decline?.();
   this.unload();
+  this.announcer.dispose();
+  const back=this.held&&(focusLost(this.doc)||this.root.contains(this.doc.activeElement));
   this.root.remove();
+  // The note gets the focus back, unless the user already went elsewhere.
+  const view=this.leaf?.view;
+  if(back&&view instanceof MarkdownView&&view.containerEl.isShown())view.editor.focus();
   this.release();
   after?.();
  }

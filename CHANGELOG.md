@@ -24,6 +24,10 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
 - **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
 - **"Start a new chat?"** closes when you send the draft it asked about. Before, it stayed open, and its button then stopped the running reply.
+- **Keyboard:** the message box keeps the keyboard focus when a reply brings edits. After Accept, Decline or Undo the focus goes to the next waiting change, then back to the message box. Before, it was lost each time, and Tab could end up typing into the note. OWLA never takes the focus from a note you are working in.
+- **Screen readers** read a reply once, when it is finished. Before, they could start again from the first word with every streamed word. OWLA now also announces waiting changes, their outcome and failed replies. Tried with Orca on Linux, not with VoiceOver or NVDA.
+- **Quick Actions by keyboard:** a Quick Action started from the keyboard puts the focus in its window and returns it to the note on closing. The new command **Go to quick action window** reaches a window opened with the mouse.
+- **Diffs without colour:** removed and added lines have − and + signs in **View diff** and the split diff, and added words on review cards are underlined.
 
 ### Since 5.0.0-dev.5
 
