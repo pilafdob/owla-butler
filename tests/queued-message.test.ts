@@ -216,3 +216,18 @@ test('the status line of a silent reply says so, and a new word clears it',async
  assert.equal(labels.at(-1),'Writing · 200 s');
  replies[0].finish('Hi');await settle();
 });
+
+test('changing a waiting edit sends its description and leaves the draft, its attachments and a queued message alone',async t=>{
+ const {view,replies,composer}=await chat(t);
+ composer.value='my draft';view.notes.add('Second.md');
+ view.revising=true;view.queuedMessage={draft:{text:'later',images:[],pdfs:[],selections:[],notes:[],folders:[]},open:[]};
+ view.sendQueued();
+ const turn=view.send('/upkeep but shorter',undefined,undefined,'\nPROPOSAL TO CHANGE: "A.md"');await settle();
+ assert.equal(replies.length,1);
+ assert.match(requestOf(replies[0]),/REQUEST: \/upkeep but shorter/);
+ assert.match(requestOf(replies[0]),/PROPOSAL TO CHANGE: "A\.md"/);
+ assert.equal(composer.value,'my draft');assert.deepEqual([...view.notes],['Second.md']);
+ replies[0].fail('offline');await turn;await settle();
+ assert.equal(composer.value,'my draft');assert.deepEqual([...view.notes],['Second.md']);
+ assert.equal(replies.length,1,'the queued message still waits');
+});

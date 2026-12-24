@@ -1,6 +1,8 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,utimesSync,statSync,readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import {ChatStore,MAX_CHAT_TITLE_LENGTH} from '../src/chats';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync,utimesSync,statSync,readFileSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import {ChatStore,MAX_CHAT_TITLE_LENGTH,MAX_SAVED_CHATS} from '../src/chats';
 test('saved chats retain bounded plain messages, never attachments or tool instructions',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);const saved=store.save('My chat',[{role:'system',content:'secret context'},...Array.from({length:10},(_,i)=>({role:i%2?'assistant':'user',content:'message '+i}))]);assert.equal(saved.messages.length,10);assert.ok(saved.messages.every(m=>m.role!=='system' as any));assert.equal(store.list()[0].title,'My chat');if(process.platform!=='win32')assert.equal(statSync(join(root,'saved-chats',saved.id+'.json')).mode&0o777,0o600);assert.throws(()=>store.remove('../outside'));store.remove(saved.id);assert.equal(store.list().length,0);}finally{rmSync(root,{recursive:true,force:true});}});
-test('chat limit refuses further saves without deleting previous conversations',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=new ChatStore(root);for(let i=0;i<20;i++)store.save('chat '+i,[{role:'user',content:'hi'}]);assert.throws(()=>store.save('overflow',[{role:'user',content:'hi'}]),/20 saved chats/);assert.equal(store.list().length,20);}finally{rmSync(root,{recursive:true,force:true});}});
+/** A store with 20 places, so the limit is reached without writing hundreds of files. */
+const smallStore=(root:string)=>new ChatStore(root,undefined,undefined,20);
+test('chat limit refuses further saves without deleting previous conversations',()=>{const root=mkdtempSync(join(tmpdir(),'owla-chat-'));try{const store=smallStore(root);for(let i=0;i<20;i++)store.save('chat '+i,[{role:'user',content:'hi'}]);assert.throws(()=>store.save('overflow',[{role:'user',content:'hi'}]),/20 saved chats/);assert.equal(store.list().length,20);}finally{rmSync(root,{recursive:true,force:true});}});
 
 test('invalid saved messages are skipped and unrecognized stored fields are ignored',async()=>{
  const {writeFileSync}=await import('node:fs');const root=mkdtempSync(join(tmpdir(),'owla-chat-validate-'));const store=new ChatStore(root);
@@ -114,7 +116,7 @@ test('auto-saving a manually saved chat updates it and keeps it out of the auto 
 test('auto-save at the cap drops the oldest auto chat, never a renamed one',()=>{
  const root=mkdtempSync(join(tmpdir(),'owla-auto-cap-'));
  try{
-  const store=new ChatStore(root);
+  const store=smallStore(root);
   const ids:string[]=[];
   for(let index=0;index<20;index++){
    const saved=store.saveAuto('chat '+index,[{role:'user',content:'message '+index}],null);
@@ -141,7 +143,7 @@ test('auto-save at the cap drops the oldest auto chat, never a renamed one',()=>
 test('auto-save at the cap with every chat renamed refuses and deletes nothing',()=>{
  const root=mkdtempSync(join(tmpdir(),'owla-auto-cap-renamed-'));
  try{
-  const store=new ChatStore(root);
+  const store=smallStore(root);
   const ids:string[]=[];
   for(let index=0;index<20;index++){
    const saved=store.saveAuto('chat '+index,[{role:'user',content:'message '+index}],null);
@@ -160,7 +162,7 @@ test('auto-save at the cap with every chat renamed refuses and deletes nothing',
 test('auto-save at the cap spares a manually saved chat',()=>{
  const root=mkdtempSync(join(tmpdir(),'owla-auto-cap-manual-'));
  try{
-  const store=new ChatStore(root);
+  const store=smallStore(root);
   const manual=store.save('Manual oldest',[{role:'user',content:'old'}]);
   setCreated(root,manual.id,30);
   for(let index=1;index<20;index++){
@@ -303,5 +305,38 @@ test('saving and renaming enforce the same title limit',()=>{
   const chat=store.save(title+'tail',[{role:'user',content:'hi'}]);
   assert.equal(chat.title,title);
   assert.equal(store.rename(chat.id,title+'end').title,title);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('300 long chats are all kept, listed without reading them again, opened and searched',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-many-'));
+ try{
+  assert.ok(MAX_SAVED_CHATS>300);
+  let reads=0;
+  const store=new ChatStore(root,undefined,path=>{reads++;return readFileSync(path,'utf8');});
+  const text='x'.repeat(4_000);
+  for(let n=0;n<300;n++)store.saveAuto('Chat '+n,Array.from({length:30},(_,i)=>({role:i%2?'assistant':'user',content:n+'-'+i+(n===7&&i===3?' Leuchtturm ':' ')+text})));
+  const chats=store.list();
+  assert.equal(chats.length,300);
+  assert.equal(reads,0,'titles and dates are known from saving');
+  // 36 MB of chats do not all fit in memory: an early one is read again, and only that one.
+  const early=chats.find(chat=>chat.title==='Chat 0')!;
+  assert.equal(early.messages.length,30);
+  assert.equal(early.messages[2].content,'0-2 '+text);
+  assert.equal(reads,1);
+  assert.deepEqual(store.search('leuchtturm').map(chat=>chat.title),['Chat 7']);
+  assert.deepEqual(store.search('CHAT 299').map(chat=>chat.title),['Chat 299']);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('a listed chat deleted before it is opened reports that instead of opening empty',()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-chat-gone-'));
+ try{
+  const store=new ChatStore(root);
+  store.save('Gone',[{role:'user',content:'hi'}]);
+  const [chat]=store.list();
+  store.remove(chat.id);
+  assert.throws(()=>chat.messages,/could not be read/);
+  assert.deepEqual(store.search('hi'),[]);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
