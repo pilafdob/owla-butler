@@ -8,8 +8,9 @@
  *
  * `replay` is a warm process with the chat replayed into a new session;
  * `reuse` continues the session. Every row has the time to the first text of
- * the final answer and to the end of the turn, the tool calls and whether the
- * answer was right.
+ * the final answer and to the end of the turn, the tool calls, whether the
+ * answer was right, and the tokens the provider counted (new input, input from
+ * its cache, output).
  */
 import {appendFileSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -18,6 +19,7 @@ import {ClaudeBridge} from '../src/claude';
 import {CodexBridge} from '../src/codex';
 import {GeminiBridge} from '../src/gemini';
 import type {ProviderBridge,ToolSpec} from '../src/provider';
+import type {ReplyTokens} from '../src/reply-tokens';
 
 const [,,provider='codex',model='',effort='medium',rounds='4',out='']=process.argv;
 const main=readFileSync(join(import.meta.dirname,'../src/main.ts'),'utf8');
@@ -36,7 +38,7 @@ const turns=[
  {id:'3 second note',prompt:'How much less is the pilot budget in Projects/Lantern.md? One sentence.',ok:/16[.,\s]?550/},
  {id:'4 note changed',prompt:'Remind me what the Harbour pilot budget is now. One sentence.',ok:/52[.,\s]?900/},
 ];
-type Row={provider:string;model:string;arm:string;round:number;turn:string;first:number|null;total:number;calls:number;ok:boolean;reused:boolean;text:string};
+type Row={provider:string;model:string;arm:string;round:number;turn:string;first:number|null;total:number;calls:number;ok:boolean;reused:boolean;tokens?:ReplyTokens;text:string};
 const rows:Row[]=[];
 const cwd=mkdtempSync(join(tmpdir(),'owla-bench-'));
 const bridge:ProviderBridge=provider==='claude'?new ClaudeBridge():provider==='gemini'?new GeminiBridge():new CodexBridge();
@@ -58,7 +60,7 @@ async function chat(arm:'replay'|'reuse',round:number){
     return name==='read_note'?notes[path]??'Error: note not found':name==='search_vault'?JSON.stringify({matches:Object.keys(notes)}):'Error: not needed for this request';
    },
    ...(arm==='reuse'?{chat:{token,instructions,text:request,images:[]}}:{})});
-  const row:Row={provider,model,arm,round,turn:turn.id,first,total:Math.round(performance.now()-start),calls,ok:turn.ok.test(result.text),reused:!!token,text:result.text.slice(0,160)};
+  const row:Row={provider,model,arm,round,turn:turn.id,first,total:Math.round(performance.now()-start),calls,ok:turn.ok.test(result.text),reused:!!result.continued,...(result.tokens?{tokens:result.tokens}:{}),text:result.text.slice(0,160)};
   rows.push(row);if(out)appendFileSync(out,JSON.stringify(row)+'\n');
   token=result.session;said.push('USER: '+turn.prompt,'ASSISTANT: '+result.text);
  }
@@ -72,7 +74,7 @@ try{
  void release();
  for(const {id} of turns)for(const arm of ['replay','reuse']){
   const group=rows.filter(row=>row.turn===id&&row.arm===arm);
-  console.log([id.padEnd(15),arm.padEnd(6),'first '+median(group.map(r=>r.first)),'total '+median(group.map(r=>r.total))+' ('+Math.min(...group.map(r=>r.total))+'-'+Math.max(...group.map(r=>r.total))+')','calls '+(group.reduce((sum,r)=>sum+r.calls,0)/group.length).toFixed(1),'right '+group.filter(r=>r.ok).length+'/'+group.length].join('  '));
+  console.log([id.padEnd(15),arm.padEnd(6),'first '+median(group.map(r=>r.first)),'total '+median(group.map(r=>r.total))+' ('+Math.min(...group.map(r=>r.total))+'-'+Math.max(...group.map(r=>r.total))+')','calls '+(group.reduce((sum,r)=>sum+r.calls,0)/group.length).toFixed(1),'right '+group.filter(r=>r.ok).length+'/'+group.length,...(group.some(r=>r.tokens)?['tokens new '+median(group.map(r=>r.tokens?r.tokens.input-r.tokens.cached:null))+' cached '+median(group.map(r=>r.tokens?.cached??null))+' out '+median(group.map(r=>r.tokens?.output??null))]:[])].join('  '));
  }
 }catch(error){console.error(error);process.exitCode=1;}
 finally{bridge.disconnect();setTimeout(()=>{rmSync(cwd,{recursive:true,force:true});process.exit();},4000);}

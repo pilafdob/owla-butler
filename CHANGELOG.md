@@ -4,6 +4,29 @@
 
 A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
+### Since 5.0.0-dev.6
+
+- **Security: web pages the assistant opens.** With web search on, Codex opens a page only when OpenAI's search index knows its address, Gemini only when you wrote the address in the chat, and Hermes gets web search without its page reader. Claude Code and OpenCode only ever had web search. **Visible change:** a very new or unlisted page may not open in Codex, Hermes answers from search results alone, and Gemini may ask you to paste an address.
+- **Hidden text on edit cards:** a card says when an edit adds a comment, HTML that hides its text, or invisible characters, none of which the note itself shows. **Accept all** leaves these edits for you to accept one by one. The line appears even when the risky edit warning is off.
+- **Images with their address on another line** (`![a][b]`) and maths that sets a web background now also wait for Accept.
+- **Hermes key copy is deleted on disconnect.** To run Hermes, OWLA keeps a filtered copy of Hermes' `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. It now deletes these copies when you disconnect Hermes, switch it off, or a first connection fails, and at the next start if an older version left some. Its private Hermes gateway is stopped first. Connecting again makes new copies. Your own Hermes files are never changed. On macOS and Linux an existing copy is also set to be readable only by you.
+- **Vault search shows the part that matched.** For its two best notes, the assistant now gets the 750 characters that fit the search best, with their heading and position, instead of always the first 750. Which notes are found, and their order, is unchanged. In 400 generated searches each over two sets of public documentation, the excerpt held the wanted sentence in 90% and 84% of cases instead of 19% and 8%. The search words came from that sentence, so real questions will do less well.
+- **For developers: tokens per reply.** Where Claude Code, Codex, Gemini or Hermes Agent report them, OWLA keeps the token counts of the last 200 replies in memory, without text, note names or paths. Nothing in OWLA shows them and they are gone when Obsidian closes. In the developer console: `app.plugins.plugins['owla-butler'].replyTokens.list()`.
+- **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
+- **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
+- **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
+- **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
+- **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
+- **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
+- **Renaming a note while "Change…" runs** no longer loses the waiting edit. It follows the note, whether or not a new version comes.
+- **Notes with Windows line endings in reading view:** the assistant can again propose changes that span several lines. Before, it got the note with other line endings than in the editor, and such an edit failed with "The original passage was not found".
+- **Undo and Decline never change a line OWLA did not edit.** If you had typed in the edited line and the note held an identical passage elsewhere, that other passage was changed back. OWLA now says that the edit can't be undone.
+- **"Change…" on a note that starts with an empty line** no longer leaves out the first character of the edit when it asks for a new version.
+- **Keyboard:** the message box keeps the keyboard focus when a reply brings edits. After Accept, Decline or Undo the focus goes to the next waiting change, then back to the message box. Before, it was lost each time, and Tab could end up typing into the note. OWLA never takes the focus from a note you are working in.
+- **Screen readers** read a reply once, when it is finished. Before, they could start again from the first word with every streamed word. OWLA now also announces waiting changes, their outcome and failed replies. Tried with Orca on Linux, not with VoiceOver or NVDA.
+- **Quick Actions by keyboard:** a Quick Action started from the keyboard puts the focus in its window and returns it to the note on closing. The new command **Go to quick action window** reaches a window opened with the mouse.
+- **Diffs without colour:** removed and added lines have − and + signs in **View diff** and the split diff, and added words on review cards are underlined.
+
 ### Since 5.0.0-dev.5
 
 - **Security: a base in a chat reply** that could load a web address is shown as code, as such diagrams already are.
@@ -32,10 +55,6 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Undo after renaming:** an accepted edit can still be undone after its note or folder is renamed or moved in Obsidian, also after a restart. Before, OWLA said that the note no longer exists.
 - **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
 - **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
-- **Keyboard:** the message box keeps the keyboard focus when a reply brings edits. After Accept, Decline or Undo the focus goes to the next waiting change, then back to the message box. Before, it was lost each time, and Tab could end up typing into the note. OWLA never takes the focus from a note you are working in.
-- **Screen readers** read a reply once, when it is finished. Before, they could start again from the first word with every streamed word. OWLA now also announces waiting changes, their outcome and failed replies. Tried with Orca on Linux, not with VoiceOver or NVDA.
-- **Quick Actions by keyboard:** a Quick Action started from the keyboard puts the focus in its window and returns it to the note on closing. The new command **Go to quick action window** reaches a window opened with the mouse.
-- **Diffs without colour:** removed and added lines have − and + signs in **View diff** and the split diff, and added words on review cards are underlined.
 - **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
 - **Image search** lists Wikimedia Commons results by relevance instead of by page number.
 - **Two slash commands in a row**, such as `/a /b`, are both expanded.

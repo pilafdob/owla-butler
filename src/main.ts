@@ -11,12 +11,12 @@ import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,commonChange,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
 import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,toolErrorText,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
-import {HermesBridge,findHermesExecutable} from './hermes';
+import {HermesBridge,clearHermesCredentialCopies,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
-import {codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
+import {claudeModelFull,codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,modelPieces,summarizeAll,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
@@ -27,6 +27,8 @@ import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingH
 import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
+import {searchExcerpt} from './search-excerpt';
+import {ReplyTokenLog} from './reply-tokens';
 import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,MAX_SAVED_CHATS,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
 import {QuestionCard,renderQuestionSummary} from './question-card';
@@ -56,6 +58,7 @@ import {Organization,OrganizationReview,type AcceptedOrganization,RemovalReview,
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
+import {hiddenAdditions} from './hidden-text';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {addsActiveContent} from './active-content';
 import {registerReplyGuard,renderInert} from './render-inert';
@@ -144,6 +147,8 @@ export default class Butler extends Plugin {
  routingHistory:RoutingHistoryData={};
  /** Providers and models Automatic selection skips for a while after they failed. */
  routeCooldowns=new RouteCooldowns();
+ /** For tests and measurements; see ReplyTokenLog. */
+ readonly replyTokens=new ReplyTokenLog();
  private offerCache=new Map<ProviderId,{models:ProviderModel[];at:number}>();
  forgetOffer(provider:ProviderId){this.offerCache.delete(provider);}
  private rememberOffer(provider:ProviderId,models:ProviderModel[]){
@@ -469,7 +474,9 @@ export default class Butler extends Plugin {
     this.recordWelcomeVersion();
     this.flushWelcome();
    }
-   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();this.scheduleUpkeep();});
+   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();this.scheduleUpkeep();
+   // Left by an older version, or by a quit right after disconnecting.
+   void this.clearHermesCopies();});
  }
  /** Deletes the PDF-export copies a crashed or quit session left behind, only while their text is exactly what OWLA wrote. */
  async sweepExportCopies(){
@@ -689,7 +696,7 @@ export default class Butler extends Plugin {
     if(live&&!manual)this.rememberOffer(provider,models);
     const prefs=this.prefs.models[provider];
     // A background usage refresh can have blocked an OpenCode pool since the catalogue was cached.
-    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
+    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&(provider!=='claude'||!claudeModelFull(bridge.usage,modelKey(provider,m)))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
     // This turn uses the last known usage. A refresh can inform the next one.
     const usage=bridge.usage;
@@ -721,6 +728,7 @@ export default class Butler extends Plugin {
    if(provider==='siri')this.prefs.siriFallback=false;
    if(this.prefs.provider===provider)this.prefs.provider=this.availableProviders().find(id=>this.isProviderEnabled(id)&&this.isProviderConnected(id))??this.availableProviders().find(id=>this.isProviderEnabled(id))!;
    if(this.autoProvider===provider)this.autoProvider=null;
+   if(provider==='hermes')void this.clearHermesCopies();
   }
   this.setFallbacks(this.prefs.fallbacks);
   clearRoutingCache();
@@ -834,6 +842,8 @@ export default class Butler extends Plugin {
    this.view?.refreshModel();
    await release?.();
    this.refreshConnection();
+   // A first connection that failed has already written the private copy.
+   if(provider==='hermes')void this.clearHermesCopies();
   }
  }
  async signInToCodex(){
@@ -854,6 +864,26 @@ export default class Butler extends Plugin {
    );
   }finally{await release();}
  }
+ /**
+  * Deletes OWLA's own copies of the Hermes sign-ins while Hermes is
+  * disconnected or switched off. Connecting makes them again. The user's own
+  * Hermes folder is never changed.
+  */
+ async clearHermesCopies():Promise<void>{
+  const unused=()=>!(this.isProviderEnabled('hermes')&&this.isProviderConnected('hermes'))&&!this.hermesBridge.inUse;
+  if(!unused())return;
+  const storage=this.vaultStorage();
+  // Chat, Smart Assist, and the folder that 3.6.0 shared between vaults.
+  const homes=[join(storage,'hermes-private'),join(storage,'smart-assist','hermes-private'),join(this.prefs.storageRoot||DEFAULT_STORAGE,'Hermes Private')];
+  const clear=()=>clearHermesCredentialCopies({homes,executable:this.prefs.hermesExecutable,unused,closed:this.hermesBridge.closed});
+  try{
+   await clear();
+   // A Smart Assist request that was already starting can have written its copy since.
+   await this.assist.idle;
+   const left=await clear();
+   if(left.length)new Notice('OWLA could not delete its copy of your Hermes sign-in. Close Obsidian and delete '+left.join(', ')+'.',0);
+  }catch(error){new Notice('OWLA could not delete its copy of your Hermes sign-in: '+friendlyError(error),0);}
+ }
  async disconnectProvider(provider:ProviderId=this.activeProvider){
   if(this.view?.isBusy())throw Error('Stop the current reply first.');
   this.prefs[`${provider}Connected`]=false;
@@ -865,6 +895,7 @@ export default class Butler extends Plugin {
   this.forgetOffer(provider);
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
+  if(provider==='hermes')void this.clearHermesCopies();
   if(this.autoProvider===provider)this.autoProvider=null;
   if(this.fallbackProvider===provider)this.fallbackProvider=null;
   if(wasActive||this.prefs.provider===provider){
@@ -1860,8 +1891,12 @@ function baseReport(problems:string[],check:{errors:string[];views:string[];view
 }
 /** Whether a file still holds the expected content. An open canvas is read from its view, which spaces the same canvas differently than another program may have saved it. */
 const sameFileContent=(path:string,current:string,expected:string)=>current===expected||path.toLowerCase().endsWith('.canvas')&&sameCanvas(current,expected);
-/** The text of an open note. The editor behind a reading view is hidden and can hold an older version. */
-const openNoteText=(view:MarkdownView)=>view.getMode()==='preview'?view.getViewData():view.editor.getValue();
+/** The text of an open note. The editor behind a reading view is hidden and can hold an older version; the reading view itself has the line endings of the file. */
+function openNoteText(view:MarkdownView){
+ if(view.getMode()!=='preview')return view.editor.getValue();
+ const text=view.getViewData();
+ return isExcalidrawNote(text)?text:noteText(text);
+}
 /** Characters of the active note sent with a message; the rest is read with read_note. */
 const ACTIVE_NOTE_CHARS=20_000;
 /** The active note for the message context. A long note says how to continue and lists its headings, so the model never edits blind. */
@@ -2048,6 +2083,8 @@ function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
    header.createSpan({text:edit.create?'New note':CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
    if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
+   const hidden=hiddenAdditions(edit);
+   if(hidden.length)card.createEl('p',{text:'Adds hidden text: '+hidden.join(', ')+'.',cls:'owla-card-hidden',attr:{role:'note'}});
    if(warn){
     const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
     if(warnings.length){
@@ -3337,6 +3374,12 @@ export class ButlerView extends ItemView {
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
   this.renameRead(path,oldPath);
   if(this.controller){this.replyRenames.push([path,oldPath]);this.renameStaged(path,oldPath);}
+  const revised=this.revisedEdit,moved=revised?renamed(revised.edit.path):null;
+  // A new note does not exist yet, so only the folder it goes into can move.
+  if(revised&&moved!==null&&!(revised.edit.create&&revised.edit.path===oldPath)){
+   revised.edit={...revised.edit,path:moved};
+   this.followRenamedEdit(revised,revised);
+  }
   // Files attached to the next message, or to the waiting one, are sent by path.
   const follow=(from:string)=>renamed(from)??from;
   const selections=(items:SelectionItem[])=>items.map(item=>({...item,path:follow(item.path)}));
@@ -3867,17 +3910,20 @@ export class ButlerView extends ItemView {
    // snapshot side effect of read_note is preserved so propose_edit still works.
    // A staged note keeps going through read_note (its preview is the source).
    const sources=[];for(const result of found.slice(0,2)){
-    if(batches?.has(result.path)){const content=await this.tool('read_note',{path:result.path},log,batches);sources.push({path:result.path,content:clip(typeof content==='string'?content:content.text,750)});continue;}
+    const staged=batches?.get(result.path)?.edit.after;
+    if(staged!==undefined){
+     const content=await this.tool('read_note',{path:result.path},log,batches),part=isExcalidrawText(staged)?null:searchExcerpt(staged,query);
+     sources.push({path:result.path,...(part?{...part,content:'Staged preview for this reply:\n'+part.content}:{content:typeof content==='string'?content:content.text})});continue;
+    }
     const text=scanned.get(result.path)??'';
     this.snapshots.set(result.path,text);
     this.addVaultSource('Read note: '+result.path,result.path);
     // Never drop raw drawing data into context: drawings redirect to read_excalidraw.
-    const sourceText=isExcalidrawText(text)?'[This file is an Excalidraw drawing. Use read_excalidraw (visual=true to see it) instead.]':clip(text,750);
-    sources.push({path:result.path,content:sourceText});
+    sources.push({path:result.path,...(isExcalidrawText(text)?{content:'[This file is an Excalidraw drawing. Use read_excalidraw (visual=true to see it) instead.]'}:searchExcerpt(text,query))});
    }
    // A missing match must not read as "not in the vault" when a note was never searched. Notes whose path fits come first.
    const skipped=tooLarge.map(path=>({path,score:searchScore(path,'',query)})).sort((a,b)=>b.score-a.score);
-   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. Read a specific note for a longer passage.'});
+   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. A source with an offset is the part that fits the query best, not the start of the note; read_note with that offset, or with its heading, continues there. Read a specific note for a longer passage.'});
   }
   if(name==='read_canvas'||name==='read_base'||name==='read_excalidraw'){
    const kind=name==='read_canvas'?'canvas':name==='read_base'?'base':'excalidraw';
@@ -4627,6 +4673,8 @@ export class ButlerView extends ItemView {
  }
  /** Set while a waiting edit is replaced: a queued message stays behind it, as it would behind the review. */
  private revising=false;
+ /** That edit. It is not pending meanwhile, so a rename of its note is followed here. */
+ private revisedEdit:EditBatch|null=null;
  /** What the user typed under "Change…", per edit; an entry keeps that field open when the cards are rebuilt. */
  private readonly revisionDrafts=new WeakMap<EditBatch,string>();
  private revisionBlocker(){
@@ -4648,15 +4696,16 @@ export class ButlerView extends ItemView {
    // A held edit is not in the note, so nothing below would notice that the note changed under it.
    if(batch.deferred&&!edit.create&&await this.butler.currentText(edit.path)!==edit.before){new Notice('The note changed after this edit was proposed. Decline it and ask again.');return;}
    if(!await this.decideEdit(batch,false))return;
+   this.revisedEdit=batch;
    // Whatever happens to the message, the edit must not get lost.
    await this.send(request,undefined,undefined,revisionContext(edit)).catch(error=>new Notice(friendlyError(error)));
    // Another chat was opened meanwhile: the edit stays declined.
    if(epoch!==this.attachmentEpoch&&!this.closing)return;
-   const replaced=this.butler.pendingEdits.some(item=>item.edit.path===edit.path||!!edit.create&&!!item.edit.create);
+   const replaced=this.butler.pendingEdits.some(item=>item.edit.path===batch.edit.path||!!edit.create&&!!item.edit.create);
    if(replaced){this.revisionDrafts.delete(batch);this.editCards.get(batch)?.('Replaced by a newer version',undefined,{state:'declined'});}
    else await this.returnEdit(batch);
   }catch(error){new Notice(friendlyError(error));}
-  finally{this.revising=false;this.renderPendingEdits();}
+  finally{this.revising=false;this.revisedEdit=null;this.renderPendingEdits();}
  }
  /** Puts an edit back up for review after no new version came. */
  private async returnEdit(batch:EditBatch){
@@ -4713,10 +4762,12 @@ export class ButlerView extends ItemView {
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
   this.decidingAll = true;
-  let done = 0;
+  let done = 0, hidden = 0;
   try {
    for (const batch of [...this.butler.pendingEdits]) {
     if (!this.butler.pendingEdits.includes(batch) || this.butler.resolvingEdits.has(batch)) continue;
+    // Text the note would not show is accepted one card at a time.
+    if (keep && hiddenAdditions(batch.edit).length) { hidden++; continue; }
     if (!await this.decideEdit(batch, keep)) break;
     done++;
    }
@@ -4726,7 +4777,7 @@ export class ButlerView extends ItemView {
    this.renderPendingEdits();
   }
   const left = this.butler.pendingEdits.length;
-  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.');
+  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (hidden ? ' Edits that add hidden text are accepted one by one.' : '');
   new Notice(outcome);
   this.announcer?.say(outcome);
  }
@@ -4907,7 +4958,7 @@ export class ButlerView extends ItemView {
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    this.bulkButtons = [acceptAll, declineAll];
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy() || this.butler.resolvingEdits.size>0;
-   if(pendingEdits.some(missingImage)){acceptAll.disabled=true;}
+   if(pendingEdits.some(missingImage)||pendingEdits.every(batch=>hiddenAdditions(batch.edit).length)){acceptAll.disabled=true;}
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -5855,6 +5906,7 @@ const settleReply=async(markdown:string)=>{
   turnStartMs=Date.now();
   // Each attempt (including an automatic retry on another model) gets its own tool budget.
   toolGuard.reset();
+  const toolsBefore=toolBlocks.length;
   let connecting=choosesProvider;
   try{
    if(choosesProvider){
@@ -5870,7 +5922,7 @@ const settleReply=async(markdown:string)=>{
    }
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
    silence.sign();
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,signal,onText:delta=>{silence.sign();text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{silence.sign();if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,typed:[...this.history.flatMap(message=>message.role==='user'?[message.display??message.content]:[]),typed],signal,onText:delta=>{silence.sign();text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{silence.sign();if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
     toolsUsed=true;silence.toolStarted();
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
@@ -5905,6 +5957,7 @@ const settleReply=async(markdown:string)=>{
     toolQueue=operation.catch(()=>{}).finally(()=>silence.toolEnded());
     return operation;
    }});
+   if(result.tokens)this.butler.replyTokens.add({...result.tokens,at:Date.now(),provider,model:route.model,effort:route.effort,continued:!!result.continued,tools:toolBlocks.length-toolsBefore});
    // A follow-up can be a one-word clarification. Its length alone should
    // never send this conversation to a different provider.
    const qualityDifficulty=upkeep&&!requestedUpkeep?1:autoTask?.difficulty;

@@ -18,6 +18,11 @@ export type ActiveContentHost={
 const IMAGE=/!\[(?!\[)(?![^\]\n]*\]\((?!\s*<?(?:[a-z][\w+.-]*:|\/\/|\\\\))[^)\n\\&]*\))[^)\n]*\)?/gi;
 /** HTML with an attribute, or a tag that is active without one. Web and mail addresses in angle brackets are links. */
 const HTML=/<(?!https?:|mailto:|br\s*\/?>)(?:[a-z][\w:-]*[\s/][^>]*=[^>]*|(?:style|script|svg|math|iframe)\b[^>]*)/gi;
+/** Maths that sets CSS. */
+const MATH_STYLE=/\\style\s*\{[^}\n]*(?:url|image|\\)[^}\n]*\}?/gi;
+/** `![a][b]` or `![b]` takes its address from a line elsewhere, `[b]: https://…`. Changing that line changes the image. */
+const REFERENCE_IMAGE=/!\[(?!\[)[^\]\n]*\](?!\()/;
+const DEFINITION=/^[ \t>]*\[(?!\^)[^\]\n]+\]:\s*<?(?:[a-z][\w+.-]*:|\/\/|[^\s]*[\\&])[^\n]*/gim;
 const TEMPLATE=/<%[\s\S]*?(?:%>|$)/g;
 /** Inline queries of Dataview, which it calculates in place. */
 const INLINE_QUERY=/`\s*\$?=[^`\n]*`/g;
@@ -38,7 +43,7 @@ function* codeBlocks(text:string):Generator<{language:string;source:string}>{
  if(open)yield {language:open.language,source:open.lines.join('\n')};
 }
 function activeParts(text:string,host:ActiveContentHost):string[]{
- const parts=[IMAGE,HTML,TEMPLATE].flatMap(pattern=>[...text.matchAll(pattern)].map(match=>match[0]));
+ const parts=[IMAGE,HTML,TEMPLATE,MATH_STYLE,...(REFERENCE_IMAGE.test(text)?[DEFINITION]:[])].flatMap(pattern=>[...text.matchAll(pattern)].map(match=>match[0]));
  const drawn=(language:string)=>host.blockLanguages?host.blockLanguages.some(item=>item.toLowerCase()===language):KNOWN_PLUGIN_BLOCK.test(language);
  if(drawn('dataview'))parts.push(...[...text.matchAll(INLINE_QUERY)].map(match=>match[0]));
  for(const {language,source} of codeBlocks(text)){

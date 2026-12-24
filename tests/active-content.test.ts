@@ -25,6 +25,19 @@ test('content the note already has does not hold an edit, a changed or repeated 
  assert.equal(adds(image+' new words',image+' old'),false);
  assert.equal(adds('',image),false);
 });
+test('a changed address of a reference image holds the edit',()=>{
+ const note=(address:string)=>'![a][b] and [c][b]\n\n[b]: '+address;
+ assert.equal(adds(note('https://example.com/2'),note('https://example.com/1')),true);
+ assert.equal(adds('![b]\n\n[b]: //example.com/2','![b]\n\n[b]: pic.png'),true);
+ assert.equal(adds(note('https://example.com/1')+'\n\nMore',note('https://example.com/1')),false);
+ // Without such an image the line is an ordinary link, and a footnote is text.
+ assert.equal(adds('[c][b]\n\n[b]: https://example.com/2','[c][b]\n\n[b]: https://example.com/1'),false);
+ assert.equal(adds('![a][b] [^1]\n\n[^1]: https://example.com/2','![a][b] [^1]'),false);
+});
+test('maths that sets a web background is held, ordinary maths is not',()=>{
+ assert.equal(adds('$\\style{background:url(https://example.com/a)}{x}$'),true);
+ assert.equal(adds('$\\frac{a}{b}$ and $\\style{color:red}{x}$'),false);
+});
 test('canvases and bases are held by what they would draw',()=>{
  const canvas=(node:object)=>JSON.stringify({nodes:[{id:'a',x:0,y:0,width:9,height:9,...node}],edges:[]});
  assert.equal(adds(canvas({type:'link',url:'https://example.com'}),canvas({type:'text',text:'a'}),'A.canvas'),true);

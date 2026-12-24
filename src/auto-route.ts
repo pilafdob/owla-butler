@@ -27,7 +27,7 @@ import type {RoutingMode} from './core';
 import type {ProviderId,ProviderModel} from './provider';
 import {PROVIDER_IDS,PROVIDER_NAMES} from './provider';
 import type {UsageSnapshot} from './usage';
-import {opencodeGoUsage,usageWindows} from './usage';
+import {claudeModelUsage,opencodeGoUsage,usageWindows} from './usage';
 import {highlightTask} from './highlight';
 import {predictDistilledTask} from './distilled-router';
 import {codexReplacement,currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
@@ -608,7 +608,9 @@ export function scoreEntries(
     &&(entry.model.providerID??entry.key.split('/')[0])==='opencode-go'
     &&profile.cost>0;
    let usage:{remaining:number;window:string;resetsAt:number|null}|null=null;
-   if(entry.provider!=='opencode'){
+   if(entry.provider==='claude'){
+    usage=remainingUsage(claudeModelUsage(offers.find(item=>item.provider==='claude')?.usage??null,entry.key),now);
+   }else if(entry.provider!=='opencode'){
     usage=left.get(entry.provider)??null;
    }else if(isGoPaid){
     const offer=offers.find(item=>item.provider===entry.provider);
