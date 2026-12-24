@@ -1801,7 +1801,8 @@ function minimalReplacement(before:string,after:string){
  let start=change.start,end=change.end;
  const unique=(text:string)=>!!text&&before.indexOf(text)===before.lastIndexOf(text);
  while(!unique(before.slice(start,end))&&(start>0||end<before.length)){
-  start=start>0?before.lastIndexOf('\n',start-2)+1:0;
+  // lastIndexOf reads a negative position as 0, which would keep start at 1 for ever after a leading line break.
+  start=start>1?before.lastIndexOf('\n',start-2)+1:0;
   const next=before.indexOf('\n',end+1);
   end=end<before.length?(next<0?before.length:next+1):end;
  }
@@ -3702,7 +3703,7 @@ export class ButlerView extends ItemView {
    if(!pending)this.addVaultSource('Read '+kind+': '+path,path);
    log.createDiv({text:(pending?'Read staged preview of ':'Read ')+path,cls:'owla-activity'});
    if(kind==='canvas'){
-    const summary=summarizeCanvas(parseCanvas(text)),body=label+noteChunk(summary,offset,next=>({path,offset:next}));
+    const summary=summarizeCanvas(parseCanvas(text)),body=label+noteChunk(summary,offset,next=>({path,offset:next}),undefined,name);
     if(!visual)return body;
     if(!p.visualScreenshots)return body+'\n[Canvas pictures are turned off in OWLA settings (Background screenshots). Work from the text above.]';
     if(!file)return body+'\n[A new canvas has no picture until it is created.]';
@@ -3719,10 +3720,10 @@ export class ButlerView extends ItemView {
     const data=parseBase(text,parseYaml),problems=baseProblems(data);
     log.createDiv({text:'Checked '+path+' with Obsidian’s Bases engine',cls:'owla-activity'});
     const check=await inspectBase(this.app,pending?.edit.create?null:file,text);
-    return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}));
+    return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}),undefined,name);
    }
    const drawing=parseExcalidraw(text,excalidrawDecoder());
-   const body=label+noteChunk(summarizeExcalidraw(drawing),offset,next=>({path,offset:next}));
+   const body=label+noteChunk(summarizeExcalidraw(drawing),offset,next=>({path,offset:next}),undefined,name);
    if(!visual)return body;
    // A scene beyond the render limit stays text-only so huge drawings never
    // chew minutes of render time; the message names the bulk alternatives.
