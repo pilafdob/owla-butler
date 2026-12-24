@@ -121,7 +121,7 @@ function reviewed(path:string,edit:object={}){
  const v=setup({[path]:'new text'}),{butler,view}=v,statuses:string[]=[];
  const batch={edit:{path,before:'old text',after:'new text',reason:'r',...edit},reasons:['r']};
  butler.pending=[batch];butler.view=view;
- Object.assign(view,{renderPendingEdits(){},saveCardChanges(){},renderAttachments(){},changeCard:()=>(status:string)=>{statuses.push(status);}});
+ Object.assign(view,{renderPendingEdits(){},saveCardChanges(){},renderAttachments(){},changeCard:()=>(status:string,_action:unknown,extra:{path?:string}={})=>{statuses.push(extra.path?'Renamed to '+extra.path:status);}});
  const records:any[]=[];
  view.showEditCard({},batch,records);
  const move=(from:string,to:string)=>{butler.allowedEditable=()=>true;butler.followPendingRename(to,from);view.followRename(to,from);};
@@ -134,7 +134,7 @@ test('a pending edit keeps its card and saved record when its note is renamed',a
  assert.equal(v.pending().edit.path,'B.md');
  v.butler.resolveEdit=async()=>true;v.butler.undoRecord=()=>undefined;v.view.status={setText(){}};
  await v.view.decideEdit(v.pending(),true);
- assert.deepEqual(v.statuses,['Edited']);
+ assert.deepEqual(v.statuses,['Renamed to B.md','Edited']);
  assert.equal(v.records[0].status,'accepted');
  assert.equal(v.records[0].path,'B.md');
 });

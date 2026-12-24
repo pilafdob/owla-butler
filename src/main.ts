@@ -76,7 +76,7 @@ const MAX_AUTO_RETRIES=4;
 const OFFER_TTL_MS=30*60_000;
 const CONNECT_FIRST='Choose Connect for this provider in OWLA Butler settings first.';
 /** Updates a change card: its status line and click action; optionally an explicit state, a detail such as the word count, and an Undo action (null removes it). */
-type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null})=>void;
+type ChangeCardUpdate=(status:string,activate?:(()=>void)|null,extra?:{state?:CardState;detail?:string;undo?:(()=>Promise<boolean>)|null;path?:string})=>void;
 type ProposedRemoval={review:RemovalReview;requires?:string[]};
 type OrganizationDraft={review?:OrganizationReview;removals?:ProposedRemoval[]};
 type RelatedReview={container:HTMLElement;decisions:Map<string,'pending'|'accepted'|'declined'>};
@@ -2577,12 +2577,14 @@ export class ButlerView extends ItemView {
   const icon=button.createSpan({cls:'owla-change-icon',attr:{'aria-hidden':'true'}});
   setIcon(icon,folder?'folder':'file-text');
   const details=button.createSpan({cls:'owla-change-details'});
-  details.createSpan({text:path,cls:'owla-change-path'});
+  const name=details.createSpan({text:path,cls:'owla-change-path'});
   const line=details.createSpan({cls:'owla-change-line'});
   const pill=line.createSpan({cls:'owla-state-pill'});
   const state=line.createSpan({cls:'owla-change-status'});
   let undoButton:HTMLButtonElement|undefined;
   const update:ChangeCardUpdate=(label,action=activate,extra={})=>{
+   // The note was renamed: only its name changes.
+   if(extra.path){path=extra.path;name.setText(path);return;}
    const current=extra.state??cardState(label);
    row.dataset.state=current;
    pill.setText(CARD_STATE_LABEL[current]);
@@ -2649,7 +2651,7 @@ export class ButlerView extends ItemView {
  /** A renamed note's pending edit is a new object; its card, saved record and problem stay with it. */
  followRenamedEdit(from:EditBatch,to:EditBatch){
   const card=this.editCards.get(from),record=this.archivedChanges.get(from),problem=this.cardProblems.get(from),summary=this.editSummaries.get(from);
-  if(card)this.editCards.set(to,card);
+  if(card){this.editCards.set(to,card);card('',undefined,{path:to.edit.path});}
   if(problem)this.cardProblems.set(to,problem);
   if(summary)this.editSummaries.set(to,summary);
   if(record){record.path=to.edit.path;this.archivedChanges.set(to,record);this.saveCardChanges();}
