@@ -6,6 +6,20 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.5
+
+- **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
+- **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
+- **Automatic model choice:** when every plan is nearly used up, OWLA picks the model that fits the task instead of the most expensive one. Models marked `:free` are no longer merged into one. If OWLA asks a stronger model because a reply was short and that model fails, the short reply is kept.
+- **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
+- **Replies in several parts:** text before and after a tool call no longer runs together in one word, and accented letters split between two chunks of command output stay intact.
+- **Translate** now turns French, Spanish and other languages into German. Before, it could treat them as German and translate them into English. One or two words can still be read as the wrong language.
+- **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
+- **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
+- **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
+- **Image search** lists Wikimedia Commons results by relevance instead of by page number.
+- **Two slash commands in a row**, such as `/a /b`, are both expanded.
+
 ### Since 5.0.0-dev.4
 
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
