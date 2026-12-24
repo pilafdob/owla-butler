@@ -4,6 +4,13 @@
 
 A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
+### Since 5.0.0-dev.6
+
+- **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
+- **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
+- **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
+- **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
+
 ### Since 5.0.0-dev.5
 
 - **Security: a base in a chat reply** that could load a web address is shown as code, as such diagrams already are.
@@ -39,10 +46,6 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **New bases** can be proposed again on Obsidian 1.16.
 - **Canvas edits:** the card of an edit to an open canvas no longer says "Out of date" by mistake, and an edit to a canvas that another program saved with different spacing is no longer refused.
 - **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
-- **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
-- **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
-- **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
-- **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
 - **Privacy text corrected:** README, PRIVACY.md, the settings and the site said that OWLA never reads or copies sign-ins. For Hermes it keeps a filtered copy of the `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. This was already so in 4.0.0. The two helper programs that OWLA compiles on a Mac are now described too. The behaviour is unchanged.
 
