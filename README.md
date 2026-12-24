@@ -5,7 +5,7 @@
 <p align="center">
   <strong>An AI assistant chat in your Obsidian sidebar, powered by Codex, Claude Code, Gemini, OpenCode or Hermes Agent.</strong><br>
   Chat with your open note, attach images and PDFs, search your vault and the web,<br>
-  and review every edit before it lands.
+  and accept or decline every edit.
 </p>
 
 <p align="center">
@@ -24,13 +24,13 @@
   <img src="assets/demo.gif" alt="A tour of OWLA Butler 5.0 in Obsidian: Smart Assist question suggestions, an answer with automatic model selection, a staged budget table shown as a diff and accepted, and Quick Action windows for spelling, dates and a quiz" width="720">
 </p>
 
-OWLA Butler is a native Obsidian AI assistant sidebar (AI chat for your notes) that runs on an assistant CLI you already installed and signed in to — **Codex**, **Claude Code**, **Gemini** (through Google's Antigravity CLI), **OpenCode** or **Hermes Agent**. There are no chat modes to pick and no separate OWLA account: it reuses your existing login, models and plan limits. Every change it proposes waits for your **Accept** or **Decline**. Ordinary note edits show in the note while they wait.
+OWLA Butler is a native Obsidian AI assistant sidebar (AI chat for your notes) that runs on an assistant CLI you already installed and signed in to — **Codex**, **Claude Code**, **Gemini** (through Google's Antigravity CLI), **OpenCode** or **Hermes Agent**. There are no chat modes to pick and no separate OWLA account: it reuses your existing login, models and plan limits. You **Accept** or **Decline** every change it proposes. Ordinary note edits are already in the note while they wait, and Decline puts the old text back.
 
 ### Why OWLA Butler?
 
 - **Works with what you have.** Reuses Codex, Claude Code, Antigravity, OpenCode or Hermes Agent instead of adding another API key or subscription.
 - **Vault-aware, not vault-wide.** Reads your open note (including unsaved text), selections, attachments and allowed notes on demand. No background index, no whole-vault upload.
-- **Review before write.** Edits, moves, renames and deletions are staged for approval, with diffs and recovery snapshots.
+- **You decide on every change.** Ordinary note edits go into the note provisionally, with a diff and a recovery snapshot. New notes, moves, renames and deletions wait for **Accept**.
 - **Same flow everywhere.** Switch providers without learning a new interface; the review flow and bundled Obsidian skills stay the same.
 
 ## New in 5.0
@@ -39,7 +39,7 @@ OWLA Butler is a native Obsidian AI assistant sidebar (AI chat for your notes) t
 - **Chats that come back whole.** Chats save themselves. A reopened chat keeps up to 200 messages instead of the last 6, with links to what you attached and a read-only copy of every edit card. Search, rename and delete in the history panel, and let old chats delete themselves after a number of days you pick. [Chat history](#chat-history).
 - **One review card per edit, previewed while the reply runs.** Proposed edits show in the editor as they are written. Each edit gets its own card with word-level differences, **Accept all** and **Decline all**, and an Undo button once accepted. A risky-edit warning flags edits that empty a note or remove much of it, its headings, links or properties, using fixed rules rather than a model. A card also says when an edit adds text the note would not show, such as a comment or invisible characters, and **Accept all** leaves that edit to you.
 - **Vault upkeep** (off by default): a daily or on-demand local check for broken links, orphan notes, duplicate titles and nine more kinds of issue. **Run /upkeep** hands the report to your assistant, which asks before each judgement call and proposes fixes for your review. [Vault upkeep](#vault-upkeep).
-- **Undo that lasts.** An accepted edit can be undone after a new chat or a restart, and accepted moves can be undone too. [Edits and recovery](#edits-and-recovery).
+- **Undo that lasts.** An accepted edit can be undone after a new chat or a restart. Accepted moves can be undone until you start a new chat or close the sidebar. [Edits and recovery](#edits-and-recovery).
 - **Faster follow-ups.** With Claude Code, Codex and Gemini, a follow-up within five minutes continues the same provider session, with the notes it already read. OWLA tells the assistant which of those notes changed since.
 - **Safer replies.** Showing a reply no longer contacts any website, and other plugins do not process it, so a Dataview block in a reply appears as plain code. In 4.0.0, HTML or a diagram image in a reply could load from the web.
 - **Smart Assist.** TL;DR above long replies, a one-line summary on each edit card, chat titles, note suggestions and tag suggestions. On a Mac with Apple Intelligence it runs on the free on-device model; elsewhere, on a Smart Assist provider you choose. It never falls back to a paid provider on its own. [Smart Assist](#smart-assist).
@@ -53,9 +53,9 @@ Measured on the same Mac for 4.0 and 5.0, in a test vault of 5,005 notes with a 
 
 ## Quick start
 
-1. **Install a provider CLI** — Codex 0.162.1+, Claude Code 2.1.322+, the Antigravity CLI (`agy`), OpenCode 2.2+ or Hermes Agent — and sign in. If it works in your terminal, OWLA can use it.
+1. **Install a provider CLI** — Codex 0.162.1+, Claude Code 2.1.322+, the Antigravity CLI (`agy`), OpenCode 2.2+ or Hermes Agent — and sign in. If it works in your terminal, OWLA can usually use it; [Setup](#setup) lists the exceptions.
 2. **Install OWLA Butler** from Obsidian's Community plugins, or copy `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/pilafdob/owla-butler/releases/latest).
-3. **Open Settings → OWLA Butler**, pick your provider, then open the bird sidebar and send a message.
+3. **Open Settings → OWLA Butler**, pick your provider, choose **Connect** in its tab if it is Codex, Gemini, Hermes Agent or Siri AI, then open the bird sidebar and send a message.
 
 > Desktop Obsidian 1.14.5+ on macOS or Windows. Linux and mobile are not supported yet.
 
@@ -80,7 +80,7 @@ OWLA is an independent project, unaffiliated with Obsidian, OpenAI, Google, Open
 - Ask about your vault's structure: backlinks, broken links, orphan notes, tags and properties come straight from Obsidian's own metadata, without reading every note.
 - Change properties and headings as reviewed edits: rename, add or remove properties (comments, order and value types are kept), and rename, promote, demote, move or insert headings with their sections. Proposed links that would not resolve are caught before you review them, and cited blocks (`[[note#^id]]`) can be read exactly.
 - Export a note to PDF with Obsidian's own exporter after you confirm it in chat. OWLA prints a temporary copy with the layout fixed (images sized to the page, the title printed once, page breaks before stranded headings and split tables), reads the PDF back to fix headings that still ended up stranded, and deletes the copy. The note itself is not changed, and an existing PDF is never overwritten (desktop).
-- Switch between Codex, Claude Code, Gemini, OpenCode and Hermes Agent, with the same features, skills and review flow on all of them.
+- Switch between Codex, Claude Code, Gemini, OpenCode and Hermes Agent, with the same skills and review flow on all of them.
 - Keep the same chat while the assistant's process stops when it is not in use.
 - Right-click for **OWLA Quick Actions**, each in its own mini window with its own review card.
 - Reopen saved chats in full, with their attachments as links and their edit cards.
@@ -188,7 +188,7 @@ Turn on **Vault upkeep** in **Settings → OWLA Butler → Smart Assist Features
 
 ### Automatic provider
 
-On macOS, turn on **Automatic model and reasoning effort** under **Smart Assist Features → Automatic model selection** to let OWLA pick the provider, model and reasoning effort for each message. A local task router built into the plugin decides what kind of task a message is when it is confident; otherwise fixed local rules settle clear-cut requests, and Apple’s on-device model on your Mac classifies the rest by difficulty, kind of work, whether vault tools are needed, and effort. OWLA then weighs the current models of every connected provider that is switched on by what they are good and bad at, their context window, their cost on your plans, historical turn outcomes and latency in the current vault, and how much usage is left, and shows the choice and the reason under the reply. Exhausted providers are skipped. If the chosen model fails before it has answered or used a vault tool, OWLA resends the message through the next choice, up to four more times, and notes under the reply which model failed and why. Requests that change notes avoid models whose tool use through OWLA is unproven, mainly free OpenCode models, unless **Cost** mode is on or the paid plans are nearly used up; answers in chat may still use them. In **Balanced** and **Intelligence** modes, an empty or uncertain reply, or a very short one to multi-step work, that used no vault tools can escalate once to the next stronger model. A short answer to a simple question is kept. Each message is sent to the one provider it was routed to. Automatic selection never picks Claude Fable, because Claude Code can bill it as paid usage credits without asking. You can still choose Fable yourself; the model lists mark it **may use paid credits**.
+On macOS, turn on **Automatic model and reasoning effort** under **Smart Assist Features → Automatic model selection** to let OWLA pick the provider, model and reasoning effort for each message. A local task router built into the plugin decides what kind of task a message is when it is confident; otherwise fixed local rules settle clear-cut requests, and Apple’s on-device model on your Mac classifies the rest by difficulty, kind of work, whether vault tools are needed, and effort. OWLA then weighs the current models of every connected provider that is switched on by what they are good and bad at, their context window, their cost on your plans, historical turn outcomes and latency in the current vault, and how much usage is left, and shows the choice and the reason under the reply. Exhausted providers are skipped. If the chosen model fails before it has answered or used a vault tool, OWLA resends the message through the next choice, up to four more times, and notes under the reply which model failed and why. Requests that change notes avoid models whose tool use through OWLA is unproven, mainly free OpenCode models, unless **Cost** mode is on or the paid plans are nearly used up; answers in chat may still use them. In **Balanced** and **Intelligence** modes, an empty or uncertain reply, or a very short one to multi-step work, that used no vault tools can escalate once to the next stronger model. A short answer to a simple question is kept. Each message goes to one provider first. If that model fails or its reply is escalated, OWLA can send the same message and context to another enabled provider. Automatic selection never picks Claude Fable, because Claude Code can bill it as paid usage credits without asking. You can still choose Fable yourself; the model lists mark it **may use paid credits**.
 
 OpenCode combines several separate sources of usage, and one of them running dry leaves the others available. An empty OpenCode console balance rules out only the console's paid models. A depleted OpenCode Go plan rules out only Go's paid models: the console's free models and Go's limited-time free models stay available. A model that another provider signed in to OpenCode lists but your plan there does not include, for example a Claude Opus model on a GitHub Copilot plan without it, is ruled out on its own after its first refusal. Plan refusals are remembered until OWLA reloads; limits and balances are tried again once their reported reset passes, or after 30 minutes.
 
