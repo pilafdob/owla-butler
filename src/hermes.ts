@@ -385,8 +385,9 @@ export function hermesModelContextWindow(providerID:string,modelID:string,home:s
 export function resetModelsDevCatalogCacheForTests():void{modelsDevCatalogCache.clear();}
 
 /**
- * The private config: no built-in toolsets, no plugins, no user MCP servers, no
- * memory. OWLA's own tools are registered as a NATIVE MCP server named `owla`.
+ * The private config: no built-in toolsets except web search, no plugins, no user MCP servers, no
+ * memory. `search` is web search alone; the `web` toolset would add `web_extract`,
+ * which opens any address the model writes. OWLA's own tools are registered as a NATIVE MCP server named `owla`.
  *
  * Servers passed to ACP `session/new` are "editor" servers: the gateway renames
  * them to `editor_owla_<hash>` (gateway/session_local_mcp.py::_server_names), so
@@ -397,7 +398,7 @@ export function resetModelsDevCatalogCacheForTests():void{modelsDevCatalogCache.
 export const hermesPrivateConfig=(web:boolean,endpoint?:{url:string;token:string},model?:{model:string;provider:string}):string=>[
  ...(model?.model?['model:','  default: '+JSON.stringify(model.model),...(model.provider?['  provider: '+JSON.stringify(model.provider)]:[])]:[]),
  'platform_toolsets:',
- '  acp: ['+[...(web?['web']:[]),...(endpoint?['mcp-owla']:[])].join(', ')+']',
+ '  acp: ['+[...(web?['search']:[]),...(endpoint?['mcp-owla']:[])].join(', ')+']',
  // OWLA's whole tool surface is the point of the session: keep every tool's
  // schema visible instead of deferring it behind tool_search. Deferral made the
  // model search for tools it already had and guess argument names it could not
