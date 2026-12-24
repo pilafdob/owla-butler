@@ -159,7 +159,7 @@ rule('an accepted edit and its Undo leave a closed note exactly as it was, also 
 // Known bugs in 5.0.0-RC that the rules above found, each as the smallest note that shows it. "todo" runs them and
 // counts them without failing the suite. When one is fixed, remove its todo mark and what the rule above leaves out.
 test('"Change…" keeps the first character of an edit above an empty first line',{todo:'known bug'},()=>{
- assert.deepEqual(changedPassage({before:'\n',after:'!\n'}),{before:'\n',after:'!\n'});
+ assert.deepEqual(changedPassage({before:'\n',after:'!\n'}),{before:'',after:'!'});
 });
 test('Undo restores Windows line breaks when the edit left none',{todo:'known bug'},async()=>{
  const v=vault('one\r\ntwo'),butler=v.start(),batch={edit:{path:'A.md',before:'one\ntwo',after:'one',reason:'r'},reasons:['r']};
