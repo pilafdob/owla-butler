@@ -8,7 +8,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.5
 
-- **Large vaults:** a vault search, a link or tag report and the daily upkeep check no longer hold up Obsidian while they run. In a generated vault of 10,000 notes the longest pause during a search went from about 0.35 s to 0.03 s; the search itself takes as long as before and finds the same notes. The first `@` in the composer opens its list after about 0.02 s instead of 0.15 s, because OWLA checks only the suggestions it shows. Stop now ends a running search at once. Notes with the same search score always come in the same order.
+- **Large vaults:** a vault search, a link or tag report and the daily upkeep check no longer hold up Obsidian while they run. In a generated vault of 10,000 notes the longest pause during a search went from about 0.35 s to 0.03 s; the search itself takes as long as before and finds the same notes. The first `@` in the composer opens its list after about 0.03 s instead of 0.2 s, because OWLA checks only the suggestions it shows. Stop now ends a running search at once. Notes with the same search score always come in the same order.
 
 ### Since 5.0.0-dev.4
 
