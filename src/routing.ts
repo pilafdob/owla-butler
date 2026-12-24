@@ -95,6 +95,7 @@ export function codexTaskFit(model:CodexModel):string|undefined{
 const geminiFamilies:[RegExp,string][]=[
  [/flash/i,'Fastest and lightest on the shared Gemini quota. Quick lookups, extraction and routine edits.'],
  [/hydrogen/i,'Fast everyday model, light on the shared Gemini quota. Lookups, summaries, edits and clear writing; not for deep reasoning or research.'],
+ [/helium/i,'Fast, efficient model, light on the shared Gemini quota. Lookups, edits, coding and organisation in clear steps; not for deep reasoning or research.'],
  [/neon/i,'Balanced capability for multi-step work, synthesis, organisation and technical tasks; more quota than Hydrogen.'],
  [/argon/i,'Frontier model for research and knowledge work; more quota than Hydrogen.'],
  [/carbon/i,'Deepest and most quota-hungry. Reserve for the hardest, longest or most ambiguous work.'],
@@ -788,9 +789,9 @@ export async function routeWithFoundationModels(
   provider==='opencode'||provider==='hermes'
    ? 'These models come from the user’s connected providers (Hermes/OpenCode). Many may be free. Decide with the facts the catalogue states: the listed cost, the accepted input modalities, the context window and the available reasoning efforts. Prefer a free model unless the request clearly needs a paid one. Do not assume quality that the catalogue does not state.'
    : provider==='gemini'
-   ? 'These are models offered through the user’s Antigravity plan. Gemini models share one weekly and five-hour quota; Claude models here use a separate one. Match the task to taskFit. Prefer the least costly model that can deliver the requested quality: Flash or Hydrogen for simple and everyday work, Neon or Argon for multi-step work, Carbon only when the request clearly needs the extra depth. Then select effort independently, using the examples below as anchors.'
+   ? 'These are models offered through the user’s Antigravity plan. Gemini models share one weekly and five-hour quota; Claude models here use a separate one. Match the task to taskFit. Prefer the least costly model that can deliver the requested quality: Flash, Hydrogen or Helium for simple and everyday work, Neon or Argon for multi-step work, Carbon only when the request clearly needs the extra depth. Then select effort independently, using the examples below as anchors.'
    : provider==='claude'
-   ? 'These are Anthropic Claude models from the user’s Claude subscription, which has shared usage limits. Match the task to taskFit and description. Prefer the least costly model that can deliver the requested quality: Haiku for simple work, Sonnet for most multi-step work, Opus or Fable only when the request clearly needs the extra depth. Then select effort independently, using the examples below as anchors.'
+   ? 'These are Anthropic Claude models from the user’s Claude subscription, which has shared usage limits. Match the task to taskFit and description. Prefer the least costly model that can deliver the requested quality: Haiku for simple work, Sonnet for most multi-step work, Opus only when the request clearly needs the extra depth. Then select effort independently, using the examples below as anchors.'
    : 'First match the task to a model’s taskFit, description and specialty. Compare the entire catalog and prefer the least costly model that can deliver the requested quality. Then select effort independently, using the examples below as anchors.',
   'Choose effort independently of model; prefer the model’s default unless the task clearly needs more.',
   ...EFFORT_ANCHORS,

@@ -20,7 +20,7 @@ import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
 import {REPORT_PREFIX,UPKEEP_RULES,withoutUpkeepReport,UPKEEP_TASK,isUpkeepRequest,pickUpkeepRoute,upkeepModels} from './upkeep-route';
-import {currentModels,type TaskKind} from './model-profiles';
+import {currentModels,mayUsePaidCredits,PAID_CREDITS_NOTE,type TaskKind} from './model-profiles';
 import {attachmentSizeBucket,bestContextWindow,buildRoutingContext,checkFoundationModelsHealth,DegradationNotifier,fallbackRoute,FOUNDATION_MODELS_LICENSE_COMMAND,hasFoundationModelsCLI,prewarmFoundationModels,supportsAutomaticSelection,routeWithFoundationModels,routingModels,trimSelectionsToWindow,modelKey,CodexRoute,type RoutingAttachment,type RoutingContext} from './routing';
 import {clearRoutingHistory,loadRoutingHistory,recordRoutingOutcome,saveRoutingHistory,type RoutingHistoryData} from './routing-history';
 import {SessionModelAvailability} from './opencode-availability';
@@ -1832,7 +1832,9 @@ private items:TFile[]|null=null;getItems(){return this.items??=this.butler.withP
 /** Folders the assistant may read, for the [+] menu. Attaching checks the chosen folder again. */
 class FolderPicker extends FuzzySuggestModal<TFolder>{constructor(app:App,private butler:Butler,private accept:(f:TFolder)=>void){super(app);this.butler.ownModal(this);this.setPlaceholder('Add a folder as context…');}
 private items:TFolder[]|null=null;getItems(){return this.items??=this.butler.withPathCheckCache(()=>this.app.vault.getAllFolders(false).filter(f=>this.butler.allowedVaultFile(f.path)));}getItemText(f:TFolder){return f.path;}onChooseItem(f:TFolder){this.accept(f);}}
-class ModelPicker extends FuzzySuggestModal<string>{constructor(app:App,butler:Butler,private models:string[],private accept:(m:string)=>void|Promise<void>,private current=''){super(app);butler.ownModal(this);this.setPlaceholder('Choose a model…');}getItems(){return this.current&&this.models.includes(this.current)?[this.current,...this.models.filter(m=>m!==this.current)]:this.models;}getItemText(m:string){return m;}renderSuggestion(match:FuzzyMatch<string>,el:HTMLElement){super.renderSuggestion(match,el);if(match.item!==this.current)return;el.addClass('owla-current-model');const mark=el.createSpan({cls:'owla-current-mark',attr:{'aria-label':'Current model'}});setIcon(mark,'check');}onChooseItem(m:string){void Promise.resolve(this.accept(m)).catch(e=>new Notice(friendlyError(e)));}}
+/** A model's id, with a short note when using it can cost money on top of the plan. */
+function modelLabelText(provider:ProviderId,key:string){return mayUsePaidCredits(provider,key)?key+' · '+PAID_CREDITS_NOTE:key;}
+class ModelPicker extends FuzzySuggestModal<string>{constructor(app:App,butler:Butler,private provider:ProviderId,private models:string[],private accept:(m:string)=>void|Promise<void>,private current=''){super(app);butler.ownModal(this);this.setPlaceholder('Choose a model…');}getItems(){return this.current&&this.models.includes(this.current)?[this.current,...this.models.filter(m=>m!==this.current)]:this.models;}getItemText(m:string){return modelLabelText(this.provider,m);}renderSuggestion(match:FuzzyMatch<string>,el:HTMLElement){super.renderSuggestion(match,el);if(match.item!==this.current)return;el.addClass('owla-current-model');const mark=el.createSpan({cls:'owla-current-mark',attr:{'aria-label':'Current model'}});setIcon(mark,'check');}onChooseItem(m:string){void Promise.resolve(this.accept(m)).catch(e=>new Notice(friendlyError(e)));}}
 /**
  * The one-message override (Automatic mode): a fuzzy search over every
  * compatible model and reasoning effort, filtered as the user types. Choosing
@@ -2261,7 +2263,7 @@ export class ButlerView extends ItemView {
    finally{void release().catch(()=>{/* Resting is best effort. */});}
   }
   const prefs=this.butler.modelPrefs;
-  new ModelPicker(this.app,this.butler,models.map(m=>modelKey(provider,m)),async id=>{
+  new ModelPicker(this.app,this.butler,provider,models.map(m=>modelKey(provider,m)),async id=>{
    const model=models.find(m=>modelKey(provider,m)===id);
    if(!model||prefs.model===id)return;
    prefs.model=id;
@@ -2822,6 +2824,9 @@ export class ButlerView extends ItemView {
   if(this.automaticLabel)this.automaticLabel.disabled=this.isBusy();
   if(!automaticModels)this.nextRoute=undefined;const modelPrefs=this.butler.modelPrefs;const modelLabel='Choose '+this.butler.providerName(this.butler.activeProvider)+' model';if(this.modelLabel){
    this.modelLabel.empty();this.modelLabel.createSpan({text:modelPrefs.model||modelLabel});
+   // A choice saved before the picker carried the note still shows it here, on hover.
+   if(mayUsePaidCredits(this.butler.activeProvider,modelPrefs.model))setTooltip(this.modelLabel,modelLabelText(this.butler.activeProvider,modelPrefs.model));
+   else this.modelLabel.removeAttribute('aria-label');
   }
   if(this.effortSelect){this.effortSelect.empty();const model=this.butler.bridge.resolveModel(modelPrefs.model);for(const e of model?.supportedReasoningEfforts??[])this.effortSelect.createEl('option',{value:e.reasoningEffort,text:this.butler.activeProvider==='gemini'&&e.description&&e.description.length<=24?e.description:e.reasoningEffort});if(!model)this.effortSelect.createEl('option',{value:modelPrefs.reasoning,text:modelPrefs.reasoning||'Reasoning'});this.effortSelect.value=modelPrefs.reasoning;this.effortSelect.disabled=this.isBusy();}}
  isBusy(){return !!this.controller;}
@@ -5461,13 +5466,15 @@ const settleReply=async(markdown:string)=>{
   this.automaticLabel.setText('Selecting model and reasoning effort…');
   this.status.setText('Selecting locally…');
   let needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage||pdfSelectionImages.length);
-  const selectable=bridge.selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+  const available=bridge.selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+  // When every model Automatic may use was refused this session, it tries them again instead of moving to one that costs extra.
+  const selectable=currentModels(provider,available).length?available:bridge.selectableModels;
   let candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
-  if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
+  if(!candidates.length)candidates=routingModels(currentModels(provider,selectable),needsImg);
   if(!candidates.length&&dropPdfSelectionImages()){
    needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
    candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
-   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
+   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable),needsImg);
   }
   context=this.trimSelectionsForWindow(selected,routingContext,candidates,context,activity,attachedStart);
   if(keepPdfSelectionImages())needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
@@ -5475,7 +5482,7 @@ const settleReply=async(markdown:string)=>{
   if(!candidates.length&&dropPdfSelectionImages()){
    needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage);
    candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
-   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable.length?selectable:bridge.selectableModels),needsImg);
+   if(!candidates.length)candidates=routingModels(currentModels(provider,selectable),needsImg);
    candidates=routingModels(candidates,needsImg,routingContext.estimatedTokens);
   }
   if(!candidates.length)throw Error('No model context window fits this request after trimming. Remove attachments or shorten the conversation.');
@@ -5907,8 +5914,8 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   const state=this.butler.recordExhaustion(provider);
   if(!state.exhausted){
    // The full selectable list, not only the curated six, so a run of refusals
-   // can still reach a model that works.
-   const current=this.butler.bridgeFor(provider).selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+   // can still reach a model that works, except one that can cost extra.
+   const current=this.butler.bridgeFor(provider).selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m))&&!mayUsePaidCredits(provider,modelKey(provider,m)));
    const pool=routingModels(current,needsImage,opts.estimatedTokens);
    const filtered=pool.filter((model,index)=>!failedKey(provider,modelKey(provider,model))&&pool.findIndex(other=>other.id===model.id)===index);
    if(!filtered.length)return null;
@@ -6299,7 +6306,7 @@ class ButlerSettingsTab extends PluginSettingTab {
      button.setButtonText(prefs.smartAssistModel||'Choose model').onClick(async()=>{
       try{
        if(!models().length)await this.butler.connect({provider:chosen,automatic:true});
-       new ModelPicker(this.app,this.butler,models().map(m=>modelKey(chosen,m)),async id=>{
+       new ModelPicker(this.app,this.butler,chosen,models().map(m=>modelKey(chosen,m)),async id=>{
         if(prefs.smartAssistProvider!==chosen)return;
         prefs.smartAssistModel=id;prefs.smartAssistEffort='';await save();
        }).open();
