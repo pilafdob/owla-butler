@@ -2,7 +2,7 @@
 // reply cannot fetch, run or link out, while Obsidian's own output survives.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {diagramCanFetch,displayMarkdown,sanitizeRenderedReply} from '../src/render-sanitize';
+import {baseCanFetch,diagramCanFetch,displayMarkdown,sanitizeRenderedReply} from '../src/render-sanitize';
 import {h} from './helpers/mini-dom';
 
 const clean=(...children:ReturnType<typeof h>[])=>{const root=h('div',{},...children);sanitizeRenderedReply(root);return root;};
@@ -162,4 +162,12 @@ test('ordinary diagrams are still drawn',()=>{
   'sequenceDiagram\n A->>B: Hello', 'pie title Pets\n "Dogs" : 3',
   '---\ntitle: Plan\n---\nflowchart TD\n A --> B',
  ])assert.equal(diagramCanFetch(source),false,source);
+});
+
+test('a base that could load something is shown as code; a plain one is still drawn',()=>{
+ // JSON is YAML, so the real parser is not needed here.
+ const risky=(base:unknown)=>baseCanFetch(typeof base==='string'?base:JSON.stringify(base),JSON.parse as (text:string)=>unknown);
+ const view=(type:string,more:object={})=>({views:[{type,name:'V',...more}]});
+ for(const base of [view('table',{order:['file.name','note.status']}),view('list'),view('cards'),{formulas:{late:'note.due < today()'},...view('table')},{filters:'file.hasTag("a")'}])assert.equal(risky(base),false,JSON.stringify(base));
+ for(const base of [{formulas:{a:'image(note.cover)'}},{formulas:{a:'Html(note.x)'}},view('cards',{image:'note.cover'}),view('map'),{views:'table'},{views:[null]},[],'not json','{"formulas":{"a":"\\u0069mage(1)"}}'])assert.equal(risky(base),true,JSON.stringify(base));
 });
