@@ -36,6 +36,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
 - **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
 - **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
+- **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
 
 ### Since 5.0.0-dev.4

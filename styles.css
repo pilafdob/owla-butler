@@ -52,7 +52,7 @@
 .owla-composer-wrap{min-width:0}
 .owla-composer.is-scrollable{overflow-y:auto}
 .owla-message-content table{display:block;max-width:100%;overflow-x:auto}
-.owla-message-content .math-block{max-width:100%;overflow-x:auto}
+.owla-message-content .math-block{display:block;max-width:100%;overflow-x:auto}
 .owla-review-actions{flex-wrap:wrap}
 .owla-sources{margin-top:12px;padding:3px 0;color:var(--text-muted);font-size:var(--font-ui-smaller);overflow-wrap:anywhere}
 .owla-sources summary{cursor:pointer}.owla-sources div{margin-top:5px}.owla-sources p{font-size:var(--font-ui-smaller);margin-bottom:0}
