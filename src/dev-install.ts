@@ -17,15 +17,27 @@ export function isDeveloper(value:unknown):value is Release{
  return r?.prerelease===true && r.draft===false && typeof r.tag_name==='string'
   && pattern.test(r.tag_name) && Array.isArray(r.assets);
 }
+const stablePattern=/^(\d+)\.(\d+)\.(\d+)$/;
+/** A published public release, such as 5.0.0. */
+export function isStable(value:unknown):value is Release{
+ const r=value as Partial<Release>|null;
+ return r?.prerelease===false && r.draft===false && typeof r.tag_name==='string'
+  && stablePattern.test(r.tag_name) && Array.isArray(r.assets);
+}
+/** Every developer build, plus public releases of the installed version or newer. Never an older public release. */
+export function isOffered(value:unknown,installedVersion:string):value is Release{
+ return isDeveloper(value)||(isStable(value)&&stablePattern.test(installedVersion)&&compareTags(value.tag_name,installedVersion)>=0);
+}
+/** A public release is newer than every developer build of the same version. */
 export function compareTags(a:string,b:string){
- const parts=(tag:string)=>pattern.exec(tag)?.slice(1).map(n=>Number(n??1));
+ const parts=(tag:string)=>stablePattern.test(tag)?[...tag.split('.').map(Number),Infinity]:pattern.exec(tag)?.slice(1).map(n=>Number(n??1));
  const left=parts(a),right=parts(b);
- if(!left||!right)throw Error('Invalid developer tag.');
+ if(!left||!right)throw Error('Invalid release tag.');
  for(let i=0;i<4;i++)if(left[i]!==right[i])return left[i]-right[i];
  return 0;
 }
 export async function download(r:Release,get:(file:FileName)=>Promise<Buffer>,compatible:(min:string)=>boolean){
- if(!isDeveloper(r))throw Error('Expected a published developer release.');
+ if(!isDeveloper(r)&&!isStable(r))throw Error('Expected a published release.');
  const result={} as Bundle;
  for(const file of files){
   const matches=r.assets.filter(a=>a?.name===file);

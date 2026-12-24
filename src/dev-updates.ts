@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {realpathSync} from 'node:fs';
 import type Butler from './main';
 import {devTag} from './dev-build';
-import {compareTags,download,isDeveloper,replaceBundle,type Release} from './dev-install';
+import {compareTags,download,isOffered,isStable,replaceBundle,type Release} from './dev-install';
 
 const repo='pilafdob/owla-butler';
 const releases='https://github.com/'+repo+'/releases';
@@ -74,13 +74,13 @@ async function install(plugin:Butler,r:Release){
  new Notice('OWLA Butler '+r.tag_name+' loaded.');
 }
 
-async function listReleases(){
+async function listReleases(installedVersion:string){
  const builds:Release[]=[];
  for(let page=1;;page++){
   const response=await requestUrl({url:'https://api.github.com/repos/'+repo+'/releases?per_page=100&page='+page});
   const rows:unknown=response.json;
   if(!Array.isArray(rows))throw Error('Unexpected GitHub response.');
-  builds.push(...(rows as unknown[]).filter(isDeveloper));
+  builds.push(...(rows as unknown[]).filter(row=>isOffered(row,installedVersion)));
   if(rows.length<100)return builds.sort((a,b)=>compareTags(b.tag_name,a.tag_name));
  }
 }
@@ -104,12 +104,12 @@ export class DevUpdates{
  open(){
   if(this.checking||this.installing)return;
   this.checking=true;
-  this.status='Checking GitHub for developer builds…';
+  this.status='Checking GitHub for builds…';
   this.builds=[];
   this.draw();
-  void listReleases().then(builds=>{
+  void listReleases(devTag.split('-')[0]||this.plugin?.manifest.version||'').then(builds=>{
    this.builds=builds;
-   this.status=builds.length?'':'No published developer builds found.';
+   this.status=builds.length?'':'No published builds found.';
   }).catch(()=>{this.status='Could not check GitHub. Reopen Updates to retry.';})
    .finally(()=>{this.checking=false;this.draw();});
  }
@@ -134,7 +134,8 @@ export class DevUpdates{
   const dialog=new Modal(plugin.app);
   dialog.setTitle(action+' · '+build.tag_name);
   dialog.contentEl.createEl('p',{text:'OWLA will replace its plugin files and reload immediately. Settings and saved chats stay in place.'});
-  if(action!=='Update')dialog.contentEl.createEl('p',{text:'Older builds may handle saved data differently or lack the updates tab. You may need to reinstall manually to return.'});
+  if(isStable(build))dialog.contentEl.createEl('p',{text:'This is the public release. It has no Updates tab and no developer mode. Later versions come through Community plugins in Obsidian.'});
+  else if(action!=='Update')dialog.contentEl.createEl('p',{text:'Older builds may handle saved data differently or lack the updates tab. You may need to reinstall manually to return.'});
   new Setting(dialog.contentEl)
    .addButton(button=>button.setButtonText('Cancel').onClick(()=>dialog.close()))
    .addButton(button=>button.setButtonText(action).setCta().onClick(()=>{

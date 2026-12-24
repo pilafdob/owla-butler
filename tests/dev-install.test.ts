@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {compareTags,download,files,isDeveloper,replaceBundle,type Bundle} from '../src/dev-install';
+import {compareTags,download,files,isDeveloper,isOffered,replaceBundle,type Bundle} from '../src/dev-install';
 
 const bundle:Bundle={
  'manifest.json':Buffer.from(JSON.stringify({version:'5.0.0',id:'owla-butler',minAppVersion:'1.14.5'})),
@@ -22,6 +22,19 @@ test('only published developer tags, sorted by base version and numeric build',(
   assert.equal(isDeveloper({...r,...bad}),false);
  const tags=['4.10.0-dev','5.0.0-dev','5.0.0-dev.2','5.0.0-dev.10'];
  assert.deepEqual([...tags].reverse().sort(compareTags),tags);
+});
+test('a developer build is offered the public release of its version or newer, never an older one',()=>{
+ const stable=(tag_name:string,extra={})=>({...release(),tag_name,prerelease:false,...extra});
+ for(const tag of ['5.0.0','5.0.1','5.10.0'])assert.ok(isOffered(stable(tag),'5.0.0'),tag);
+ for(const tag of ['4.0.0','4.9.9','5.0.0-dev.6','v5.0.0'])assert.equal(isOffered(stable(tag),'5.0.0'),false,tag);
+ assert.equal(isOffered(stable('5.0.0',{draft:true}),'5.0.0'),false);
+ assert.equal(isOffered(stable('5.0.0',{prerelease:true}),'5.0.0'),false);
+ assert.ok(isOffered(release(),'5.0.0'),'developer builds stay in the list');
+ const tags=['4.0.0-dev','5.0.0-dev.2','5.0.0-dev.10','5.0.0','5.0.1-dev','5.0.1'];
+ assert.deepEqual([...tags].reverse().sort(compareTags),tags);
+});
+test('the public release passes the same file checks',async()=>{
+ assert.deepEqual(await download({...release(),tag_name:'5.0.0',prerelease:false},async name=>bundle[name],()=>true),bundle);
 });
 test('all files must match metadata and a compatible OWLA manifest',async()=>{
  const r=release();
