@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
+import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {claudeExhaustion,claudeModelFull,exhaustionLabel} from '../src/exhaustion';
 import {claudeModelUsage,decodeClaudeUsage,usageWindows} from '../src/usage';
@@ -10,6 +11,9 @@ import {remainingUsage} from '../src/auto-route';
 import {SessionModelAvailability} from '../src/opencode-availability';
 import {providerOutageKind} from '../src/route-cooldowns';
 import {CodexBridge} from '../src/codex';
+import {GeminiBridge} from '../src/gemini';
+import {HermesBridge} from '../src/hermes';
+import {OpencodeBridge} from '../src/opencode';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const NOW=1_800_000_000,later=new Date((NOW+86_400)*1000).toISOString();
@@ -71,4 +75,38 @@ test('a signed-out Codex starts again only after its sign-in file changed',async
   await bridge.connect('','x',false);
   assert.equal(starts,1);
  }finally{if(before===undefined)delete process.env.CODEX_HOME;else process.env.CODEX_HOME=before;rmSync(home,{recursive:true,force:true});}
+});
+
+const deadChild=()=>({exitCode:0,signalCode:null,pid:undefined,stdin:{end(){},write(){}},once(){},kill(){}});
+const model={id:'m',model:'m',displayName:'m',isDefault:true,defaultReasoningEffort:'medium',supportedReasoningEfforts:[{reasoningEffort:'medium',description:''}]};
+const turn=()=>({executable:'',cwd:'',model:'m',effort:'',instructions:'',text:'hi',images:[],tools:[],web:false,signal:new AbortController().signal,onText(){},onActivity(){},tool:async()=>''});
+for(const Bridge of [GeminiBridge,HermesBridge]){
+ const ready=()=>Object.assign(new Bridge() as any,{connect:async()=>{},child:deadChild(),models:[model],session:{variants:{},modelOption:'model',modeId:'default'},sessionId:'s',prepareSpare(){},scheduleRest(){}});
+ test(Bridge.name+': a crash during a reply names its reason',async()=>{
+  const bridge=ready();
+  const send=bridge.sendRpc.bind(bridge);
+  bridge.sendRpc=(method:string,params:unknown,timeout:number|null)=>{
+   if(method!=='session/prompt')return Promise.resolve({});
+   const reply=send(method,params,timeout);
+   bridge.fail(Error('disconnected. Last error: out of memory'));
+   return reply;
+  };
+  await assert.rejects(bridge.run(turn()),/Last error: out of memory/);
+ });
+ test(Bridge.name+': a process that leaves a request unanswered is replaced',async()=>{
+  const bridge=ready();
+  await assert.rejects(bridge.sendRpc('session/new',{},10),/timed out/);
+  assert.equal(bridge.running,false);
+ });
+}
+
+test('OpenCode: a server that dies during a reply names its reason',async()=>{
+ const server=createServer((request,response)=>{response.writeHead(200,{'content-type':'application/json'});response.end(JSON.stringify({data:{id:'s'}}));});
+ await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',()=>resolve()));
+ try{
+  const bridge=new OpencodeBridge() as any;
+  Object.assign(bridge,{connect:async()=>{},child:deadChild(),models:[model],port:(server.address() as any).port,password:'p',scheduleRest(){},
+   prompt:async()=>{setTimeout(()=>bridge.fail(Error('OpenCode disconnected. Last error: database is locked')),60);throw Error('The OpenCode event stream closed.');}});
+  await assert.rejects(bridge.run(turn()),/database is locked/);
+ }finally{server.close();server.closeAllConnections();}
 });

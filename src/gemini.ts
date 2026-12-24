@@ -448,7 +448,12 @@ export class GeminiBridge implements ProviderBridge{
   const id=this.nextId++;
   const payload=JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n';
   return new Promise((resolve,reject)=>{
-   const timer=timeout!==null?setTimeout(()=>{const entry=this.pending.get(id);if(entry){this.pending.delete(id);entry.reject(Error('Antigravity timed out.'));}},timeout):undefined;
+   const timer=timeout!==null?setTimeout(()=>{const entry=this.pending.get(id);if(entry){
+    const error=Error('Antigravity timed out.');
+    this.pending.delete(id);entry.reject(error);
+    // A process that leaves a request unanswered this long is replaced, or every retry would wait on it again.
+    this.fail(error);
+   }},timeout):undefined;
    this.pending.set(id,{resolve,reject,timer});
    try{this.child!.stdin.write(payload);}catch(error){this.pending.delete(id);if(timer)clearTimeout(timer);reject(error instanceof Error?error:Error(String(error)));}
   });
@@ -595,6 +600,8 @@ export class GeminiBridge implements ProviderBridge{
   catch{throw Error(failure);}
  }
 
+ /** Read through a method: a turn resets lastFailure first, which narrows the property to null for TypeScript. */
+ private recordedFailure():Error|null{return this.lastFailure;}
  private fail(error:Error){this.lastFailure=error;this.disconnect(friendlyGeminiError(error));}
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
@@ -681,7 +688,8 @@ export class GeminiBridge implements ProviderBridge{
    if(stopReason==='refusal')throw Error('Gemini refused the request.');
    if(stopReason==='cancelled'&&!controller.signal.aborted)throw Error('Antigravity cancelled the turn.');
   }catch(error){
-   failure??=error instanceof Error?error:Error(String(error));
+   // When the process ended, its own last output says why; the rejected request only says that it did.
+   failure??=this.recordedFailure()??(error instanceof Error?error:Error(String(error)));
   }finally{
    controller.signal.removeEventListener('abort',stop);
    options.signal.removeEventListener('abort',onAbort);
