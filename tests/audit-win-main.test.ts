@@ -190,6 +190,22 @@ test('writeEdit with an open editor keeps POSIX behaviour',async()=>{
  assert.equal(raw['Notes/LF.md'],'alpha\nbeta\n','the editor branch does not touch the disk');
 });
 
+test('writeEdit changes the file of a note that is only open in reading view',async()=>{
+ const file=new obsidian.TFile('Notes/LF.md'),saves:string[]=[];
+ const open=(mode:string)=>{
+  const view=new obsidian.MarkdownView({}),calls:string[]=[];
+  Object.assign(view,{file,getMode:()=>mode,save:async()=>{saves.push(mode);},editor:{getValue:()=>'alpha\nbeta\n',replaceRange:(text:string)=>calls.push(text),offsetToPos:(ch:number)=>({line:0,ch})}});
+  return {view,calls};
+ };
+ const edit={path:'Notes/LF.md',before:'alpha\nbeta\n',after:'alpha\nBETA\n',reason:'r'};
+ const reading=open('preview'),source=open('source');
+ await makeButler(makeApp([reading,source])).apply({...edit});
+ assert.deepEqual([reading.calls,source.calls,saves,raw['Notes/LF.md']],[[],['BETA'],[],'alpha\nbeta\n'],'an editor in another tab is used');
+ await makeButler(makeApp([reading])).apply({...edit});
+ assert.deepEqual([reading.calls,saves,raw['Notes/LF.md']],[[],['preview'],'alpha\nBETA\n']);
+ raw['Notes/LF.md']=edit.before;
+});
+
 test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
  const butler=makeButler();
  const text='{"nodes":[]}\r\n';

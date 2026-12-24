@@ -936,7 +936,10 @@ export default class Butler extends Plugin {
    ?this.app.workspace.getLeavesOfType('markdown').map(l=>l.view).find((view):view is MarkdownView=>view instanceof MarkdownView&&!!view.file&&paths.includes(view.file.path)&&this.allowedNote(view.file.path))
    :this.openNoteView();
   if(!v?.file)return null;
-  return {path:v.file.path,text:v.editor.getValue(),start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
+  const text=openNoteText(v);
+  // A selection in the hidden editor of a reading view does not fit a newer text.
+  if(text!==v.editor.getValue())return {path:v.file.path,text,start:0,end:0};
+  return {path:v.file.path,text,start:v.editor.posToOffset(v.editor.getCursor('from')),end:v.editor.posToOffset(v.editor.getCursor('to'))};
  }
  /** The Markdown note that goes with the next message: the last one focused that is still open. */
  openNoteView():MarkdownView|null {
@@ -1191,8 +1194,9 @@ export default class Butler extends Plugin {
   if(!this.allowedEditable(f.path))throw Error('This file is excluded.');
   const canonical=f.path;
   const views=this.app.workspace.getLeavesOfType('markdown').map(l=>l.view);
-  const view=views.find(v=>v instanceof MarkdownView&&v.file?.path===canonical) as MarkdownView|undefined;
-  if(view)return view.editor.getValue();
+  const open=views.filter((v):v is MarkdownView=>v instanceof MarkdownView&&v.file?.path===canonical);
+  const view=open.find(v=>v.getMode()!=='preview')??open[0];
+  if(view)return openNoteText(view);
   // An open Canvas or Bases view may hold changes not yet saved; Excalidraw saves its own scene, so its file is read.
   if(!isExcalidrawPath(canonical)){
    for(const leaf of this.app.workspace.getLeavesOfType(canonical.endsWith('.canvas')?'canvas':'bases')){
@@ -1260,8 +1264,11 @@ export default class Butler extends Plugin {
   if (!(file instanceof TFile)) throw Error('The target note no longer exists.');
   if (!this.allowedEditable(file.path)) throw Error('This file is excluded from OWLA Butler.');
   const canonical=file.path;
-  const view = this.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.view)
-   .find(view => view instanceof MarkdownView && view.file?.path===canonical) as MarkdownView|undefined;
+  const views = this.app.workspace.getLeavesOfType('markdown').map(leaf => leaf.view)
+   .filter((view):view is MarkdownView => view instanceof MarkdownView && view.file?.path===canonical);
+  // In reading view the editor is hidden: Obsidian neither shows nor saves what is written there, so the file is changed instead.
+  const view = views.find(view => view.getMode()!=='preview');
+  if (!view) for (const reading of views) await reading.save();
 
   // Editor positions address normalized LF text, never raw disk CRLF offsets.
   // Structured formats keep exact-byte freshness and changes.
@@ -1806,6 +1813,8 @@ function baseReport(problems:string[],check:{errors:string[];views:string[];view
  }
  return lines.join('\n');
 }
+/** The text of an open note. The editor behind a reading view is hidden and can hold an older version. */
+const openNoteText=(view:MarkdownView)=>view.getMode()==='preview'?view.getViewData():view.editor.getValue();
 /** Characters of the active note sent with a message; the rest is read with read_note. */
 const ACTIVE_NOTE_CHARS=20_000;
 /** The active note for the message context. A long note says how to continue and lists its headings, so the model never edits blind. */
@@ -3754,7 +3763,7 @@ export class ButlerView extends ItemView {
    const scanned=new Map<string,string>(),tooLarge:string[]=[];
    const files=this.app.vault.getMarkdownFiles().filter(f=>!prefix||f.path.startsWith(prefix));
    const openText=new Map<string,string>();
-   for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,view.editor.getValue());}
+   for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,openNoteText(view));}
    const signal=this.controller?.signal,stopped=()=>epoch!==this.attachmentEpoch||!!signal?.aborted;
    // Obsidian answers cached reads without ever letting go of the interface, so the scan pauses by itself:
    // one search over 10,000 notes froze Obsidian for 0.3 s, and longer with more or longer notes.
@@ -4955,7 +4964,7 @@ export class ButlerView extends ItemView {
    this.noteSuggestionTimer=undefined;
    const cached=this.noteSuggestionCache.get(file.path);
    if(cached?.mtime===file.stat.mtime){this.renderNoteSuggestions(cached.prompts);return;}
-   const {instructions,text}=noteSuggestionPrompt(file.basename,view.editor.getValue());
+   const {instructions,text}=noteSuggestionPrompt(file.basename,openNoteText(view));
    const controller=new AbortController();
    this.noteSuggestionAbort=controller;
    void this.butler.assist.run('noteSuggestions',{instructions,text:boundedText(text,false),maxChars:500,signal:controller.signal}).then(result=>{

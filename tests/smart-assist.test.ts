@@ -156,7 +156,7 @@ test('note suggestions debounce, fill the composer, and reuse path/mtime cache e
  t.mock.timers.enable({apis:['setTimeout']});
  const {ButlerView}=await loadMain();
  const file={path:'A.md',basename:'A',stat:{mtime:1}};
- let active={file,editor:{getValue:()=> 'A'.repeat(5000)}};
+ let active={file,getMode:()=>'source',editor:{getValue:()=> 'A'.repeat(5000)}};
  let calls=0,payload='';
  const butler={prefs:{...DEFAULTS},allowedNote:()=>true,assist:{run:async(_feature:string,request:{text:string})=>{
   calls++;payload=request.text;return '1. Review links\n- Summarize';
@@ -178,9 +178,9 @@ test('note suggestions debounce, fill the composer, and reuse path/mtime cache e
  assert.deepEqual(row.children.map((child:ElementStub)=>child.text),['Review links','Summarize']);
  row.children[0].onclick();
  assert.equal(view.composer.value,'Review links');
- active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'B'}};
+ active={file:{path:'B.md',basename:'B',stat:{mtime:2}},getMode:()=>'source',editor:{getValue:()=> 'B'}};
  view.scheduleNoteSuggestions();
- active={file,editor:{getValue:()=> 'A'.repeat(5000)}};
+ active={file,getMode:()=>'source',editor:{getValue:()=> 'A'.repeat(5000)}};
  view.scheduleNoteSuggestions();
  t.mock.timers.tick(800);
  assert.equal(calls,1);
@@ -191,7 +191,7 @@ test('note suggestion requests are aborted when the active note changes',async t
  t.mock.timers.enable({apis:['setTimeout']});
  const {ButlerView}=await loadMain();
  const first={path:'A.md',basename:'A',stat:{mtime:1}};
- let active={file:first,editor:{getValue:()=> 'Note'}};
+ let active={file:first,getMode:()=>'source',editor:{getValue:()=> 'Note'}};
  let signal!:AbortSignal;
  const butler={prefs:{...DEFAULTS},allowedNote:()=>true,assist:{run:(_feature:string,request:{signal:AbortSignal})=>{
   signal=request.signal;
@@ -205,7 +205,7 @@ test('note suggestion requests are aborted when the active note changes',async t
  view.scheduleNoteSuggestions();
  t.mock.timers.tick(800);
  await Promise.resolve();
- active={file:{path:'B.md',basename:'B',stat:{mtime:2}},editor:{getValue:()=> 'Other'}};
+ active={file:{path:'B.md',basename:'B',stat:{mtime:2}},getMode:()=>'source',editor:{getValue:()=> 'Other'}};
  view.scheduleNoteSuggestions();
  assert.equal(signal.aborted,true);
 });
