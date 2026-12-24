@@ -6,6 +6,10 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.5
+
+- **Large vaults:** a vault search, a link or tag report and the daily upkeep check no longer hold up Obsidian while they run. In a generated vault of 10,000 notes the longest pause during a search went from about 0.35 s to 0.03 s; the search itself takes as long as before and finds the same notes. The first `@` in the composer opens its list after about 0.02 s instead of 0.15 s, because OWLA checks only the suggestions it shows. Stop now ends a running search at once. Notes with the same search score always come in the same order.
+
 ### Since 5.0.0-dev.4
 
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.

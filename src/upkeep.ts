@@ -176,7 +176,8 @@ const splitLink=(raw:string):{linkpath:string;subpath:string;hasHash:boolean}=>{
  return {linkpath:noAlias.slice(0,hash).trim(),subpath:noAlias.slice(hash+1),hasHash:true};
 };
 const isExcalidrawNote=(path:string,meta:UpkeepNoteMeta|null)=>isExcalidrawPath(path)||!!meta?.frontmatter?.['excalidraw-plugin'];
-const defaultYield=()=>new Promise<void>(resolve=>{nodeTimeout(resolve,0);});
+/** Lets Obsidian draw and take input before a long pass goes on. A Node timer, because the window's own are slowed down in the background. */
+export const defaultYield=()=>new Promise<void>(resolve=>{nodeTimeout(resolve,0);});
 function capResult(items:UpkeepFinding[],total=items.length):UpkeepScanResult{
  const kept=items.slice(0,MAX_SCAN_ITEMS).map(item=>{
   const out:UpkeepFinding={path:item.path};
@@ -1678,15 +1679,19 @@ export class UpkeepRunner{
    const needs=scanNeeds(settings.upkeepScans);
    const ctx=upkeepSource?await buildScanContext(upkeepSource,needs,env):null;
    if(signal.aborted)return null;
+   const graph=this.host.graphSource();
+   // Checking a note touches the disk, so the checks run in batches like the scans; the counting below then needs only the answers.
+   const allowedPaths=new Set<string>();
+   if(!await runBatched(graph.notes(),env,slice=>{for(const path of slice)if(graph.allowed(path))allowedPaths.add(path);}))return null;
    const baseScan=()=>{
-    const source=this.host.graphSource();
+    const source:GraphSource={...graph,allowed:path=>allowedPaths.has(path)};
     const skipUnresolved=ctx&&needs.embedOnly?(from:string,link:string)=>isEmbedOnlyUnresolved(ctx.embedOnly,from,link):undefined;
     return {
      broken:collectBrokenLinks(source,skipUnresolved),
      orphans:collectOrphans(source),
      brokenTotal:countBrokenLinks(source,skipUnresolved),
      orphanTotal:countOrphans(source),
-     allowed:source.allowed
+     allowed:graph.allowed
     };
    };
    const {broken,orphans,brokenTotal,orphanTotal,allowed}=withCache(baseScan);
