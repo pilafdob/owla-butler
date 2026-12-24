@@ -6219,7 +6219,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   if(tab!=='general'&&tab!=='automatic')this.usageRefreshers.get(tab)?.();
  }
  private privacyText(){
-  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, or Anthropic through Claude Code. Apple’s on-device model chooses which, on this Mac. Suggested edits are applied provisionally for you to accept or decline.';
+  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, Anthropic through Claude Code, or Apple through Siri AI. OWLA chooses which on this Mac, with its built-in router or Apple’s on-device model. Suggested edits are applied provisionally for you to accept or decline.';
   const provider=this.butler.prefs.provider;
   return provider==='claude'
   ?'Use your existing Claude Code login. Selected note context and attachments are processed by Anthropic under your Claude plan. Suggested edits are applied provisionally for you to accept or decline.'
@@ -6699,7 +6699,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   }),
   this.usageSection('siri','Siri AI usage limits','Private Cloud Compute quota reported by fm quota-usage for your Apple Account. The on-device model has no usage limit.'),
   ...this.assistSettings(),
-  {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt and attachment names. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{
+  {name:'Automatic model and reasoning effort',desc:'Uses Apple’s on-device model on macOS 27 to choose the provider, model and reasoning effort for every message from your prompt, the headings of the open note, recent chat topics and the kinds of files you attached. Clear requests are settled by OWLA’s built-in router. Only providers switched on in their tabs are considered. While this is on, the provider order in General is not used.',visible:this.on('automatic',()=>supportsAutomaticSelection()),render:setting=>{
    setting.settingEl.addClass('owla-wrap-controls');
    const available=hasFoundationModelsCLI();
    if(!available)setting.descEl.createDiv({text:'The Foundation Models CLI is unavailable on this Mac.'});
