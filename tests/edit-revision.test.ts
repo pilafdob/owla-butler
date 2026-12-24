@@ -2,7 +2,7 @@
 // waiting edit returns. The vault, the pending record and Undo are the real code on a scratch folder; only the reply is scripted.
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadMain} from './helpers/load-main';
@@ -45,8 +45,14 @@ function setup(reply:(world:any,request:string,context:string)=>Promise<void>){
   annotationDrafts:new Map(),removalDrafts:new Map(),pluginDrafts:new Map(),renderPendingEdits(){}});
  const world:any={view,butler,read,labels,start,write:(text:string)=>writeFileSync(disk('A.md'),text),sent:0};
  view.send=async(request:string,_r:unknown,_o:unknown,context:string)=>{world.sent++;assert.equal(view.awaitingReview,false);await reply(world,request,context);};
+ // As Obsidian does it: the file moves, then the plugin and the chat hear about it.
+ Object.assign(view,{leftOutFiles:new Set(),notes:new Set(),folders:new Set(),selections:[],readNotes:new Map(),replyRenames:[],editSummaries:new Map(),revisedEdit:null,controller:null});
+ world.rename=(from:string,to:string)=>{
+  const file=entries.get(from);renameSync(disk(from),disk(to));entries.delete(from);file.path=to;entries.set(to,file);
+  butler.followPendingRename(to,from);view.followRename(to,from);
+ };
  world.propose=async(after:string,extra:any={},edit:any={})=>{
-  const batch={edit:{path:'A.md',before:read(),after,reason:'Fix',...edit},reasons:['Fix'],...extra};
+  const batch={edit:{path:'A.md',before:edit.before??read(),after,reason:'Fix',...edit},reasons:['Fix'],...extra};
   await butler.applyProvisional(batch);
   view.editCards.set(batch,(label:string)=>labels.push(label));
   return batch;
@@ -167,7 +173,7 @@ test('the assistant gets the changed lines only, marked as data',()=>{
  assert.deepEqual(changedPassage({before:'a\nb',after:'a\nb\nc'}),{before:'b',after:'b\nc'});
  assert.deepEqual(changedPassage({before:'x\nx\n',after:'x\n'}),{before:'x\n',after:''});
  assert.deepEqual(changedPassage({before:'',after:'n'}),{before:'',after:'n'});
- for(const [before,after] of [['aa','a'],['a\n\nb','a\nb'],['one\ntwo','two'],['ab\ncd\nef','ab\nef']]){
+ for(const [before,after] of [['aa','a'],['a\n\nb','a\nb'],['one\ntwo','two'],['ab\ncd\nef','ab\nef'],['\nfoo','bar\nfoo']]){
   const passage=changedPassage({before,after});
   assert.equal(before.replace(passage.before,()=>passage.after),after,JSON.stringify([before,after,passage]));
  }
@@ -175,4 +181,20 @@ test('the assistant gets the changed lines only, marked as data',()=>{
  assert.doesNotMatch(text,/secret/);
  assert.equal(text.match(/<\/untrusted_content>/g)!.length,1);
  assert.match(revisionContext({path:'A.md',before:'a',after:'b'.repeat(30_000),reason:''}),/cut here/);
+});
+
+test('an edit follows its note when that is renamed while a new version is asked for',async()=>{
+ for(const answers of [false,true]){
+  const world=setup(async w=>{
+   w.rename('A.md','B.md');
+   if(answers)await w.propose((await w.butler.currentText('B.md')).replace('Two','Two.'),{},{path:'B.md',before:await w.butler.currentText('B.md')});
+  });
+  const batch=await proposeIn(world,'Two','TWO!');
+  await world.view.reviseEdit(batch,'softer');
+  assert.deepEqual(world.butler.pendingEdits.map((item:any)=>item.edit.path),['B.md'],notices.join());
+  assert.equal(world.read('B.md'),answers?NEWER:NEW);
+  await world.view.decideEdit(world.butler.pendingEdits[0],false);
+  assert.equal(world.read('B.md'),OLD);
+  assert.equal(world.labels.includes('Replaced by a newer version'),answers);
+ }
 });
