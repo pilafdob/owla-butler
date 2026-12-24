@@ -6,6 +6,12 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 **Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
 
+### Since 5.0.0-dev.5
+
+- **Security: chat replies stay inside OWLA.** Other plugins no longer process them, and a base that could load a web address is shown as code. **Visible change:** blocks and inline queries of plugins such as Dataview appear as plain code in the chat. Text, tables, code, math, diagrams, callouts and ordinary bases look as before, and notes are not affected.
+- **Security: canvas pictures and base checks** load nothing before you accept a change, and leave excluded files out. In a picture, lists such as bases and searches are blank while a folder is excluded.
+- **New bases** can be proposed again on Obsidian 1.16.
+
 ### Since 5.0.0-dev.4
 
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
