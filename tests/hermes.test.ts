@@ -52,7 +52,7 @@ test('Hermes is a provider and reaches OWLA tools as mcp__owla__<name>, the name
 
 test('Hermes private home: no built-in tools, plugins, user MCP servers, memory or user skills',()=>{
  assert.match(hermesPrivateConfig(false),/platform_toolsets:\n {2}acp: \[\]/);
- assert.match(hermesPrivateConfig(true),/platform_toolsets:\n {2}acp: \[web\]/);
+ assert.match(hermesPrivateConfig(true),/platform_toolsets:\n {2}acp: \[search\]/);
  assert.match(hermesPrivateConfig(false),/plugins:\n {2}enabled: \[\]/);
  assert.match(hermesPrivateConfig(false),/mcp_servers: \{\}/);
  assert.match(hermesPrivateConfig(false),/memory_enabled: false/);
@@ -72,11 +72,11 @@ test('Hermes private home: no built-in tools, plugins, user MCP servers, memory 
 // model could never call the mcp__owla__<tool> names OWLA's instructions use.
 test('OWLA tools are a native config server, keeping the mcp__owla__ name and no shell toolset',()=>{
  const config=hermesPrivateConfig(true,{url:'http://127.0.0.1:4321/mcp',token:'secret-token'});
- assert.match(config,/acp: \[web, mcp-owla\]/);
+ assert.match(config,/acp: \[search, mcp-owla\]/);
  assert.match(config,/mcp_servers:\n {2}owla:\n {4}url: "http:\/\/127\.0\.0\.1:4321\/mcp"/);
  assert.match(config,/Authorization: "Bearer secret-token"/);
  assert.match(config,/tool_timeout: 3600/);
- // Only OWLA's toolset and the optional web toolset: never the user's shell/file tools.
+ // Only OWLA's toolset and optional web search: never the user's shell/file tools.
  const enabled=config.split('\n')[1];
  for(const toolset of ['terminal','file','hermes-acp','browser','code','mcp-adrafinil'])assert.ok(!enabled.includes(toolset),toolset);
  assert.equal(hermesPrivateConfig(false,{url:'http://127.0.0.1:1/mcp',token:'t'}).split('\n')[1],'  acp: [mcp-owla]');

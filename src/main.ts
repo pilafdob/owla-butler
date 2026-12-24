@@ -57,6 +57,7 @@ import {Organization,OrganizationReview,type AcceptedOrganization,RemovalReview,
 import {getAllTags,stringifyYaml} from 'obsidian';
 import {brokenLinks,editOutline,findBlock,findSection,frontmatterBlock,headingLinkBreaks,headingLinkWarning,headingOutline,noteHeadings,linkTargets,linkWarning,noteChunk,noteContextBlock,tableAt,textHasSubpath,updateProperties,type NoteContextInput,type OutlineOp} from './note-tools';
 import {riskyEditReasons} from './risky-edit';
+import {hiddenAdditions} from './hidden-text';
 import {sanitizeRenderedReply} from './render-sanitize';
 import {addsActiveContent} from './active-content';
 import {registerReplyGuard,renderInert} from './render-inert';
@@ -2053,6 +2054,8 @@ function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
    header.createSpan({text:edit.create?'New note':CARD_STATE_LABEL.pending,cls:'owla-state-pill'});
    if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
+   const hidden=hiddenAdditions(edit);
+   if(hidden.length)card.createEl('p',{text:'Adds hidden text: '+hidden.join(', ')+'.',cls:'owla-card-hidden',attr:{role:'note'}});
    if(warn){
     const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
     if(warnings.length){
@@ -4697,10 +4700,12 @@ export class ButlerView extends ItemView {
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
   this.decidingAll = true;
-  let done = 0;
+  let done = 0, hidden = 0;
   try {
    for (const batch of [...this.butler.pendingEdits]) {
     if (!this.butler.pendingEdits.includes(batch) || this.butler.resolvingEdits.has(batch)) continue;
+    // Text the note would not show is accepted one card at a time.
+    if (keep && hiddenAdditions(batch.edit).length) { hidden++; continue; }
     if (!await this.decideEdit(batch, keep)) break;
     done++;
    }
@@ -4710,7 +4715,7 @@ export class ButlerView extends ItemView {
    this.renderPendingEdits();
   }
   const left = this.butler.pendingEdits.length;
-  new Notice((keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.'));
+  new Notice((keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (hidden ? ' Edits that add hidden text are accepted one by one.' : ''));
  }
  /** The inline word diff for a plain Markdown edit, or null for drawings, canvases, bases and very large notes. */
  private markPendingCard(batch:EditBatch, state:CardState, message:string) {
@@ -4852,7 +4857,7 @@ export class ButlerView extends ItemView {
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    this.bulkButtons = [acceptAll, declineAll];
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy() || this.butler.resolvingEdits.size>0;
-   if(pendingEdits.some(missingImage)){acceptAll.disabled=true;}
+   if(pendingEdits.some(missingImage)||pendingEdits.every(batch=>hiddenAdditions(batch.edit).length)){acceptAll.disabled=true;}
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -5813,7 +5818,7 @@ const settleReply=async(markdown:string)=>{
    }
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
    silence.sign();
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,signal,onText:delta=>{silence.sign();text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{silence.sign();if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,typed:[...this.history.flatMap(message=>message.role==='user'?[message.display??message.content]:[]),typed],signal,onText:delta=>{silence.sign();text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{silence.sign();if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
     toolsUsed=true;silence.toolStarted();
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');

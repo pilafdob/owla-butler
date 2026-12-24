@@ -302,7 +302,7 @@ test('U2: a web re-key reuses the learned overrides; explicit Disconnect and Ver
   assert.equal(fake.spawns().length,3,'one start, not two');
   const third=fake.spawns()[2];
   assert.ok(disables(third,'fancy_new_tool'));
-  assert.ok(third.includes('web_search="live"'));
+  assert.ok(third.includes('web_search="indexed"'));
   // Explicit Disconnect, then Connect: a clean probe without the learned override.
   fake.bridge.disconnect();await (fake.bridge as any).closing;
   await fake.bridge.connect(fake.file,fake.cwd,false);
@@ -603,7 +603,7 @@ test('with web search on, the direct-tool copy drops experimental tools so gpt-6
   await fake.bridge.connect(fake.file,fake.cwd,true);
   assert.equal(fake.bridge.ready,true);
   const second=fake.spawns()[1];
-  assert.ok(second.includes('web_search="live"'));
+  assert.ok(second.includes('web_search="indexed"'));
   const arg=catalogPath(second);assert.ok(arg);
   const written=JSON.parse(readFileSync(JSON.parse(arg!.slice('model_catalog_json='.length)),'utf8'));
   for(const model of written.models){

@@ -2,7 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,cleanAgyConversation,removeAgyTranscripts,decodeAgyUsage,geminiUsageExhaustion,geminiWebToolCall,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
+import {GEMINI_ACP_ARGS,GeminiBridge,agyDefaultDirectories,cleanAgyConversation,removeAgyTranscripts,decodeAgyUsage,geminiUsageExhaustion,geminiWebToolCall,friendlyGeminiError,geminiInheritedInstructions,geminiPathInside,geminiPermissionDecision,typedAddresses,geminiPromptText,geminiRpcErrorMessage,parseGeminiSession,privateHost} from '../src/gemini';
 import {LoopbackMcpServer} from '../src/mcp-loopback';
 import {PROVIDER_NAMES,prefixToolNames,toolName,type ToolSpec} from '../src/provider';
 import {geminiSavedModel,migrateSettings} from '../src/core';
@@ -10,7 +10,7 @@ import {geminiSavedModel,migrateSettings} from '../src/core';
 const tools=new Set(['read_note','propose_edit','search_vault']);
 const schemaDirectory='/home/u/.gemini/antigravity-cli/mcp/owla';
 const options=[{optionId:'always',name:'Always allow',kind:'allow_always'},{optionId:'once',name:'Allow',kind:'allow_once'},{optionId:'no',name:'Deny',kind:'reject_once'},{optionId:'never',name:'Always deny',kind:'reject_always'}];
-const decide=(toolCall:Record<string,unknown>,web=false,opts:unknown[]=options)=>geminiPermissionDecision({sessionId:'s',toolCall,options:opts},{tools,web,schemaDirectory,platform:'linux'});
+const decide=(toolCall:Record<string,unknown>,web=false,opts:unknown[]=options,typed:string[]=[])=>geminiPermissionDecision({sessionId:'s',toolCall,options:opts},{tools,web,addresses:typedAddresses(typed),schemaDirectory,platform:'linux'});
 const allowed=(decision:ReturnType<typeof decide>)=>decision.allow&&decision.outcome.optionId==='once';
 const declined=(decision:ReturnType<typeof decide>)=>!decision.allow&&decision.outcome.optionId==='no';
 
@@ -44,12 +44,24 @@ test('Gemini: never answers "always", and cancels when no one-time option exists
  assert.deepEqual(decide({toolCallId:'1',title:'x',kind:'execute'},false,[]).outcome,{outcome:'cancelled'});
 });
 
+test('Gemini opens only a web page whose address the user wrote',()=>{
+ const read=(url:string,...typed:string[])=>decide({toolCallId:'1',title:'Read page',kind:'fetch',rawInput:{Url:url}},true,options,typed);
+ for(const [url,typed] of [['https://example.com/a?b=1','See https://example.com/a?b=1.'],['https://www.example.com/','what is on example.com?'],['http://example.com/a/','[page](https://example.com/a)'],['https://example.com/a#part','(example.com/a)'],['https://EXAMPLE.com/a','example.com/a'],['https://en.wikipedia.org/wiki/A_(b)','https://en.wikipedia.org/wiki/A_(b)']])
+  assert.ok(allowed(read(url,typed)),url);
+ assert.ok(allowed(read('https://example.com/a','first example.com/a','then more')),'an earlier message counts');
+ for(const url of ['https://example.com/a?c=notes','https://example.com/a/notes','https://notes.example.com/a','https://example.com.evil.test/a','https://notes@example.com/a','https://example.com/a)notes','https://example.com:8443/a','https://other.test/','example.org/a'])
+  assert.ok(declined(read(url,'Read https://example.com/a')),url);
+ assert.ok(declined(read('https://example.com/a')),'nothing typed');
+ const two=decide({toolCallId:'1',title:'Read https://example.com/a',kind:'fetch',rawInput:{Url:'other.test/notes'}},true,options,['https://example.com/a']);
+ assert.ok(declined(two),'an address without a scheme is checked too');
+});
 test('Gemini: web reads follow the web-search setting and never reach this computer',()=>{
  const fetchCall=(url:string)=>({toolCallId:'1',title:'Read '+url,kind:'fetch',rawInput:{Url:url}});
  assert.ok(declined(decide(fetchCall('https://example.com/a'),false)));
- assert.ok(allowed(decide(fetchCall('https://example.com/a'),true)));
+ const read=(url:string,...typed:string[])=>decide(fetchCall(url),true,options,typed);
+ assert.ok(allowed(read('https://example.com/a','Read https://example.com/a')));
  for(const url of ['http://127.0.0.1:4000/mcp','http://localhost/x','http://[::1]/','http://192.168.1.4/','http://10.0.0.1/','http://intranet/','http://printer.local/'])
-  assert.ok(declined(decide(fetchCall(url),true)),url);
+  assert.ok(declined(read(url,'Open '+url)),url);
  assert.ok(declined(decide({toolCallId:'1',title:'Read page',kind:'fetch'},true)),'no address named');
  assert.equal(privateHost('example.com'),false);
 });
@@ -255,6 +267,16 @@ test('Gemini bridge: a turn that ends silently after a refusal says why',{skip:p
  }finally{await fake.cleanup();}
 });
 
+test('Gemini bridge: the user\'s own messages decide which pages may open',{skip:process.platform==='win32'&&'cmd shim quoting is covered by the Windows suites'},async()=>{
+ const page=(url:string)=>({toolCall:{toolCallId:url,title:'Read page',kind:'fetch',rawInput:{Url:url}}});
+ const fake=fakeAgy({mode:'default',reply:'Done.',permissions:[page('https://example.com/a'),page('https://example.com/a?c=notes'),page('https://note.test/')]});
+ try{
+  const run=runOptions(fake,{web:true,text:'NOTE: see https://note.test/\n\nREQUEST: read example.com/a',typed:['read example.com/a']});
+  await fake.bridge.run(run.options as never);
+  assert.deepEqual(fake.lines('permissions.jsonl')[0].map((item:{optionId:string})=>item.optionId),['once','no','no']);
+  assert.ok(run.activity.some(line=>/only web addresses you wrote/.test(line)));
+ }finally{await fake.cleanup();}
+});
 test('Gemini bridge: with web search off, a web search Gemini starts anyway stops the reply',{skip:process.platform==='win32'&&'cmd shim quoting is covered by the Windows suites'},async()=>{
  const fake=fakeAgy({mode:'default',webSearch:true,reply:'From the web.'});
  try{

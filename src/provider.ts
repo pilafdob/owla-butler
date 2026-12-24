@@ -61,6 +61,8 @@ export type ProviderRunOptions = {
   images: string[];
   tools: ToolSpec[];
   web: boolean;
+  /** What the user wrote in this chat. A web page may be opened only when its address stands here. */
+  typed?: string[];
   requireWeb?: boolean;
   /**
    * Set for a chat turn whose session may serve the follow-up. `text` and
