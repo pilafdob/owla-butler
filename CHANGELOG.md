@@ -35,6 +35,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Canvas edits:** the card of an edit to an open canvas no longer says "Out of date" by mistake, and an edit to a canvas that another program saved with different spacing is no longer refused.
 - **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
 - **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
+- **Privacy text corrected:** README, PRIVACY.md, the settings and the site said that OWLA never reads or copies sign-ins. For Hermes it keeps a filtered copy of the `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. This was already so in 4.0.0. The two helper programs that OWLA compiles on a Mac are now described too. The behaviour is unchanged.
 
 ### Since 5.0.0-dev.4
 

@@ -168,8 +168,8 @@ Listing screenshots (1200×800 window captured at 2x, so 2400×1600 files; light
 ## Preparation checks
 
 - Root manifest, README, MIT licence, changelog and release notes are present; package/versions metadata agree.
-- README discloses the separate Codex installation, account/possible provider payment, internet requirements, hosted note processing, optional web search and outside-vault storage/access.
-- No runtime/model installation, self-update, advertising or OWLA telemetry. Child Codex optional analytics/feedback/OTEL are disabled and verified. Normal provider requests are disclosed.
+- README discloses the separate Codex installation, account/possible provider payment, internet requirements, hosted note processing, optional web search, outside-vault storage/access (including the filtered Hermes `.env` copy) and the two helpers compiled on a Mac.
+- No runtime/model download or installation, self-update, advertising or OWLA telemetry. Child Codex optional analytics/feedback/OTEL are disabled and verified. Normal provider requests are disclosed.
 - Three-file installation contains the bird, original skills/references and full redistribution notices; no assets folder or node_modules needed at runtime.
 - CI runs strict TypeScript, Community-specific lint, tests, build and release checks. The tag workflow attests assets and creates a **draft** release for final review.
 - Representative live macOS capability/permissions/editing/layout/lifecycle tests are documented in TESTING.md. Community-specific smoke results are recorded in the preparation report.
