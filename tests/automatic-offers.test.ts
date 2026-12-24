@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {loadMain} from './helpers/load-main';
 import {migrateSettings} from '../src/core';
 import {setFoundationModelsCLIOverrideForTests} from '../src/routing';
@@ -22,6 +23,8 @@ async function setup(){
  const app={workspace:{getActiveFile:()=>null}};
  const plugin=new Butler(app,{});
  plugin.prefs=migrateSettings({schemaVersion:3,provider:'codex',codexConnected:true,hermesConnected:true,automaticProvider:true});
+ // Never this computer's own OWLA folder: disconnecting Hermes deletes its key copies there.
+ plugin.prefs.storageRoot=join(tmpdir(),'owla-automatic-offers-none');plugin.vaultStorage=()=>plugin.prefs.storageRoot;
  const codex=fakeBridge('codex','gpt-6.1-sol'),hermes=fakeBridge('hermes','nous:test');
  Object.assign(plugin,{codexBridge:codex,hermesBridge:hermes,automaticCandidates:()=>['hermes'],providerSessionDirectory:()=>'',save:async()=>{},buildToolSpecs:()=>({specs:[],pluginTurn:{specs:[],changes:[],enabled:()=>false}})});
  return {plugin,codex,hermes,ButlerView,app};
