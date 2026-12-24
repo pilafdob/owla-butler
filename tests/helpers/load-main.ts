@@ -34,7 +34,7 @@ async function viewClass(Butler:any){
  Object.assign(fake,{
   app:{vault:{adapter:{},getName:()=>'test'},workspace:{}},
   loadData:async()=>({}),saveData:async()=>{},save:async()=>{},
-  vaultStorage:()=>storage,registerEditorExtension:()=>{},
+  vaultStorage:()=>storage,registerEditorExtension:()=>{},registerMarkdownPostProcessor:()=>{},
   codexBridge:{},opencodeBridge:{},claudeBridge:{},hermesBridge:{},geminiBridge:{},siriBridge:{},
   registerView:(type:string,make:(leaf:unknown)=>unknown)=>{if(type==='owla-butler-chat'){factory=make;throw stopped;}},
  });

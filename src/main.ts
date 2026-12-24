@@ -61,7 +61,7 @@ import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeIma
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
 import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
-import {applyCanvasOperations,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
+import {applyCanvasOperations,canvasForPicture,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
@@ -231,7 +231,6 @@ export default class Butler extends Plugin {
  get reviewBlocked():boolean { return this.applyingEdit || this.pending.length > 0 || !!this.pendingLoadError || this.organization.blocked; }
 
  async onload(){
-  registerReplyGuard(this);
   addIcon('owla-bird',BIRD_ICON);
   const previous:unknown=await this.loadData(),migrated=readSettings(previous);this.prefs=disableAutomaticSelectionOutsideMac(migrated);this.upkeepResults=decodeUpkeepResults(record(previous).upkeepResults,this.prefs.excludedFolders);this.upkeepDeclined=decodeDeclined(record(previous).upkeepDeclined);this.claudeBridge.environmentSignIn=this.prefs.claudeEnvironmentSignIn;this.sessionAvailability?.load(this.prefs.modelUnavailability);if(record(previous).schemaVersion!==3||!record(record(previous).platforms)[platformKey()]||migrated.automaticProvider!==this.prefs.automaticProvider||migrated.automaticRouting!==this.prefs.automaticRouting)await this.save();this.codexBridge.onStatus=()=>this.refreshConnection();this.opencodeBridge.onStatus=()=>this.refreshConnection();this.claudeBridge.onStatus=()=>this.refreshConnection();this.hermesBridge.onStatus=()=>this.refreshConnection();this.geminiBridge.onStatus=()=>this.refreshConnection();this.siriBridge.onStatus=()=>this.refreshConnection();
   try {
@@ -286,6 +285,7 @@ export default class Butler extends Plugin {
   });
   this.applyMotionPreference();
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
+  registerReplyGuard(this);
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
   this.registerEditorExtension(livePreview(()=>this.view?.previews));
   this.registerView(DIFF_VIEW,leaf=>new SplitDiffView(leaf,this));
@@ -1774,11 +1774,12 @@ function visualToolSpecs(features:{canvas:boolean;bases:boolean;excalidraw:boole
  return specs;
 }
 /** What the Bases engine reported for a base, for the model. */
-function baseReport(problems:string[],check:{errors:string[];views:string[];view:string;results:number|null;columns:string[];rows:string[][]}):string{
+function baseReport(problems:string[],check:{errors:string[];views:string[];view:string;results:number|null;columns:string[];rows:string[][];hidden?:boolean}):string{
  const lines=[''];
  if(problems.length)lines.push('Structure problems: '+problems.join('; '));
  lines.push(check.errors.length?'Bases engine errors: '+check.errors.join('; '):'Bases engine: no errors.');
  if(check.views.length)lines.push('Views: '+check.views.join(', ')+(check.view?' (shown: '+check.view+')':''));
+ if(check.hidden)lines.push('Results are not listed: this base can read other notes, and some folders are excluded in OWLA settings.');
  if(check.results!==null){
   lines.push('Results in the shown view: '+check.results+(check.rows.length<check.results?' (first '+check.rows.length+' below)':''));
   if(check.rows.length)lines.push('| '+check.columns.join(' | ')+' |',...check.rows.map(row=>'| '+row.join(' | ')+' |'));
@@ -3452,6 +3453,10 @@ export class ButlerView extends ItemView {
   * the same drawing rendered two and three times in one reply).
   */
  private pictureCache=new Map<string,{text:string;imageUrl:string}>();
+ /** Checks a base with Obsidian's engine; rows of excluded notes never reach the assistant. */
+ private checkBase(file:TFile|null,text:string){
+  return inspectBase(this.app,file,text,parseYaml,path=>allowedPath(path,this.butler.prefs.excludedFolders,null),!!this.butler.prefs.excludedFolders.trim());
+ }
  private rememberPicture(key:string,picture:{text:string;imageUrl:string}){
   // A handful per reply; each holds a full image data URL.
   if(this.pictureCache.size>=6){const oldest=this.pictureCache.keys().next().value;if(oldest!==undefined)this.pictureCache.delete(oldest);}
@@ -3707,19 +3712,21 @@ export class ButlerView extends ItemView {
     if(!visual)return body;
     if(!p.visualScreenshots)return body+'\n[Canvas pictures are turned off in OWLA settings (Background screenshots). Work from the text above.]';
     if(!file)return body+'\n[A new canvas has no picture until it is created.]';
-    const cached=this.pictureCache.get(pictureKey('canvas',path,text));
+    const cached=this.pictureCache.get(pictureKey('canvas',path,p.excludedFolders+'\n'+text));
     if(cached){log.createDiv({text:'Reused the picture of '+path,cls:'owla-activity'});return {text:body+cached.text,imageUrl:cached.imageUrl};}
     log.createDiv({text:'Took a background screenshot of '+path+(pending?' (staged version)':''),cls:'owla-activity'});
-    const shot=await captureCanvas(this.app,file,pending?text:undefined);
+    const saved=parseCanvas(await this.app.vault.read(file)),allowed=(target:string)=>allowedPath(target,p.excludedFolders,null);
+    const excluded=p.excludedFolders.trim()?this.app.vault.getFiles().map(item=>item.path).filter(target=>!allowed(target)):[];
+    const shot=await captureCanvas(this.app,file,JSON.stringify(canvasForPicture(parseCanvas(text),saved,allowed)),excluded);
     const canvasOcr=ocrSection(await ocrImageDataUrl(shot.imageUrl,this.butler.vaultStorage()));
     const picture={text:'\n[Picture: the canvas as Obsidian draws it'+(pending?', with the staged changes':'')+'.]'+canvasOcr,imageUrl:shot.imageUrl};
-    this.rememberPicture(pictureKey('canvas',path,text),picture);
+    this.rememberPicture(pictureKey('canvas',path,p.excludedFolders+'\n'+text),picture);
     return {text:body+picture.text,imageUrl:picture.imageUrl};
    }
    if(kind==='base'){
     const data=parseBase(text,parseYaml),problems=baseProblems(data);
     log.createDiv({text:'Checked '+path+' with Obsidian’s Bases engine',cls:'owla-activity'});
-    const check=await inspectBase(this.app,pending?.edit.create?null:file,text);
+    const check=await this.checkBase(pending?.edit.create?null:file,text);
     return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}));
    }
    const drawing=parseExcalidraw(text,excalidrawDecoder());
@@ -3764,7 +3771,7 @@ export class ButlerView extends ItemView {
     const problems=baseProblems(parseBase(after,parseYaml));
     if(problems.length)throw Error('The base is invalid: '+problems.slice(0,8).join('; ')+'. Fix it and propose again.');
     log.createDiv({text:'Checked the proposed base with Obsidian’s Bases engine',cls:'owla-activity'});
-    const check=await inspectBase(this.app,create?null:this.app.vault.getFileByPath(path),after);
+    const check=await this.checkBase(create?null:this.app.vault.getFileByPath(path),after);
     if(check.errors.length)throw Error('Obsidian’s Bases engine reports: '+check.errors.slice(0,6).join('; ')+'. Fix it and propose again.');
     note=baseReport([],check);
    }else{

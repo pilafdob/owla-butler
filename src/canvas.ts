@@ -173,3 +173,33 @@ export function serializeCanvas(data:CanvasData,original=''):string{
  const text='{'+eol+entries.join(','+eol)+eol+'}';
  return original.endsWith('\n')?text+eol:text;
 }
+
+/** Card text that Obsidian or a plugin would turn into something else than words: images, embeds, HTML, code blocks, inline queries and templates. */
+const ACTIVE_CARD_TEXT=/!\[|<[a-z/!?%]|```|~~~|`[^`\w\s]*[=$]/i;
+const asCode=(text:string)=>{const fence='~'.repeat(Math.max(3,...[...text.matchAll(/~+/g)].map(run=>run[0].length))+1);return fence+'text\n'+text+'\n'+fence;};
+/**
+ * The canvas to draw for a picture. Cards that point to an excluded note are
+ * left blank. Cards that are not in the saved canvas have not been accepted
+ * yet, so web pages, images and plugin code in them are shown as text.
+ */
+export function canvasForPicture(data:CanvasData,saved:CanvasData,allowed:(path:string)=>boolean):CanvasData{
+ const accepted=new Set(saved.nodes.map(node=>JSON.stringify(node)));
+ const shown=(node:CanvasNode):CanvasNode=>{
+  const {id,x,y,width,height,color}=node;
+  const plain=(text:string):CanvasNode=>({id,type:'text',x,y,width,height,...(color===undefined?{}:{color}),text});
+  if(node.type==='file'&&typeof node.file==='string'&&!allowed(node.file))return plain('Not shown: excluded in OWLA settings.');
+  if(node.type==='group'&&typeof node.background==='string'&&!allowed(node.background))return {...node,background:undefined};
+  if(accepted.has(JSON.stringify(node)))return node;
+  if(node.type==='link')return plain(asCode(node.url??''));
+  return node.type==='text'&&ACTIVE_CARD_TEXT.test(node.text??'')?plain(asCode(node.text??'')):node;
+ };
+ return {...data,nodes:data.nodes.map(shown)};
+}
+/** Whether an embed's link can name one of these excluded files, whatever note it is resolved from. */
+export function namesExcluded(link:string,excluded:readonly string[]):boolean{
+ let target=link;
+ try{target=decodeURI(link);}catch{/* Not an encoded link. */}
+ const wanted=target.split(/[#|]/)[0].trim().replace(/^(?:\.{0,2}\/)+/,'').normalize('NFC').toLowerCase();
+ if(!wanted)return false;
+ return excluded.some(path=>{const file=path.normalize('NFC').toLowerCase();return [file,file.replace(/\.md$/,'')].some(name=>name===wanted||name.endsWith('/'+wanted));});
+}
