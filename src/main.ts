@@ -61,6 +61,7 @@ import {registerReplyGuard,renderInert} from './render-inert';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
 import {streamWordCount,anchoredScrollTop,formatElapsedLabel,ReplySilence,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {revisionContext} from './edit-revision';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasForPicture,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -3370,7 +3371,7 @@ export class ButlerView extends ItemView {
  /** Sends the waiting message once nothing blocks it. What the user is typing meanwhile stays in the composer. */
  private sendQueued(){
   const queued=this.queuedMessage;
-  if(!queued||queued.held||this.closing||this.controller||this.converting||this.awaitingReview||this.activeQuestionCard||this.pendingEdit)return;
+  if(!queued||queued.held||this.closing||this.controller||this.converting||this.awaitingReview||this.revising||this.activeQuestionCard||this.pendingEdit)return;
   const {draft}=queued;
   const typing:Draft={text:this.composer.value,images:this.images,pdfs:this.pdfs,selections:this.selections,notes:[...this.notes],folders:[...this.folders]};
   this.queuedMessage=undefined;
@@ -4557,6 +4558,90 @@ export class ButlerView extends ItemView {
    return false;
   }
  }
+ /** Set while a waiting edit is replaced: a queued message stays behind it, as it would behind the review. */
+ private revising=false;
+ /** What the user typed under "Change…", per edit; an entry keeps that field open when the cards are rebuilt. */
+ private readonly revisionDrafts=new WeakMap<EditBatch,string>();
+ private revisionBlocker(){
+  if(this.controller||this.converting||this.revising||this.decidingAll||this.butler.resolvingEdits.size)return 'Wait until the current work is finished.';
+  if(this.butler.pendingEdits.length>1||this.butler.organization.blocked||this.annotationDrafts.size||this.removalDrafts.size||this.pluginDrafts.size)return 'Accept or decline the other changes first.';
+  if(!this.butler.prefs.automaticProvider&&!this.butler.isProviderConnected(this.butler.activeProvider))return CONNECT_FIRST;
+  return '';
+ }
+ /** Asks for a new version of a waiting edit. The note gets its original text back first, so the new version is an ordinary
+  * edit with an ordinary Undo; without a new version the waiting edit returns. */
+ async reviseEdit(batch:EditBatch,request:string){
+  const blocker=this.revisionBlocker();
+  if(blocker){new Notice(blocker);return;}
+  if(!request.trim()||!this.butler.pendingEdits.includes(batch))return;
+  const {edit}=batch,epoch=this.attachmentEpoch;
+  this.revisionDrafts.set(batch,request);
+  this.revising=true;
+  try{
+   // A held edit is not in the note, so nothing below would notice that the note changed under it.
+   if(batch.deferred&&!edit.create&&await this.butler.currentText(edit.path)!==edit.before){new Notice('The note changed after this edit was proposed. Decline it and ask again.');return;}
+   if(!await this.decideEdit(batch,false))return;
+   // Whatever happens to the message, the edit must not get lost.
+   await this.send(request,undefined,undefined,revisionContext(edit)).catch(error=>new Notice(friendlyError(error)));
+   // Another chat was opened meanwhile: the edit stays declined.
+   if(epoch!==this.attachmentEpoch&&!this.closing)return;
+   const replaced=this.butler.pendingEdits.some(item=>item.edit.path===edit.path||!!edit.create&&!!item.edit.create);
+   if(replaced){this.revisionDrafts.delete(batch);this.editCards.get(batch)?.('Replaced by a newer version',undefined,{state:'declined'});}
+   else await this.returnEdit(batch);
+  }catch(error){new Notice(friendlyError(error));}
+  finally{this.revising=false;this.renderPendingEdits();}
+ }
+ /** Puts an edit back up for review after no new version came. */
+ private async returnEdit(batch:EditBatch){
+  // Next to other proposals, or while the chat closes, the note itself is left alone until Accept.
+  if(this.closing||this.awaitingReview)batch.deferred=true;
+  try{
+   if(!batch.edit.create){
+    // Text the user typed next to the edit stays, so the edit is based on the note as it is now.
+    const {before,after,path}=batch.edit,current=await this.butler.currentText(path);
+    if(current!==before){
+     const again=revertRegion(noteText(after),noteText(before),noteText(current));
+     if(again!==null)batch.edit={...batch.edit,before:current,after:again};
+    }
+   }
+   await this.butler.applyProvisional(batch);
+  }
+  catch(error){new Notice('The earlier edit could not be put back: '+friendlyError(error));return;}
+  if(this.closing)return;
+  this.archiveDecision(batch,'pending');
+  this.editCards.get(batch)?.(batch.edit.create?'Draft · review to create':batch.deferred?'Proposed edit':'Edited · awaiting review');
+  new Notice('No new version was proposed. The earlier edit is waiting again.');
+ }
+ /** "Change…" under a waiting edit: a field for what should be different. */
+ private revisionControls(card:HTMLElement,row:HTMLElement,batch:EditBatch){
+  const button=row.createEl('button',{text:'Change…',attr:{type:'button','aria-expanded':'false'}});
+  const show=(focus:boolean)=>{
+   button.setAttribute('aria-expanded','true');
+   const form=card.createDiv('owla-revision');
+   const field=form.createEl('textarea',{attr:{rows:'2','aria-label':'What to change in this edit',placeholder:'What should be different?'}});
+   field.value=this.revisionDrafts.get(batch)??'';
+   field.oninput=()=>this.revisionDrafts.set(batch,field.value);
+   const actions=form.createDiv('owla-message-actions');
+   const send=actions.createEl('button',{text:'Ask for new version',cls:'mod-cta',attr:{type:'button'}}),cancel=actions.createEl('button',{text:'Cancel',attr:{type:'button'}});
+   const submit=()=>{if(field.value.trim())void this.reviseEdit(batch,field.value);else field.focus();};
+   const close=()=>{this.revisionDrafts.delete(batch);form.remove();button.setAttribute('aria-expanded','false');button.focus();};
+   send.onclick=submit;cancel.onclick=close;
+   field.onkeydown=event=>{
+    if(event.isComposing)return;
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
+    else if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();submit();}
+   };
+   if(focus)field.focus();
+  };
+  button.onclick=()=>{
+   const open=card.querySelector<HTMLTextAreaElement>('.owla-revision textarea');
+   if(open){open.focus();return;}
+   const blocker=this.revisionBlocker();
+   if(blocker){new Notice(blocker);return;}
+   this.revisionDrafts.set(batch,'');show(true);
+  };
+  if(this.revisionDrafts.has(batch))show(false);
+ }
  /** Accept or decline every pending note edit in order, stopping at the first one that fails. */
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
@@ -4738,7 +4823,9 @@ export class ButlerView extends ItemView {
    if(batch.deferred&&!edit.create&&this.butler.addsActiveContent(edit))card.createEl('p',{text:'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
-   const {accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
+   const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
+   // Drawings, canvases, bases and downloaded images cannot be described to the assistant as text.
+   if(diff&&!batch.images?.length)this.revisionControls(card,row,batch);
    this.summarizeEdit(card,batch,diff);
    accept.disabled = decline.disabled = this.decidingAll;
    const decide = async (keep:boolean) => {
@@ -5123,8 +5210,9 @@ export class ButlerView extends ItemView {
   if(!results)throw Error('Could not check the vault and no previous upkeep report is available. Try again.');
   return untrustedToolText((fresh?'':'The scan failed. These results may be out of date.\n')+upkeepReport(results));
  }
- /** `openPaths` names the files that were open when a queued message was written; otherwise the files open now go along. */
- async send(request?:string,replacement?:ReplacementDraft,openPaths?:readonly string[]){
+ /** `openPaths` names the files that were open when a queued message was written; otherwise the files open now go along.
+  * `revision` describes the waiting edit this message changes; the composer's draft and attachments then stay where they are. */
+ async send(request?:string,replacement?:ReplacementDraft,openPaths?:readonly string[],revision=''){
  if (this.activeQuestionCard) {
   new Notice('Answer or dismiss the questions first.');
   return;
@@ -5135,10 +5223,10 @@ export class ButlerView extends ItemView {
  }
  if(this.controller&&!this.converting&&request===undefined&&!replacement){this.queueDraft();return;}
  if(this.controller||this.converting)return;let turnStartedAt=Date.now();const replacing=replacement??(request===undefined?this.pendingEdit:undefined);if(request!==undefined)this.setMessageEdit(undefined);const draftText=request??this.composer.value;const typed=draftText.trim()?draftText:(this.images.length?'Transcribe the attached image into Obsidian Markdown and LaTeX.':this.pdfs.length||this.notes.size||this.folders.size?'Summarise the attached files and cite their filenames.':'');if(!typed)return;
- const requestedUpkeep=isUpkeepRequest(typed);
+ const requestedUpkeep=!revision&&isUpkeepRequest(typed);
  if(requestedUpkeep&&!this.butler.prefs.vaultUpkeep){new Notice(UPKEEP_DISABLED);return;}
  // The chat shows a slash command as typed; the model reads its prepared request.
- const prompt=expandSlashPrompts(typed,this.butler.slashCommands.all());
+ const prompt=revision?typed:expandSlashPrompts(typed,this.butler.slashCommands.all());
  this.clearNoteSuggestions();
  const autoProvider=this.butler.prefs.automaticProvider;
  let autoOffers:ProviderOffer[]=[];
@@ -5167,7 +5255,7 @@ export class ButlerView extends ItemView {
  let toolQueue:Promise<unknown>=Promise.resolve();
  const toolGuard=new ToolGuard();
  // Edit and resend also sends what the user attached while editing; Retry replays the turn as it was.
- const replayTurn=replacing?.turn,editing=!!replayTurn&&request===undefined,fresh=!replayTurn||editing,live=openPaths?this.butler.capture(openPaths):this.butler.capture(),includeOpen=(path:string)=>openPaths?openPaths.includes(path):!this.leftOutFiles.has(path),captured=live&&includeOpen(live.path)?live:null,pdfs:DocumentAttachment[]=fresh?[...this.pdfs]:[],images:Attachment[]=[...(replayTurn?.images??[]).map((url,index)=>({name:'Image '+(index+1),url})),...(fresh?this.images:[])],selected:SelectionItem[]=fresh?[...this.selections]:[],notes=fresh?[...this.notes]:[],folders=fresh?[...this.folders]:[],epoch=this.attachmentEpoch;
+ const replayTurn=replacing?.turn,editing=!!replayTurn&&request===undefined,fresh=!revision&&(!replayTurn||editing),live=openPaths?this.butler.capture(openPaths):this.butler.capture(),includeOpen=(path:string)=>openPaths?openPaths.includes(path):!this.leftOutFiles.has(path),captured=live&&includeOpen(live.path)?live:null,pdfs:DocumentAttachment[]=fresh?[...this.pdfs]:[],images:Attachment[]=[...(replayTurn?.images??[]).map((url,index)=>({name:'Image '+(index+1),url})),...(fresh?this.images:[])],selected:SelectionItem[]=fresh?[...this.selections]:[],notes=fresh?[...this.notes]:[],folders=fresh?[...this.folders]:[],epoch=this.attachmentEpoch;
  // A file that was open when a queued message was written and is not the current one any more goes along as an attached note.
  if(openPaths?.length){const visual=this.activeVisual(captured?.path,includeOpen)?.path;for(const path of openPaths)if(path!==captured?.path&&path!==visual&&!notes.includes(path)&&this.butler.allowedEditable(path)&&this.app.vault.getAbstractFileByPath(path) instanceof TFile)notes.push(path);}
  const sourcePath=captured?.path??this.app.workspace.getActiveFile()?.path??'';
@@ -5180,7 +5268,7 @@ export class ButlerView extends ItemView {
  const keptAttachments=replayTurn?.context?replacing?.row.querySelector('.owla-sent-attachments')?.cloneNode(true) as HTMLElement|undefined:undefined;
  const editedFirst=!!replacing&&!replacement&&replacing.row===this.feed.querySelector('.owla-user');
  if(replacing){const removedHistory=this.removeMessagesFrom(replacing.row);this.history=truncateHistoryForEdit(this.history,removedHistory);if(this.pendingEdit===replacing)this.setMessageEdit(undefined);}
- if(request===undefined||(!replacement&&this.composer.value===draftText))this.composer.value='';this.closeSlash();this.closeMention();this.resizeComposer();
+ if(request===undefined||(!replacement&&!revision&&this.composer.value===draftText))this.composer.value='';this.closeSlash();this.closeMention();this.resizeComposer();
  if(fresh){this.images=[];this.pdfs=[];this.selections=[];this.notes.clear();this.folders.clear();}this.renderAttachments();
  const userEntry:ChatMessage={role:'user',content:prompt,...(typed!==prompt?{display:typed}:{}),...(images.length?{images:images.map(image=>image.url)}:{})};
  const refs:AttachmentRef[]=[
@@ -5375,6 +5463,7 @@ const settleReply=async(markdown:string)=>{
  const continuation=upkeepChat&&!requestedUpkeep?this.upkeepContinuation():'';
  context+=reportBlock+continuation;
  const attachedStart=context.length;
+ context+=revision;
  for(const selection of selected){
   context+=selectionContextBlock(selection);
   this.addVaultSource('Selection: '+selection.path,selection.path,...(selection.pdf?['#page='+selection.pdf.page]:[]));
@@ -5432,7 +5521,7 @@ const settleReply=async(markdown:string)=>{
   attachments:routingAttachments,
   activeNoteText:captured?.text,
   noteContextChars:noteContextText.length,
-  additionalContextChars:reportBlock.length+continuation.length+replayContext.length,
+  additionalContextChars:reportBlock.length+continuation.length+revision.length+replayContext.length,
   selections:selected,
   recentMessages:replay.messages,
   previousImages:inputImages.length-images.length,
@@ -5976,7 +6065,9 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   this.restoreDraft(draft);
   if(replacing&&sentRow.isConnected)this.setMessageEdit({row:sentRow,turn:replayTurn});
  };
- if(this.canRestoreDraft()){restoreTurn();
+ // What was typed under "Change…" returns to that field with the edit.
+ if(revision)this.status.setText(signal.aborted||explained?'':message);
+ else if(this.canRestoreDraft()){restoreTurn();
  this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}restoreTurn();restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.cancelActiveQuestionCard(false);this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;cancelReveal();clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}

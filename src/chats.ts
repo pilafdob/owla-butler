@@ -148,7 +148,7 @@ function forgetChat(path:string){forgetText(path);chatIndex.delete(path);}
 /** `replace` makes room for a chat just written. A chat that was only read never pushes others out, or going through a long history would keep nothing. */
 function cacheChat(path:string,{mtimeMs,size}:FileStamp,chat:SavedChat,replace=false){
  forgetText(path);
- const {messages:_messages,...entry}=chat;
+ const entry:ChatEntry={version:chat.version,id:chat.id,title:chat.title,lastMessageAt:chat.lastMessageAt,created:chat.created,updated:chat.updated,truncated:chat.truncated,autoSaved:chat.autoSaved};
  chatIndex.set(path,{mtimeMs,size,entry});
  while(replace&&chatCache.size&&cachedBytes+size>MAX_CACHED_BYTES)forgetText(chatCache.keys().next().value as string);
  if(cachedBytes+size>MAX_CACHED_BYTES)return;

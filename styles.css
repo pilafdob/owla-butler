@@ -986,6 +986,11 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-bulk-count { flex: 1 1 auto; min-width: 0; }
 .owla-bulk-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
 
+/* "Change…" under a waiting edit. */
+.owla-revision { margin-top: 10px; }
+.owla-revision textarea { display: block; width: 100%; min-height: 0; max-height: 9em; padding: 6px 8px; resize: none; field-sizing: content; font-size: var(--font-ui-small); line-height: 1.4; }
+.owla-edit-card .owla-revision .owla-message-actions { margin-top: 6px; }
+
 /* Edit cards. */
 .owla-edit-path { overflow-wrap: anywhere; }
 :is(.owla-root, .owla-mini) .owla-message-actions button.owla-organization-undo { height: 28px; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-smaller); }
