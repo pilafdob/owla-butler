@@ -28,6 +28,10 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Screen readers** read a reply once, when it is finished. Before, they could start again from the first word with every streamed word. OWLA now also announces waiting changes, their outcome and failed replies. Tried with Orca on Linux, not with VoiceOver or NVDA.
 - **Quick Actions by keyboard:** a Quick Action started from the keyboard puts the focus in its window and returns it to the note on closing. The new command **Go to quick action window** reaches a window opened with the mouse.
 - **Diffs without colour:** removed and added lines have − and + signs in **View diff** and the split diff, and added words on review cards are underlined.
+- **Renaming a note while "Change…" runs** no longer loses the waiting edit. It follows the note, whether or not a new version comes.
+- **Notes with Windows line endings in reading view:** the assistant can again propose changes that span several lines. Before, it got the note with other line endings than in the editor, and such an edit failed with "The original passage was not found".
+- **Undo and Decline never change a line OWLA did not edit.** If you had typed in the edited line and the note held an identical passage elsewhere, that other passage was changed back. OWLA now says that the edit can't be undone.
+- **"Change…" on a note that starts with an empty line** no longer leaves out the first character of the edit when it asks for a new version.
 
 ### Since 5.0.0-dev.5
 

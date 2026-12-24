@@ -1891,8 +1891,12 @@ function baseReport(problems:string[],check:{errors:string[];views:string[];view
 }
 /** Whether a file still holds the expected content. An open canvas is read from its view, which spaces the same canvas differently than another program may have saved it. */
 const sameFileContent=(path:string,current:string,expected:string)=>current===expected||path.toLowerCase().endsWith('.canvas')&&sameCanvas(current,expected);
-/** The text of an open note. The editor behind a reading view is hidden and can hold an older version. */
-const openNoteText=(view:MarkdownView)=>view.getMode()==='preview'?view.getViewData():view.editor.getValue();
+/** The text of an open note. The editor behind a reading view is hidden and can hold an older version; the reading view itself has the line endings of the file. */
+function openNoteText(view:MarkdownView){
+ if(view.getMode()!=='preview')return view.editor.getValue();
+ const text=view.getViewData();
+ return isExcalidrawNote(text)?text:noteText(text);
+}
 /** Characters of the active note sent with a message; the rest is read with read_note. */
 const ACTIVE_NOTE_CHARS=20_000;
 /** The active note for the message context. A long note says how to continue and lists its headings, so the model never edits blind. */
@@ -3370,6 +3374,12 @@ export class ButlerView extends ItemView {
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
   this.renameRead(path,oldPath);
   if(this.controller){this.replyRenames.push([path,oldPath]);this.renameStaged(path,oldPath);}
+  const revised=this.revisedEdit,moved=revised?renamed(revised.edit.path):null;
+  // A new note does not exist yet, so only the folder it goes into can move.
+  if(revised&&moved!==null&&!(revised.edit.create&&revised.edit.path===oldPath)){
+   revised.edit={...revised.edit,path:moved};
+   this.followRenamedEdit(revised,revised);
+  }
   // Files attached to the next message, or to the waiting one, are sent by path.
   const follow=(from:string)=>renamed(from)??from;
   const selections=(items:SelectionItem[])=>items.map(item=>({...item,path:follow(item.path)}));
@@ -4663,6 +4673,8 @@ export class ButlerView extends ItemView {
  }
  /** Set while a waiting edit is replaced: a queued message stays behind it, as it would behind the review. */
  private revising=false;
+ /** That edit. It is not pending meanwhile, so a rename of its note is followed here. */
+ private revisedEdit:EditBatch|null=null;
  /** What the user typed under "Change…", per edit; an entry keeps that field open when the cards are rebuilt. */
  private readonly revisionDrafts=new WeakMap<EditBatch,string>();
  private revisionBlocker(){
@@ -4684,15 +4696,16 @@ export class ButlerView extends ItemView {
    // A held edit is not in the note, so nothing below would notice that the note changed under it.
    if(batch.deferred&&!edit.create&&await this.butler.currentText(edit.path)!==edit.before){new Notice('The note changed after this edit was proposed. Decline it and ask again.');return;}
    if(!await this.decideEdit(batch,false))return;
+   this.revisedEdit=batch;
    // Whatever happens to the message, the edit must not get lost.
    await this.send(request,undefined,undefined,revisionContext(edit)).catch(error=>new Notice(friendlyError(error)));
    // Another chat was opened meanwhile: the edit stays declined.
    if(epoch!==this.attachmentEpoch&&!this.closing)return;
-   const replaced=this.butler.pendingEdits.some(item=>item.edit.path===edit.path||!!edit.create&&!!item.edit.create);
+   const replaced=this.butler.pendingEdits.some(item=>item.edit.path===batch.edit.path||!!edit.create&&!!item.edit.create);
    if(replaced){this.revisionDrafts.delete(batch);this.editCards.get(batch)?.('Replaced by a newer version',undefined,{state:'declined'});}
    else await this.returnEdit(batch);
   }catch(error){new Notice(friendlyError(error));}
-  finally{this.revising=false;this.renderPendingEdits();}
+  finally{this.revising=false;this.revisedEdit=null;this.renderPendingEdits();}
  }
  /** Puts an edit back up for review after no new version came. */
  private async returnEdit(batch:EditBatch){
