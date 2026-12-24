@@ -160,6 +160,21 @@ test('failures and thin answers switch to another preset for the rest of the cha
  }
 });
 
+test('a thin reply is kept when the stronger model fails',async()=>{
+ for(const reconnect of [false,true]){
+  const {view,send,butler,offers,outcomes,runs}=await chat(!reconnect);
+  offers.push(claude);
+  if(reconnect){let connects=0;butler.connect=async()=>{if(connects++)throw Error('offline');};}
+  outcomes.push("I'm not sure, but it is probably 1848.",...Array(6).fill(Error('refused')));
+  await send('Compare the causes of the 1848 revolutions in depth and argue which mattered most.');
+  assert.match(view.history.at(-1).content,/probably 1848/);
+  const [first]=runs;
+  assert.equal(view.lastAutomaticRoute.model+' '+view.lastAutomaticRoute.effort,first);
+  const recorded=Object.values((butler.routingHistory as any).codex?.[first.split(' ')[0]]??(butler.routingHistory as any).claude?.[first.split(' ')[0]]??{}) as {success:number;fail:number}[];
+  assert.deepEqual(recorded.map(({success,fail})=>[success,fail]),[[0,1]]);
+ }
+});
+
 test('single-provider Auto retries locally and manual choices leave the sticky model alone',async()=>{
  const {send,view,butler,runs,outcomes}=await chat(false);
  outcomes.push(Error('refused'));

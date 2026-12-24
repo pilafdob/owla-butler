@@ -8,7 +8,7 @@ import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,commonChange,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
-import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
+import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,toolErrorText,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
@@ -5150,7 +5150,7 @@ export class ButlerView extends ItemView {
  };
  const failTool=(block:ToolCallBlock,error:unknown)=>{
   block.details.open=false;
-  block.content.createDiv({text:'Failed: '+friendlyError(error),cls:'owla-tool-output'});
+  block.content.createDiv({text:'Failed: '+toolErrorText(error),cls:'owla-tool-output'});
  };
  /** Collapses the live activity, keeps plain notes, and groups tool calls by name. */
  const finalizeActivity=(thoughtMs:number)=>{
@@ -5527,6 +5527,28 @@ const settleReply=async(markdown:string)=>{
  let toolsUsed=false;
  let turnStartMs=Date.now();
  const isAutoTurn=choosesProvider||(automatic&&!override);
+ // A short but complete reply is kept while a stronger model tries, and shown when that attempt fails.
+ let thin:{result:ProviderRunResult;provider:ProviderId;route:NonNullable<typeof route>;upkeepRoute:AutoRoute|undefined}|undefined;
+ let thinKept=false;
+ const keepThinReply=async()=>{
+  if(!thin?.result.text.trim()||signal.aborted||toolsUsed)return false;
+  if(thin.provider!==provider){
+   await releaseReply();
+   provider=thin.provider;bridge=this.butler.bridgeFor(provider);
+   releaseReply=bridge.hold();this.releaseReply=releaseReply;
+  }
+  ({result,route}=thin);thinKept=true;
+  if(upkeep)this.upkeepRoute=thin.upkeepRoute;
+  if(choosesProvider)this.butler.autoProvider=provider;
+  this.automaticLabel.setText('Auto · '+(choosesProvider?this.butler.providerName(provider)+' · ':'')+route.model+' · '+route.effort);
+  this.lastAutomaticRoute=route;
+  cancelReveal();
+  text='';firstTextAt=null;
+  this.previews.clear();
+  stream.empty();
+  activity.createDiv({text:'The stronger model failed · keeping the first reply from '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
+  return true;
+ };
  while(true){
   const chatInstructions=prefixToolNames(baseInstructions,provider),attemptReferences=prefixToolNames(turnReferences.join('\n'),provider);
   const attemptInstructions=chatInstructions+(attemptReferences?'\n'+attemptReferences:'');
@@ -5606,6 +5628,7 @@ const settleReply=async(markdown:string)=>{
      :await this.pickRetryRoute({provider,route:route,choosesProvider,offers:autoOffers,task:autoTask,candidates:autoCandidates,home:autoHome,needsImage:needsImg,estimatedTokens:routingContext.estimatedTokens,context:routingContext,failed:failedRoutes,specs,signal});
     if(escalated){
      qualityEscalations++;
+     thin??={result,provider,route,upkeepRoute:this.upkeepRoute};
      if(escalated.provider!==provider){
       await releaseReply();
       const previous=this.butler.providerName(provider);
@@ -5628,7 +5651,7 @@ const settleReply=async(markdown:string)=>{
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
      if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
-     catch{signal.throwIfAborted();break;}
+     catch{signal.throwIfAborted();await keepThinReply();break;}
      signal.throwIfAborted();
      continue;
     }
@@ -5664,7 +5687,10 @@ const settleReply=async(markdown:string)=>{
    if(retryable){
     next=await this.pickRetryRoute({provider,route:route,choosesProvider,offers:autoOffers,task:autoTask,candidates:autoCandidates,home:autoHome,needsImage:!!(inputImages.length||this.pdfAttachments.size||visual.needsImage||pdfSelectionImages.length),estimatedTokens:routingContext.estimatedTokens,context:routingContext,failed:failedRoutes,specs,signal});
    }
-   if(!next)throw error;
+   if(!next){
+    if(nothingUsable&&await keepThinReply())break;
+    throw error;
+   }
    autoAttempts++;
    if(next.provider!==provider){
     await releaseReply();
@@ -5688,13 +5714,16 @@ const settleReply=async(markdown:string)=>{
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
    if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
-   catch{signal.throwIfAborted();throw error;}
+   catch{signal.throwIfAborted();if(await keepThinReply())break;throw error;}
    signal.throwIfAborted();
   }
  }
+ if(!result)throw Error('The provider returned no reply.');
+ const webSources=result.sources;
  this.previews.clear();
  const turnLatencyMs=Math.max(0,Date.now()-turnStartMs);
- if(isAutoTurn){
+ // A kept thin reply was already recorded against its model.
+ if(isAutoTurn&&!thinKept){
   const outcomeKind=autoTask?.kind??heuristicTaskClass(prompt,routingContext,true)?.kind??'lookup';
   this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{
    provider,
@@ -5798,7 +5827,7 @@ const settleReply=async(markdown:string)=>{
  disclosure.open=false;
  summary.setText('Sources & activity');
  for(const source of this.turnSources)this.renderTurnSource(disclosure,source);
- for(const source of result.sources)disclosure.createEl('a',{text:source.title,attr:{href:source.url,target:'_blank',rel:'noopener noreferrer'}});
+ for(const source of webSources)disclosure.createEl('a',{text:source.title,attr:{href:source.url,target:'_blank',rel:'noopener noreferrer'}});
  if(isAutoTurn&&this.butler.prefs.showRoutingDetails){
   const latestDecision=getRoutingDecisions().at(-1);
   if(latestDecision)renderRoutingDetails(disclosure,latestDecision,true);
@@ -5807,7 +5836,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session&&!thinKept?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}
@@ -5818,7 +5847,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   actions.createEl('button',{text:captured.start===captured.end?'Insert at cursor…':'Replace selection…'}).onclick =
    () => void this.applyReplyAction(() => insertion(captured.path,captured.text,text,captured.start,captured.end),changes,assistantEntry);
   actions.createEl('button',{text:'Append to note…'}).onclick =
-   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append Codex response',this.butler.prefs.excludedFolders),changes,assistantEntry);
+   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append reply',this.butler.prefs.excludedFolders),changes,assistantEntry);
  }
  this.status.setText('');
  if(switched)this.switchNotice(content,switched);

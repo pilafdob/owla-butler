@@ -209,8 +209,9 @@ export function currentModels(provider:ProviderId,models:ProviderModel[],limit=p
    for(const model of list){
     // Hermes ids carry a `provider:` prefix (`nous:anthropic/claude-sonnet-5`);
     // strip it so both namespaced and bare forms of one model dedupe together.
-    const colon=model.id.indexOf(':');
-    const raw=colon>0?model.id.slice(colon+1):model.id;
+    // A colon after a slash belongs to the name (`openrouter/qwen/qwen3-coder:free`).
+    const prefix=/^[^/:]+:/.exec(model.id)?.[0]??'';
+    const raw=model.id.slice(prefix.length);
     const key=raw.split('/').slice(1).join('/')||raw;
     const current=seen.get(key);
     if(!current){seen.set(key,model);continue;}
