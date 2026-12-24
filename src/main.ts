@@ -10,7 +10,7 @@ import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,commonChange,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
 import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,toolErrorText,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
-import {HermesBridge,findHermesExecutable} from './hermes';
+import {HermesBridge,clearHermesCredentialCopies,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
@@ -455,7 +455,9 @@ export default class Butler extends Plugin {
     this.recordWelcomeVersion();
     this.flushWelcome();
    }
-   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();this.scheduleUpkeep();});
+   this.last=this.app.workspace.getActiveViewOfType(MarkdownView);this.syncSplitDiff();void this.sweepExportCopies();this.scheduleUpkeep();
+   // Left by an older version, or by a quit right after disconnecting.
+   void this.clearHermesCopies();});
  }
  /** Deletes the PDF-export copies a crashed or quit session left behind, only while their text is exactly what OWLA wrote. */
  async sweepExportCopies(){
@@ -707,6 +709,7 @@ export default class Butler extends Plugin {
    if(provider==='siri')this.prefs.siriFallback=false;
    if(this.prefs.provider===provider)this.prefs.provider=this.availableProviders().find(id=>this.isProviderEnabled(id)&&this.isProviderConnected(id))??this.availableProviders().find(id=>this.isProviderEnabled(id))!;
    if(this.autoProvider===provider)this.autoProvider=null;
+   if(provider==='hermes')void this.clearHermesCopies();
   }
   this.setFallbacks(this.prefs.fallbacks);
   clearRoutingCache();
@@ -820,6 +823,8 @@ export default class Butler extends Plugin {
    this.view?.refreshModel();
    await release?.();
    this.refreshConnection();
+   // A first connection that failed has already written the private copy.
+   if(provider==='hermes')void this.clearHermesCopies();
   }
  }
  async signInToCodex(){
@@ -840,6 +845,26 @@ export default class Butler extends Plugin {
    );
   }finally{await release();}
  }
+ /**
+  * Deletes OWLA's own copies of the Hermes sign-ins while Hermes is
+  * disconnected or switched off. Connecting makes them again. The user's own
+  * Hermes folder is never changed.
+  */
+ async clearHermesCopies():Promise<void>{
+  const unused=()=>!(this.isProviderEnabled('hermes')&&this.isProviderConnected('hermes'))&&!this.hermesBridge.inUse;
+  if(!unused())return;
+  const storage=this.vaultStorage();
+  // Chat, Smart Assist, and the folder that 3.6.0 shared between vaults.
+  const homes=[join(storage,'hermes-private'),join(storage,'smart-assist','hermes-private'),join(this.prefs.storageRoot||DEFAULT_STORAGE,'Hermes Private')];
+  const clear=()=>clearHermesCredentialCopies({homes,executable:this.prefs.hermesExecutable,unused,closed:this.hermesBridge.closed});
+  try{
+   await clear();
+   // A Smart Assist request that was already starting can have written its copy since.
+   await this.assist.idle;
+   const left=await clear();
+   if(left.length)new Notice('OWLA could not delete its copy of your Hermes sign-in. Close Obsidian and delete '+left.join(', ')+'.',0);
+  }catch(error){new Notice('OWLA could not delete its copy of your Hermes sign-in: '+friendlyError(error),0);}
+ }
  async disconnectProvider(provider:ProviderId=this.activeProvider){
   if(this.view?.isBusy())throw Error('Stop the current reply first.');
   this.prefs[`${provider}Connected`]=false;
@@ -851,6 +876,7 @@ export default class Butler extends Plugin {
   this.forgetOffer(provider);
   this.bridgeFor(provider).accountType=undefined;
   this.bridgeFor(provider).disconnect();
+  if(provider==='hermes')void this.clearHermesCopies();
   if(this.autoProvider===provider)this.autoProvider=null;
   if(this.fallbackProvider===provider)this.fallbackProvider=null;
   if(wasActive||this.prefs.provider===provider){
