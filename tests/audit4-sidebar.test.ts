@@ -201,5 +201,6 @@ test('a history full of kept chats is reported once per chat and saves again aft
  assert.equal(notices.length,1);assert.match(notices[0],/not being saved.*Delete one in Chat history/);
  assert.equal(store.list().length,20);assert.equal(view.currentChatId,null);
  store.remove(kept[0].id);view.autoSaveCurrentChat(false);
- assert.equal(notices.length,1);assert.ok(store.list().some(chat=>chat.id===view.currentChatId));
+ assert.ok(store.list().some(chat=>chat.id===view.currentChatId));
+ assert.deepEqual(notices.slice(1),['You have 20 saved chats. The next new chat deletes this one. Rename it to keep it.']);
 });

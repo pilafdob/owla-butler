@@ -59,7 +59,7 @@ import {sanitizeRenderedReply} from './render-sanitize';
 import {registerReplyGuard,renderInert} from './render-inert';
 import {ImageSearchSession,MAX_IMAGE_BYTES,attributionLine,embedMarkdown,safeImageFileName,validateDownload,type ImageResult} from './image-search';
 import {httpsGet,imageSearchFetch,IMAGE_ACCEPT} from './image-fetch';
-import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,ReplySilence,isNearBottom,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,firstChatRequest,suggestedChatTitle,autoChatTitle,filterSavedChats,groupChatsByDate,mentionQueryAt,mentionMatches,chatRowDate,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type MentionMatch,type ChatSummary} from './chat-ui';
 import {CARD_STATE_LABEL,cardState,wordCountLabel,wordDiff,type CardState,type WordDiff} from './change-cards';
 import {applyCanvasOperations,canvasForPicture,canvasProblems,parseCanvas,serializeCanvas,summarizeCanvas} from './canvas';
 import {baseProblems,parseBase,summarizeBase} from './bases';
@@ -2774,7 +2774,7 @@ export class ButlerView extends ItemView {
      this.setChatTitle(currentId,newTitle);
      new Notice(existing?.title===newTitle?'Chat saved locally. Attachments are saved as references only.':'Chat renamed locally.');
     }else{
-     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();
+     this.currentChatId=this.chatStore().save(newTitle,this.history,this.lastMessageAt).id;this.butler.cleanupChats?.();this.warnNextDropped();
      new Notice('Chat saved locally. Attachments are saved as references only.');
     }
     this.savedThrough=this.history.at(-1);
@@ -2844,12 +2844,19 @@ export class ButlerView extends ItemView {
    }catch{/* The chat keeps its first-message title. */}
   });
  }
+ /** With all 20 places taken, names the chat the next new one replaces, while it can still be kept. */
+ private warnNextDropped(){
+  const next=this.chatStore().nextDropped();
+  // With 19 kept chats it is the open one, whose title can still change.
+  if(next)new Notice('You have 20 saved chats. The next new chat deletes '+(next.id===this.currentChatId?'this one':'“'+next.title+'”')+'. Rename it to keep it.',10_000);
+ }
  /** Saves the current conversation under its automatic title, creating or updating its chat. */
  private autoSaveCurrentChat(editedFirst:boolean){
   if(!this.butler.prefs.keepChatHistory)return;
   try{
    const result=this.chatStore().saveAuto(autoChatTitle(this.history),this.history,this.currentChatId,editedFirst,this.lastMessageAt);
    this.currentChatId=result.chat.id;this.savedThrough=this.history.at(-1);this.butler.cleanupChats?.();
+   if(result.isNew)this.warnNextDropped();
    if(result.chat.autoSaved&&(result.isNew||editedFirst))this.suggestChatTitle(result.chat.id);
   }catch(error){
    if(error instanceof ChatHistoryFullError){if(this.historyFullShown)return;this.historyFullShown=true;}
@@ -5258,7 +5265,7 @@ export class ButlerView extends ItemView {
   summary.setText('Sources & activity');
   disclosure.open=false;
  };
- this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();this.replyRenames=[];if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0)),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
+ this.controller=new AbortController();let releaseReply=bridge.hold();this.releaseReply=releaseReply;this.clearWarmup();const signal=this.controller.signal;this.setSendBusy(true);this.refreshMessageActions();this.scrollToLatest(false);this.refreshModel();this.renderConnection();this.turnSources.clear();this.sourceLinks.clear();this.pictureCache.clear();this.snapshots.clear();this.replyRenames=[];if(captured)this.snapshots.set(captured.path,captured.text);let text='',pendingText='';const streamStartedAt=Date.now(),silence=new ReplySilence(),updateStreamStatus=()=>streamStatusText.setText(formatElapsedLabel(Date.now()-streamStartedAt,text.length>0,silence.ms())),streamStatusTimer=nodeInterval(updateStreamStatus,1000);const stream=content.createSpan('owla-stream-text');// Each streamed chunk is its own span so it can come into focus; settled chunks merge back into plain text.
 const appendStream=(chunk:string)=>{const last=stream.lastElementChild;if(last&&!last.hasClass('is-new')){last.appendText(chunk);return;}const span=stream.createSpan({cls:'owla-stream-chunk is-new',text:chunk});let settled=false;const settle=()=>{if(settled)return;settled=true;span.removeClass('is-new');const prev=span.previousElementSibling;if(prev&&!prev.hasClass('is-new')&&span.parentElement){prev.appendText(span.textContent??'');span.remove();}};span.addEventListener('animationend',settle,{once:true});window.setTimeout(settle,700);};
 const win=content.ownerDocument?.defaultView;
 let frame:number|undefined,lastPaint=0,deadline=0,finish: (()=>void)|undefined;
@@ -5656,8 +5663,9 @@ const settleReply=async(markdown:string)=>{
     throw Error('The previous attachments exceed this model’s context window. Choose a model with a larger context window.');
    }
    const {images:attemptImages,context:attemptContext}=pdfSelectionAttempt(attemptModel,inputImages,pdfSelectionImageUrls,context,textOnlyTurnContext);
-   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,signal,onText:delta=>{text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
-    toolsUsed=true;
+   silence.sign();
+   result=await bridge.run({executable:this.butler.providerExecutable(provider),cwd:this.butler.providerSessionDirectory(provider),model:route.model,effort:this.butler.sessionAvailability.rejectsEffort(provider,route.model)?'':route.effort,instructions:attemptInstructions,text:history+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages,chat:upkeepChat?undefined:{token:liveChat?.provider===provider?liveChat.token:undefined,instructions:chatInstructions,text:(attemptReferences?'OWLA REFERENCE FOR THIS REQUEST:\n'+attemptReferences+'\n\n':'')+changedNotes+'REQUEST: '+prompt+'\n\n'+attemptContext,images:attemptImages.slice(Math.min(replayedImages,attemptImages.length))},tools:specs,web,signal,onText:delta=>{silence.sign();text+=delta;if(firstTextAt===null&&text.length>0)firstTextAt=Date.now();enqueue(delta);updateStreamStatus();},onActivity:message=>{silence.sign();if(!isNoiseActivity(message))activity.createDiv({text:message,cls:'owla-activity'});},tool:(name,args,callSignal)=>{
+    toolsUsed=true;silence.toolStarted();
     const operation=toolQueue.then(async()=>{
      if(signal.aborted||epoch!==this.attachmentEpoch)throw Error('Stopped.');
      if(callSignal?.aborted)throw Error('The provider cancelled this tool call.');
@@ -5688,7 +5696,7 @@ const settleReply=async(markdown:string)=>{
       throw error;
      }
     });
-    toolQueue=operation.catch(()=>{});
+    toolQueue=operation.catch(()=>{}).finally(()=>silence.toolEnded());
     return operation;
    }});
    // A follow-up can be a one-word clarification. Its length alone should

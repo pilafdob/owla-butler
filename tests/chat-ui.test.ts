@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {streamWordCount,anchoredScrollTop,formatElapsedLabel,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,suggestedChatTitle,titleMatchesChat,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
+import {streamWordCount,anchoredScrollTop,formatElapsedLabel,ReplySilence,SILENCE_NOTICE_MS,isNearBottom,shortenPath,splitDisplayPath,truncateHistoryForEdit,truncateHistoryForRetry,relativeChatDate,chatRowDate,groupChatsByDate,filterSavedChats,autoChatTitle,suggestedChatTitle,titleMatchesChat,mentionQueryAt,mentionMatches,groupToolCalls,toolSummaryLabel,cleanToolName,isNoiseActivity,thoughtSeconds,type ChatSummary} from '../src/chat-ui';
 
 test('elapsed labels switch from Thinking to Writing without rounding up',()=>{
  assert.equal(formatElapsedLabel(11_999,false),'Thinking · 11 s');
@@ -12,6 +12,19 @@ test('elapsed labels clamp invalid and negative durations',()=>{
  assert.equal(formatElapsedLabel(-100,false),'Thinking · 0 s');
  assert.equal(formatElapsedLabel(Number.NaN,true),'Writing · 0 s');
  assert.equal(formatElapsedLabel(Number.POSITIVE_INFINITY,false),'Thinking · 0 s');
+});
+
+test('the status line says when a reply has shown nothing new for a while',()=>{
+ assert.equal(formatElapsedLabel(179_000,false,SILENCE_NOTICE_MS-1),'Thinking · 179 s');
+ assert.equal(formatElapsedLabel(200_000,false,SILENCE_NOTICE_MS),'Thinking · 200 s · nothing new for 3 min');
+ assert.equal(formatElapsedLabel(400_000,true,299_000),'Writing · 400 s · nothing new for 4 min');
+ let now=0;const silence=new ReplySilence(()=>now);
+ now=200_000;assert.equal(silence.ms(),200_000);
+ silence.sign();assert.equal(silence.ms(),0);
+ // An open question card or a slow tool is OWLA's or the user's turn, not a silent provider.
+ silence.toolStarted();silence.toolStarted();now=900_000;assert.equal(silence.ms(),0);
+ silence.toolEnded();assert.equal(silence.ms(),0);
+ silence.toolEnded();now=960_000;assert.equal(silence.ms(),60_000);
 });
 
 test('stream hand-off keeps followers pinned to the bottom',()=>{

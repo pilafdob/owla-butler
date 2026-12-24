@@ -269,9 +269,24 @@ export function thoughtSeconds(startMs:number,firstTextAtMs:number|undefined,end
 }
 
 /** A stable, second-level label for the working state of a streamed reply. */
-export function formatElapsedLabel(elapsedMs:number,hasText:boolean):string{
+export function formatElapsedLabel(elapsedMs:number,hasText:boolean,silentMs=0):string{
  const seconds=Number.isFinite(elapsedMs)?Math.max(0,Math.floor(elapsedMs/1000)):0;
- return (hasText?'Writing':'Thinking')+' · '+seconds+' s';
+ return (hasText?'Writing':'Thinking')+' · '+seconds+' s'+(silentMs>=SILENCE_NOTICE_MS?' · nothing new for '+Math.floor(silentMs/60_000)+' min':'');
+}
+
+/**
+ * How long a reply may show nothing new before its status line says so. Models
+ * can think for a minute or two without any output, so this is well above that.
+ */
+export const SILENCE_NOTICE_MS=3*60_000;
+/** Time since a reply last showed text, activity or a tool call. A running tool, such as an open question card, is not silence. */
+export class ReplySilence{
+ private last:number;private tools=0;
+ constructor(private readonly now:()=>number=Date.now){this.last=now();}
+ sign(){this.last=this.now();}
+ toolStarted(){this.tools++;}
+ toolEnded(){this.tools--;this.sign();}
+ ms(){return this.tools>0?0:this.now()-this.last;}
 }
 
 /** Whether the feed is close enough to its latest message to follow a stream. */
