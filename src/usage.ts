@@ -87,6 +87,16 @@ const CLAUDE_WINDOWS:Record<string,{label:string;mins:number|null}>={
  seven_day_opus:{label:'Weekly Opus window',mins:10080},
  seven_day_sonnet:{label:'Weekly Sonnet window',mins:10080},
 };
+/** Limits get_usage also lists that a Claude Code reply does not draw on: other Claude apps, and the optional paid extra usage. */
+const CLAUDE_OTHER_LIMITS=new Set(['extra_usage','seven_day_oauth_apps','seven_day_cowork','seven_day_omelette']);
+/** The meters one Claude model draws on: the weekly Opus window says nothing about Sonnet. */
+export function claudeModelUsage(usage:UsageSnapshot|null,model:string):UsageSnapshot|null{
+ if(!usage?.rateLimitsByLimitId)return usage;
+ return {...usage,rateLimitsByLimitId:Object.fromEntries(Object.entries(usage.rateLimitsByLimitId).filter(([id])=>{
+  const family=/^claude-seven_day_(opus|sonnet)$/.exec(id)?.[1];
+  return !family||model.toLowerCase().includes(family);
+ }))};
+}
 function claudeWindow(name:string,value:unknown):LimitWindow|null{
  const data=record(value);
  const utilization=typeof data.utilization==='number'&&Number.isFinite(data.utilization)?data.utilization:null;
@@ -104,6 +114,7 @@ export function decodeClaudeUsage(value:unknown):UsageSnapshot|null{
  const limits=record(record(value).rate_limits);
  const windows:Record<string,unknown>={};
  for(const [name,raw] of Object.entries(limits)){
+  if(CLAUDE_OTHER_LIMITS.has(name))continue;
   const data=record(raw);
   if(typeof data.utilization!=='number'||!Number.isFinite(data.utilization))continue;
   const resets=typeof data.resets_at==='string'?Date.parse(data.resets_at):NaN;

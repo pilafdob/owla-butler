@@ -7,6 +7,7 @@
  * streamed answer, the same usage snapshot.
  */
 
+import type { ReplyTokens } from './reply-tokens';
 import type { UsageSnapshot } from './usage';
 
 export type ProviderId = 'codex' | 'opencode' | 'claude' | 'hermes' | 'gemini' | 'siri';
@@ -60,6 +61,8 @@ export type ProviderRunOptions = {
   images: string[];
   tools: ToolSpec[];
   web: boolean;
+  /** What the user wrote in this chat. A web page may be opened only when its address stands here. */
+  typed?: string[];
   requireWeb?: boolean;
   /**
    * Set for a chat turn whose session may serve the follow-up. `text` and
@@ -82,7 +85,7 @@ export type ProviderRunOptions = {
   tool: (name: string, args: unknown, signal?: AbortSignal) => Promise<ToolOutput>;
 };
 
-export type ProviderRunResult = { text: string; sources: { url: string; title: string }[]; /** Continues this session on the next turn of the same chat. */ session?: string };
+export type ProviderRunResult = { text: string; sources: { url: string; title: string }[]; /** Continues this session on the next turn of the same chat. */ session?: string; /** Absent when the provider does not report them. */ tokens?: ReplyTokens; /** True when the turn continued the previous turn's session. */ continued?: boolean };
 
 /** Text that follows a tool call or a new message starts a new paragraph instead of continuing the last word. */
 export function nextParagraph(text: string, delta: string): string {

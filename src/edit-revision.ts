@@ -12,7 +12,8 @@ export function changedPassage({before,after}:Pick<Proposal,'before'|'after'>):{
  const shorter=Math.min(before.length,after.length);
  let start=0;
  while(start<shorter&&before[start]===after[start])start++;
- start=before.lastIndexOf('\n',start-1)+1;
+ // lastIndexOf reads a negative position as 0, which would skip a leading line break.
+ start=start?before.lastIndexOf('\n',start-1)+1:0;
  let end=0;
  while(end<shorter-start&&before[before.length-1-end]===after[after.length-1-end])end++;
  // Back to the end of a line, so both passages stop at the same line break.

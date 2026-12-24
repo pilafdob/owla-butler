@@ -20,6 +20,7 @@
 
 import {PROVIDER_IDS,type ProviderId,type ProviderModel} from './provider';
 import {LIMIT_ERROR} from './exhaustion';
+import {providerOutageKind} from './route-cooldowns';
 import type {UsageSnapshot} from './usage';
 import {record} from './validation';
 
@@ -194,6 +195,9 @@ export class SessionModelAvailability{
 
  recordFailure(provider:ProviderId,model:string,message:string):{refused:boolean;reason:string}{
   const classified=classifyOpencodeFailure(message);
+  // This memory outlives a restart, so the refusal must name a model or a plan. A missing CLI, a proxy's
+  // "403 Forbidden" or a catalogue that lacks the model for now says nothing lasting about it.
+  if(classified.kind==='unavailable'&&(!/\bmodels?\b|model_|\bplan\b|subscription|entitled/i.test(message)||providerOutageKind(message)||/^The selected \w+ model is unavailable\b/.test(message)))return {refused:false,reason:''};
   if(classified.scope==='model'&&(classified.kind==='region'||classified.kind==='unavailable'||classified.kind==='effort')){
    if(!sanitizeModelUnavailability([{provider,model,kind:classified.kind}]).length)return {refused:false,reason:''};
    const key=SessionModelAvailability.key(provider,model);

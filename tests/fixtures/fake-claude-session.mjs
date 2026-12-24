@@ -13,7 +13,7 @@ for await(const line of createInterface({input:process.stdin})){
   seen.push(text);
   if(text.includes('HANG'))continue;
   if(text.includes('CRASH')&&seen.length>1)process.exit(3);
-  send({type:'result',subtype:'success',is_error:false,result:JSON.stringify({pid:process.pid,seen})});
+  send({type:'result',subtype:'success',is_error:false,result:JSON.stringify({pid:process.pid,seen}),usage:{input_tokens:3,cache_creation_input_tokens:40,cache_read_input_tokens:seen.length*100,output_tokens:9}});
   if(text.includes('DIE'))setTimeout(()=>process.exit(0),20);
  }
 }
