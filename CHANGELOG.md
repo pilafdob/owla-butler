@@ -2,9 +2,7 @@
 
 ## 5.0.0
 
-A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. This entry is the detailed record of everything on `5.0.0-RC` compared with `main`, written from the code at RC commit `8a3ad64`. It is meant to be mined for marketing copy: every measured number is listed once, in "Measured figures", with its test conditions.
-
-**Placeholders for work still landing on the RC:** none known beyond what the Mac build thread adds next. Written against RC commit `f40da95`; the table's test count is from the earlier `8a3ad64`.
+A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
 ### Since 5.0.0-dev.4
 
@@ -94,7 +92,7 @@ Pull requests #63 to #68 on `5.0.0-RC`.
 - **Out of date** detection is faster; pending edits follow renamed notes and declining an edit to a deleted note works.
 - **Edit summaries.** A one-line Smart Assist summary below the buttons, grounded in the real before/after change; an answer that names things outside the change is dropped. It arrives below the buttons, so it never moves Accept and Decline.
 - **Risky edit warning.** Deterministic fixed rules, no model: empties the note, removes at least 400 characters and over 40%, removes or empties frontmatter or its properties, removes headings (renames excluded), removes links, rewrites the whole note (under 10% of lines kept in notes of 10 lines or more). At most four reasons per card. Skipped for Excalidraw.
-- **Live edit previews.** While a reply runs, proposed Markdown edits show as a preview in the editor (added and removed lines, staggered 60 ms), up to 200,000 characters. Nothing is written until you accept. One card per edit: the reply's row is hidden while the review card shows it.
+- **Live edit previews.** While a reply runs, proposed Markdown edits show as a preview in the editor (added and removed lines, staggered 60 ms), up to 200,000 characters. The preview writes nothing. When the reply ends, edits to existing notes are applied provisionally, and Decline restores the old text; new notes, images and edits reviewed together with moves or deletions are written only on Accept. One card per edit: the reply's row is hidden while the review card shows it.
 - **Editor diff alignment.** Added lines show as one even full-width block per change, aligned with the removed text; tables stay inside the block.
 - **Notes created by OWLA** drop an opening heading that only repeats the filename.
 - **Images in edits.** Image edits are deferred until accepted. After a restart, an image card whose download is gone cannot be accepted. Undo of an image edit marks the card undone even if the file cannot be trashed.
@@ -179,7 +177,7 @@ Pull requests #63 to #68 on `5.0.0-RC`.
 
 ### Privacy and docs
 
-- PRIVACY.md (effective 14 December 2026) and README now describe Smart Assist's separate requests, image search destinations, the welcome dialog and the Smart Assist Features tab. The note that "nothing is sent until you press Send" no longer holds because Smart Assist can make separate requests.
+- PRIVACY.md (effective 14 December 2026) and README now describe Smart Assist's separate requests, image search destinations, the welcome dialog and the Smart Assist Features tab. Smart Assist can make separate requests without **Send**.
 
 ### Measured figures
 
@@ -208,7 +206,7 @@ Do not use: the "morning freeze" (1 to 3 s, test artifact: the harness raised th
 
 ### Known limits
 
-- Everything above was checked in a throwaway vault on macOS with a simulated provider or Gemini, by screenshots and code review. Real Codex, OpenCode, Claude Code and Hermes tool turns, Windows behaviour (COM0 names, case folding, npm shims) and how native macOS menus and focus rings look on screen were not verified in this entry; TESTING.md holds the release checks.
+- The 5.0.0-dev sections were checked in a throwaway vault on macOS with a simulated provider or Gemini, by screenshots and code review. Real Codex, OpenCode, Claude Code and Hermes tool turns, Windows behaviour (COM0 names, case folding, npm shims) and how native macOS menus and focus rings look on screen were not verified in this entry; TESTING.md holds the release checks.
 - One reply can stage edits in about 20 notes at most (40-tool-call cap), and a failed reply drops the edits it staged (same on `main`).
 - Each reply keeps a copy of the open note for Insert at cursor and Append to note: with a 5 MB note open, +5 MB heap per reply (10 replies: +50 MB, freed on New chat; same on `main`).
 - The risky-edit check runs synchronously when a card is drawn: 44 ms for a 1 MB note, 224 to 277 ms for 5 MB.
