@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {autoEntries,autoFallbackRoute,calibrateTask,classifyInstructions,decodeTaskClass,nearestEffort,offeredEntries,pickRoute,remainingUsage,scoreEntries,type ProviderOffer,type TaskClass} from '../src/auto-route';
+import {autoEntries,autoFallbackRoute,canonicalModelKey,calibrateTask,classifyInstructions,decodeTaskClass,nearestEffort,offeredEntries,pickRoute,remainingUsage,scoreEntries,type ProviderOffer,type TaskClass} from '../src/auto-route';
 import {currentModels,modelProfile} from '../src/model-profiles';
 import {migrateSettings} from '../src/core';
 import type {ProviderModel} from '../src/provider';
@@ -836,4 +836,19 @@ test('rule 11 leaves short English and German imperative edit commands to the on
  assert.equal(heuristicTaskClass('lösch den letzten Absatz',noNote,false)?.kind,'lookup');
  // allowFallback=true still returns a TaskClass rather than null.
  assert.ok(heuristicTaskClass('lösch den letzten Absatz',openNote,true));
+});
+
+test('a nearly used plan does not send a simple question to its dearest model',()=>{
+ const [codex]=offers(5);
+ const simple=route(task(1,'lookup',false,'low'),[codex]);
+ assert.equal(simple?.model,route(task(1,'lookup',false,'low'),[offers(60)[0]])?.model);
+ assert.notEqual(simple?.model,'gpt-6-astra');
+});
+
+test('a colon inside a model name is a variant, not a source',()=>{
+ const list=['openrouter/qwen/qwen3-coder:free','openrouter/deepseek/deepseek-v4:free','openrouter/z-ai/glm-5:free'].map(id=>({...free(id,id),providerID:'openrouter'}));
+ assert.equal(currentModels('opencode',list).length,3);
+ const keys=['openrouter/qwen/qwen3-coder:free','openrouter/deepseek/deepseek-v4:free','ollama/llama4:8b','ollama/gemma4:8b'];
+ assert.equal(new Set(keys.map(canonicalModelKey)).size,4);
+ assert.equal(canonicalModelKey('openrouter/qwen/qwen3-coder:free'),canonicalModelKey('nous:qwen/qwen3-coder'));
 });

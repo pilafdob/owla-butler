@@ -1,5 +1,5 @@
 import {record,list} from './validation';
-import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,unlinkSync,statSync,lstatSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
+import {mkdirSync,writeFileSync,readdirSync,readFileSync,renameSync,rmSync,unlinkSync,statSync,lstatSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';
 import type {WordDiff} from './change-cards';
 import {filterSavedChats} from './chat-ui';
 import {CHAT_RETENTION_DAYS} from './core';
@@ -167,6 +167,8 @@ export class ChatStore{
   const target=join(this.folder(),chat.id+'.json'),temp=target+'.tmp';
   let created=false;
   try{
+   // A crash during an earlier save can leave its temporary file; it must not block every later save.
+   retryLocked(()=>rmSync(temp,{force:true}));
    writeFileSync(temp,serializeChat(chat),{mode:0o600,flag:'wx'});created=true;
    const stat=statSync(temp);
    retryLocked(()=>renameSync(temp,target));created=false;
@@ -182,6 +184,12 @@ export class ChatStore{
   let files:string[];
   try{if(!lstatSync(folder).isDirectory())return;files=readdirSync(folder);}catch{return;}
   for(const file of files){
+   // What an interrupted save left behind holds chat text too, and may have no chat file next to it.
+   if(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.json\.tmp$/.test(file)){
+    const path=join(folder,file);
+    try{if(lstatSync(path).mtimeMs<cutoff)rmSync(path,{force:true});}catch{/* Tried again at the next cleanup. */}
+    continue;
+   }
    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.json$/.test(file)||file===openId+'.json')continue;
    try{
     const path=join(folder,file),stat=lstatSync(path);
@@ -265,5 +273,5 @@ export class ChatStore{
  search(query:string):SavedChat[]{
   return filterSavedChats(this.list(),query);
  }
- remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
+ remove(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid saved chat.');const path=join(this.folder(),id+'.json');retryLocked(()=>rmSync(path+'.tmp',{force:true}));retryLocked(()=>unlinkSync(path));chatCache.delete(path);}
 }

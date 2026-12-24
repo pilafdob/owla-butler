@@ -26,6 +26,13 @@ export async function archiveParts(data:Uint8Array):Promise<Record<string,Uint8A
   else resolve(parts);
  }));
 }
+/** Empty columns written out before a cell; a stray cell further right names its own column instead. */
+const MAX_COLUMN_GAP = 50;
+/** Zero-based column of a cell reference such as C2, or -1 without one. */
+function columnIndex(reference:string):number {
+ const letters = /^[A-Z]+/.exec(reference)?.[0]??'';
+ return Array.from(letters).reduce((sum,letter)=>sum*26+letter.charCodeAt(0)-64,0)-1;
+}
 export function officeText(parts:Record<string,Uint8Array>,parse:(xml:string)=>Document):string {
  const names = Object.keys(parts).filter(name=>name.endsWith('.xml')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  const shared:string[] = [];
@@ -39,10 +46,20 @@ export function officeText(parts:Record<string,Uint8Array>,parse:(xml:string)=>D
   if (doc.querySelector('parsererror')) throw Error('The document contains invalid XML.');
   const paragraphs = Array.from(doc.getElementsByTagName('*')).filter(el=>['p','row'].includes(el.localName));
   const lines = paragraphs.map(p=>{
-   if (p.localName==='row') return Array.from(p.children).map(cell=>{
-    const value = cell.getElementsByTagName('v')[0]?.textContent??cell.textContent??'';
-    return cell.getAttribute('t')==='s' ? shared[Number(value)]??value : value;
-   }).join('\t');
+   if (p.localName==='row') {
+    const cells:string[] = [];
+    for (const cell of Array.from(p.children)) {
+     const raw = cell.getElementsByTagName('v')[0]?.textContent??cell.textContent??'';
+     const value = cell.getAttribute('t')==='s' ? shared[Number(raw)]??raw : raw;
+     // Excel leaves empty cells out of the file; the reference says which column this one is in.
+     const reference = cell.getAttribute('r')??'';
+     const gap = columnIndex(reference)-cells.length;
+     if (gap>MAX_COLUMN_GAP) {cells.push(reference+': '+value);continue;}
+     for (let i=0;i<gap;i++) cells.push('');
+     cells.push(value);
+    }
+    return cells.join('\t');
+   }
    if(name==='content.xml')return p.textContent??'';
    return Array.from(p.getElementsByTagName('*')).map(el=>el.localName==='t' ? el.textContent??'' : ['br','tab'].includes(el.localName)?' ':'').join('');
   });

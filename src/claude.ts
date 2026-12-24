@@ -24,7 +24,7 @@ import {mkdirSync,readFileSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
+import {nextParagraph,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
@@ -434,7 +434,7 @@ export class ClaudeBridge implements ProviderBridge{
   const sources=new Map<string,string>();
   // Bounded so a long turn with many searches cannot grow the map without limit.
   const addSource=(url:string,title:string)=>{if(sources.size<500||sources.has(url))sources.set(url,title.slice(0,200));};
-  let streamed='',lastAssistant='',stderr='',usedWeb=false;
+  let streamed='',lastAssistant='',stderr='',usedWeb=false,newMessage=false;
   this.exhaustion=null;
   try{
    const result=await new Promise<ProviderRunResult>((resolve,reject)=>{
@@ -507,7 +507,8 @@ export class ClaudeBridge implements ProviderBridge{
      }
      if(type==='stream_event'){
       const event=record(message.event),delta=record(event.delta);
-      if(message.parent_tool_use_id==null&&event.type==='content_block_delta'&&delta.type==='text_delta'&&typeof delta.text==='string'){streamed+=delta.text;options.onText(delta.text);}
+      if(message.parent_tool_use_id==null&&event.type==='content_block_delta'&&delta.type==='text_delta'&&typeof delta.text==='string'){const part=newMessage?nextParagraph(streamed,delta.text):delta.text;newMessage=false;streamed+=part;options.onText(part);}
+      else if(message.parent_tool_use_id==null&&event.type==='message_start')newMessage=true;
       return;
      }
      if(type==='assistant'){

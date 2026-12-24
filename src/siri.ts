@@ -22,6 +22,7 @@ import {afterOutput,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './c
 import {SYSTEM_CONTEXT_FALLBACK,startSystemContextProbe,systemContext} from './siri-context';
 import {LIMIT_ERROR,type ProviderExhaustion} from './exhaustion';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolSpec} from './provider';
+import {nextParagraph} from './provider';
 import type {UsageSnapshot} from './usage';
 import {record,list,redactErrorDetail} from './validation';
 
@@ -257,6 +258,8 @@ export class SiriBridge implements ProviderBridge{
   this.child=child;this.socket=socket;
   let stderr='';
   child.stderr.on('data',(chunk:Buffer|string)=>{stderr=(stderr+chunk.toString()).slice(-2000);});
+  // Without a listener a missing or blocked `fm` would surface as an uncaught error.
+  child.on('error',error=>{stderr=(stderr+'\n'+error.message).slice(-2000);if(this.child===child){this.child=null;this.models=[];this.setStatus(friendlySiriError(error));}});
   child.on('exit',()=>afterOutput(child,()=>{if(this.child===child){this.child=null;this.models=[];this.setStatus(stderr.trim()?friendlySiriError(stderr.trim()):'Siri AI stopped.');}}));
   try{
    let health:unknown;
@@ -312,10 +315,11 @@ export class SiriBridge implements ProviderBridge{
   const context=model.context??SYSTEM_CONTEXT_FALLBACK;
   const offered=chatTools(options.tools,model.id);
   const tools=offered.length?offered:undefined;
-  let answer='';
+  let answer='',newRound=false;
   try{
    for(let round=0;round<=MAX_TOOL_ROUNDS;round++){
-    const reader=new ChatStreamReader(delta=>{answer+=delta;options.onText(delta);});
+    newRound=round>0;
+    const reader=new ChatStreamReader(delta=>{const part=newRound?nextParagraph(answer,delta):delta;newRound=false;answer+=part;options.onText(part);});
     await this.http('POST','/v1/chat/completions',{model:model.id,stream:true,messages,...(tools?{tools}:{}),...(options.maxOutputTokens===undefined?{}:{max_completion_tokens:options.maxOutputTokens})},600_000,chunk=>reader.push(chunk),options.signal);
     reader.push('\n');
     const calls=[...reader.calls.values()].filter(call=>call.name);

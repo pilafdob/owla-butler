@@ -8,7 +8,7 @@ import {WelcomeModal} from './welcome-modal';
 import {diffLines} from 'diff';
 import {EditorView} from '@codemirror/view';
 import {ButlerSettings,DiffView,RoutingMode,DEFAULTS,CHAT_RETENTION_DAYS,readSettings,writeSettings,platformKey,disableAutomaticSelectionOutsideMac,allowedPath,isPathInside,clip,proposal,Proposal,EditBatch,revertRegion,withoutFilenameHeading,ProviderPrefs,stageProposal,assertFresh,commonChange,assertNoteTitle,insertion,stripFence,displayMarkdown,vaultStorageKey,editWarnings,foldPath,diffLineMap,sentCards,type DiffLine,type SentCard,EDITABLE_FILE,allowedEditablePath} from './core';
-import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,ToolSpec,findCodexExecutable} from './codex';
+import {CodexBridge,ToolOutput,ChatMessage as ProviderMessage,CodexModel,DEFAULT_STORAGE,replayHistory,friendlyError,toolErrorText,ToolSpec,findCodexExecutable} from './codex';
 import {OpencodeBridge,findOpencodeExecutable} from './opencode';
 import {HermesBridge,findHermesExecutable} from './hermes';
 import {GeminiBridge,findAgyExecutable} from './gemini';
@@ -1699,18 +1699,24 @@ export default class Butler extends Plugin {
 
  /** Pending edits follow their note (or its folder) when it is renamed or moved, so Decline still reverts the right file. */
  followPendingRename(path:string,oldPath:string){
-  let changed=false;
+  const moved:[EditBatch,EditBatch][]=[];
   const pending=this.pending.map(batch=>{
-   const from=batch.edit.path;
-   if(batch.edit.create||this.resolvingEdits.has(batch)||(from!==oldPath&&!from.startsWith(oldPath+'/')))return batch;
-   const to=path+from.slice(oldPath.length);
-   if(!this.allowedEditable(to))return batch;
-   changed=true;
-   return {...batch,edit:{...batch.edit,path:to}};
+   const {edit}=batch,to=renamedPath(edit.path,path,oldPath);
+   if(to===null||this.resolvingEdits.has(batch))return batch;
+   // A new note does not exist yet, so only the folder it goes into can move.
+   if(edit.create?edit.path===oldPath||!allowedEditablePath(to,this.prefs.excludedFolders):!this.allowedEditable(to))return batch;
+   const next={...batch,edit:{...edit,path:to}};
+   moved.push([batch,next]);
+   return next;
   });
-  if(!changed)return;
+  if(!moved.length)return;
   savePendingEdits(this.vaultStorage(),pending);
   this.pending=pending;
+  for(const [from,to] of moved){
+   const backup=this.editBackups.get(from.edit);
+   if(backup)this.editBackups.set(to.edit,backup);
+   this.view?.followRenamedEdit(from,to);
+  }
   this.view?.renderPendingEdits();
  }
 
@@ -1817,7 +1823,8 @@ function minimalReplacement(before:string,after:string){
  let start=change.start,end=change.end;
  const unique=(text:string)=>!!text&&before.indexOf(text)===before.lastIndexOf(text);
  while(!unique(before.slice(start,end))&&(start>0||end<before.length)){
-  start=start>0?before.lastIndexOf('\n',start-2)+1:0;
+  // lastIndexOf reads a negative position as 0, which would keep start at 1 for ever after a leading line break.
+  start=start>1?before.lastIndexOf('\n',start-2)+1:0;
   const next=before.indexOf('\n',end+1);
   end=end<before.length?(next<0?before.length:next+1):end;
  }
@@ -2630,12 +2637,21 @@ export class ButlerView extends ItemView {
   if(undo)edit.undo=undo;else delete edit.undo;
   this.saveCardChanges();
  }
+ /** A renamed note's pending edit is a new object; its card, saved record and problem stay with it. */
+ followRenamedEdit(from:EditBatch,to:EditBatch){
+  const card=this.editCards.get(from),record=this.archivedChanges.get(from),problem=this.cardProblems.get(from),summary=this.editSummaries.get(from);
+  if(card)this.editCards.set(to,card);
+  if(problem)this.cardProblems.set(to,problem);
+  if(summary)this.editSummaries.set(to,summary);
+  if(record){record.path=to.edit.path;this.archivedChanges.set(to,record);this.saveCardChanges();}
+ }
  private showEditCard(container:HTMLElement,batch:EditBatch,records:EditRecord[]){
   const {edit}=batch;
   const record:EditRecord={path:edit.path,status:'pending',summary:edit.reason.slice(0,400),diff:archiveDiff(editWordDiff(edit))};
   records.push(record);this.archivedChanges.set(batch,record);
-  const open=()=>void this.openChangedPath(edit.path);
-  const review=()=>new EditDiff(this.app,this.butler,batch).open();
+  const open=()=>void this.openChangedPath(record.path);
+  // Looked up when clicked: a rename replaces the pending edit.
+  const review=()=>{const current=this.butler.pendingEdits.find(item=>this.archivedChanges.get(item)===record);if(current)new EditDiff(this.app,this.butler,current).open();};
   this.editCards.set(batch,this.changeCard(container,edit.path,edit.create?'Draft · review to create':batch.deferred?'Proposed edit':'Edited · awaiting review',edit.create||batch.deferred?review:open));
   // While the edit waits for review its full card below is the one card; this row appears once it is decided.
   container.lastElementChild?.addClass?.('owla-edit-row');
@@ -3233,7 +3249,28 @@ export class ButlerView extends ItemView {
   for(const from of [...this.leftOutFiles]){const to=renamed(from);if(to!==null){this.leftOutFiles.delete(from);this.leftOutFiles.add(to);}}
   this.renameRead(path,oldPath);
   if(this.controller){this.replyRenames.push([path,oldPath]);this.renameStaged(path,oldPath);}
-  if(this.queuedMessage)this.queuedMessage.open=this.queuedMessage.open.map(open=>renamed(open)??open);
+  // Files attached to the next message, or to the waiting one, are sent by path.
+  const follow=(from:string)=>renamed(from)??from;
+  const selections=(items:SelectionItem[])=>items.map(item=>({...item,path:follow(item.path)}));
+  if(this.queuedMessage){
+   const {draft,open}=this.queuedMessage;
+   this.queuedMessage.open=open.map(follow);
+   draft.notes=draft.notes.map(follow);draft.folders=draft.folders.map(follow);draft.selections=selections(draft.selections);
+  }
+  if([...this.notes,...this.folders,...this.selections.map(item=>item.path)].some(from=>renamed(from)!==null)){
+   this.notes=new Set([...this.notes].map(follow));this.folders=new Set([...this.folders].map(follow));this.selections=selections(this.selections);
+   this.renderAttachments();
+  }
+  // A deletion can wait for a change to a note that is renamed or moved in the meantime.
+  const decisions=this.relatedReview?.decisions;
+  if(decisions)for(const [from,state] of [...decisions]){
+   const to=renamed(from);
+   if(to===null)continue;
+   decisions.delete(from);
+   // An accepted move already has its own entry under the new path.
+   if(!decisions.has(to))decisions.set(to,state);
+  }
+  for(const removal of this.removalDrafts.values())removal.requires=[...new Set(removal.requires.map(follow))];
  }
  /** Moves what the running reply has read and staged to the note's new name, so its edit is still applied. */
  private renameStaged(path:string,oldPath:string){
@@ -3772,7 +3809,7 @@ export class ButlerView extends ItemView {
    if(!pending)this.addVaultSource('Read '+kind+': '+path,path);
    log.createDiv({text:(pending?'Read staged preview of ':'Read ')+path,cls:'owla-activity'});
    if(kind==='canvas'){
-    const summary=summarizeCanvas(parseCanvas(text)),body=label+noteChunk(summary,offset,next=>({path,offset:next}));
+    const summary=summarizeCanvas(parseCanvas(text)),body=label+noteChunk(summary,offset,next=>({path,offset:next}),undefined,name);
     if(!visual)return body;
     if(!p.visualScreenshots)return body+'\n[Canvas pictures are turned off in OWLA settings (Background screenshots). Work from the text above.]';
     if(!file)return body+'\n[A new canvas has no picture until it is created.]';
@@ -3791,10 +3828,10 @@ export class ButlerView extends ItemView {
     const data=parseBase(text,parseYaml),problems=baseProblems(data);
     log.createDiv({text:'Checked '+path+' with Obsidian’s Bases engine',cls:'owla-activity'});
     const check=await this.checkBase(pending?.edit.create?null:file,text);
-    return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}));
+    return label+noteChunk(summarizeBase(data)+baseReport(problems,check),offset,next=>({path,offset:next}),undefined,name);
    }
    const drawing=parseExcalidraw(text,excalidrawDecoder());
-   const body=label+noteChunk(summarizeExcalidraw(drawing),offset,next=>({path,offset:next}));
+   const body=label+noteChunk(summarizeExcalidraw(drawing),offset,next=>({path,offset:next}),undefined,name);
    if(!visual)return body;
    // A scene beyond the render limit stays text-only so huge drawings never
    // chew minutes of render time; the message names the bulk alternatives.
@@ -5185,7 +5222,7 @@ export class ButlerView extends ItemView {
  };
  const failTool=(block:ToolCallBlock,error:unknown)=>{
   block.details.open=false;
-  block.content.createDiv({text:'Failed: '+friendlyError(error),cls:'owla-tool-output'});
+  block.content.createDiv({text:'Failed: '+toolErrorText(error),cls:'owla-tool-output'});
  };
  /** Collapses the live activity, keeps plain notes, and groups tool calls by name. */
  const finalizeActivity=(thoughtMs:number)=>{
@@ -5564,6 +5601,28 @@ const settleReply=async(markdown:string)=>{
  let toolsUsed=false;
  let turnStartMs=Date.now();
  const isAutoTurn=choosesProvider||(automatic&&!override);
+ // A short but complete reply is kept while a stronger model tries, and shown when that attempt fails.
+ let thin:{result:ProviderRunResult;provider:ProviderId;route:NonNullable<typeof route>;upkeepRoute:AutoRoute|undefined}|undefined;
+ let thinKept=false;
+ const keepThinReply=async()=>{
+  if(!thin?.result.text.trim()||signal.aborted||toolsUsed)return false;
+  if(thin.provider!==provider){
+   await releaseReply();
+   provider=thin.provider;bridge=this.butler.bridgeFor(provider);
+   releaseReply=bridge.hold();this.releaseReply=releaseReply;
+  }
+  ({result,route}=thin);thinKept=true;
+  if(upkeep)this.upkeepRoute=thin.upkeepRoute;
+  if(choosesProvider)this.butler.autoProvider=provider;
+  this.automaticLabel.setText('Auto · '+(choosesProvider?this.butler.providerName(provider)+' · ':'')+route.model+' · '+route.effort);
+  this.lastAutomaticRoute=route;
+  cancelReveal();
+  text='';firstTextAt=null;
+  this.previews.clear();
+  stream.empty();
+  activity.createDiv({text:'The stronger model failed · keeping the first reply from '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
+  return true;
+ };
  while(true){
   const chatInstructions=prefixToolNames(baseInstructions,provider),attemptReferences=prefixToolNames(turnReferences.join('\n'),provider);
   const attemptInstructions=chatInstructions+(attemptReferences?'\n'+attemptReferences:'');
@@ -5643,6 +5702,7 @@ const settleReply=async(markdown:string)=>{
      :await this.pickRetryRoute({provider,route:route,choosesProvider,offers:autoOffers,task:autoTask,candidates:autoCandidates,home:autoHome,needsImage:needsImg,estimatedTokens:routingContext.estimatedTokens,context:routingContext,failed:failedRoutes,specs,signal});
     if(escalated){
      qualityEscalations++;
+     thin??={result,provider,route,upkeepRoute:this.upkeepRoute};
      if(escalated.provider!==provider){
       await releaseReply();
       const previous=this.butler.providerName(provider);
@@ -5665,7 +5725,7 @@ const settleReply=async(markdown:string)=>{
      activity.createDiv({text:'Escalating thin reply to '+this.butler.providerName(provider)+' · '+route.model,cls:'owla-activity'});
      this.lastAutomaticRoute=route;
      if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
-     catch{signal.throwIfAborted();break;}
+     catch{signal.throwIfAborted();await keepThinReply();break;}
      signal.throwIfAborted();
      continue;
     }
@@ -5701,7 +5761,10 @@ const settleReply=async(markdown:string)=>{
    if(retryable){
     next=await this.pickRetryRoute({provider,route:route,choosesProvider,offers:autoOffers,task:autoTask,candidates:autoCandidates,home:autoHome,needsImage:!!(inputImages.length||this.pdfAttachments.size||visual.needsImage||pdfSelectionImages.length),estimatedTokens:routingContext.estimatedTokens,context:routingContext,failed:failedRoutes,specs,signal});
    }
-   if(!next)throw error;
+   if(!next){
+    if(nothingUsable&&await keepThinReply())break;
+    throw error;
+   }
    autoAttempts++;
    if(next.provider!==provider){
     await releaseReply();
@@ -5725,13 +5788,16 @@ const settleReply=async(markdown:string)=>{
    activity.createDiv({text:(regionRestricted&&!state.exhausted?'OpenCode does not allow that model in your workspace’s privacy regions. Retrying with another model…':failedModel+' failed · '+failureReason+' · retrying with '+this.butler.providerName(provider)+' · '+route.model),cls:'owla-activity'});
    this.lastAutomaticRoute=route;
    if(!choosesProvider)try{await waitForTurn(this.butler.connect({keepAlive:true,automatic,provider,tools:specs}),signal);}
-   catch{signal.throwIfAborted();throw error;}
+   catch{signal.throwIfAborted();if(await keepThinReply())break;throw error;}
    signal.throwIfAborted();
   }
  }
+ if(!result)throw Error('The provider returned no reply.');
+ const webSources=result.sources;
  this.previews.clear();
  const turnLatencyMs=Math.max(0,Date.now()-turnStartMs);
- if(isAutoTurn){
+ // A kept thin reply was already recorded against its model.
+ if(isAutoTurn&&!thinKept){
   const outcomeKind=autoTask?.kind??heuristicTaskClass(prompt,routingContext,true)?.kind??'lookup';
   this.butler.routingHistory=recordRoutingOutcome(this.butler.routingHistory,{
    provider,
@@ -5837,7 +5903,7 @@ const settleReply=async(markdown:string)=>{
  disclosure.open=false;
  summary.setText('Sources & activity');
  for(const source of this.turnSources)this.renderTurnSource(disclosure,source);
- for(const source of result.sources)disclosure.createEl('a',{text:source.title,attr:{href:source.url,target:'_blank',rel:'noopener noreferrer'}});
+ for(const source of webSources)disclosure.createEl('a',{text:source.title,attr:{href:source.url,target:'_blank',rel:'noopener noreferrer'}});
  if(isAutoTurn&&this.butler.prefs.showRoutingDetails){
   const latestDecision=getRoutingDecisions().at(-1);
   if(latestDecision)renderRoutingDetails(disclosure,latestDecision,true);
@@ -5846,7 +5912,7 @@ const settleReply=async(markdown:string)=>{
  else disclosure.remove();
   streamStatus.remove();statusPanel.remove();
   });
- if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
+ if(attachedContext)userEntry.context=attachedContext;const assistantEntry:ChatMessage={role:'assistant',content:text,...(edits.length?{edits}:{}),...(questions.length?{questions}:{}),...(captured?{sourcePath:captured.path}:{})};this.history.push(userEntry,assistantEntry);this.liveChat=result.session&&!thinKept?{token:result.session,provider,after:assistantEntry}:null;for(const [path,text] of this.snapshots){this.readNotes.delete(path);this.readNotes.set(path,textDigest(text));}for(const {path} of this.sourceLinks.values())if(!this.readNotes.has(path))this.readNotes.set(path,null);for(const [path,oldPath] of this.replyRenames)this.renameRead(path,oldPath);this.lastMessageAt=new Date().toISOString();// Each turn keeps its own images, so Retry or Edit and resend on an older turn still sends them; replay limits the prompt to the latest two.
 if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;new Notice('OWLA now uses the latest six exchanges as chat context. Earlier messages remain visible.');}this.autoSaveCurrentChat(editedFirst);
  // Keep the transcript for the next save, but release attachments outside model replay.
  for(const message of this.history.slice(0,-12)){delete message.context;delete message.images;}
@@ -5857,7 +5923,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   actions.createEl('button',{text:captured.start===captured.end?'Insert at cursor…':'Replace selection…'}).onclick =
    () => void this.applyReplyAction(() => insertion(captured.path,captured.text,text,captured.start,captured.end),changes,assistantEntry);
   actions.createEl('button',{text:'Append to note…'}).onclick =
-   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append Codex response',this.butler.prefs.excludedFolders),changes,assistantEntry);
+   () => void this.applyReplyAction(() => proposal(captured.path,captured.text,'',stripFence(text),'Append reply',this.butler.prefs.excludedFolders),changes,assistantEntry);
  }
  this.status.setText('');
  if(switched)this.switchNotice(content,switched);

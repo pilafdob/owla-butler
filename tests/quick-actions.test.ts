@@ -54,6 +54,24 @@ test('linking only adds brackets around exact eligible phrases, at most five',()
  assert.equal(after,text.replace('Alpha Beta C D E F','[[Alpha]] [[Beta]] [[C]] [[D]] [[E]] F'));
  assert.equal(quickEdit('links',source('# A\nAlpha\n# B\nAlpha','',13),'Alpha',yaml,names).after,'# A\nAlpha\n# B\n[[Alpha]]');
 });
+test('Translate sends other languages to German even when they share words with it',()=>{
+ for(const text of [
+  'La réunion est lundi et nous avons besoin du rapport.','La reunión es el lunes y necesitamos el informe.',
+  'Tu es en retard.','Le prix du pain','¿Es usted el autor?','Es la verdad','La riunione è lunedì e abbiamo bisogno del rapporto.',
+  'A reunião é na segunda e precisamos do relatório.','De vergadering was op maandag en die was te lang.',
+  'She was late','The war was long and men die','What was so hard?',
+  'Mötet är på måndag och vi behöver rapporten.','Møtet er på mandag og du må komme.','Tämä on hyvä päivä ja se on lyhyt.',
+  'Toplantı pazartesi günü ve rapora ihtiyacımız var.','A megbeszélés hétfőn lesz és szükségünk van a jelentésre.',
+  'Sastanak je u ponedjeljak i trebamo izvještaj.','Spotkanie jest w poniedziałek i potrzebujemy raportu.','Мы встречаемся в понедельник.','Tu es puer et in horto es.',
+ ])assert.match(quickPrompt('translate',source(text,text),[]).instructions,/into German/,text);
+});
+test('Translate still recognises German with names, loanwords and short phrases',()=>{
+ for(const text of [
+  'Die Besprechung ist am Montag und wir brauchen den Bericht.','Was war das?','Er war in Paris.','Wo bist du?','Ich bin so müde','Das Café ist geschlossen.',
+  'Der Commit ist in main, aber die Tests sind rot.','Du hast es mir gesagt.','Er hat es in der Hand.','Man kann es so machen.','Prüfung','Straße','Die Katze','Es regnet.',
+  'Das Meeting mit Frau García ist um 9 Uhr.','Es war einmal ein König, der hatte eine Tochter.',
+ ])assert.match(quickPrompt('translate',source(text,text),[]).instructions,/into English/,text);
+});
 test('German detector selects English, default is German',()=>{
  for(const text of ['Das ist ein Test.','Guten Morgen!','Wie geht es dir?','Schöne Grüße']){
   assert.ok(isGerman(text));

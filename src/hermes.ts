@@ -5,7 +5,7 @@ import {createServer,IncomingMessage,Server} from 'node:http';
 import {homedir} from 'node:os';
 import {dirname,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,StreamedFailure,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
+import {nextParagraph,prefixToolNames,StreamedFailure,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {ProviderExhaustion} from './exhaustion';
 import {UsageSnapshot} from './usage';
@@ -1039,7 +1039,7 @@ export class HermesBridge implements ProviderBridge{
   const onAbort=()=>controller.abort();
   options.signal.addEventListener('abort',onAbort,{once:true});
   this.active={controller};
-  let text='';
+  let text='',ownSession=false,afterTool=false;
   let usedWeb=false;
   const sources:{url:string;title:string}[]=[];
   let settled=false;
@@ -1047,14 +1047,17 @@ export class HermesBridge implements ProviderBridge{
   let resolveTurn:()=>void=()=>{};
   void resolveTurn;
   this.updateCallback=(update:unknown)=>{
+   // Until this turn has its own session, updates still belong to an earlier, stopped reply.
+   if(!ownSession)return;
    const event=record(update);
    const type=typeof event.sessionUpdate==='string'?event.sessionUpdate:'';
    if(type==='agent_message_chunk'){
     const content=record(event.content);
     const delta=typeof content.text==='string'?content.text:'';
-    if(delta){text+=delta;options.onText(delta);}
+    if(delta){const part=afterTool?nextParagraph(text,delta):delta;afterTool=false;text+=part;options.onText(part);}
    }
    if(type==='tool_call'||type==='tool_call_update'){
+    if(type==='tool_call')afterTool=true;
     const title=typeof event.title==='string'?event.title:'';
     const kind=typeof event.kind==='string'?event.kind:'';
     const name=title||kind;
@@ -1072,6 +1075,7 @@ export class HermesBridge implements ProviderBridge{
   try{
    // OWLA replays history itself. Reuse the process, never a previous chat's ACP conversation.
    if(this.sessionUsed){await this.freshSession(controller.signal);sessionId=this.sessionId;}
+   ownSession=true;
    this.sessionUsed=true;
    if(controller.signal.aborted)throw Error('Stopped.');
    // A refused model switch must fail the turn: running the session default

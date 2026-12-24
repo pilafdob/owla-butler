@@ -12,6 +12,17 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Claude Fable and paid credits:** Claude Code can bill Fable as paid usage credits without asking, depending on your plan. Automatic mode no longer picks it, including on a retry, and the model lists mark it "may use paid credits". You can still choose it yourself.
 - **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
 - **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
+- **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
+- **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
+- **Automatic model choice:** when every plan is nearly used up, OWLA picks the model that fits the task instead of the most expensive one. Models marked `:free` are no longer merged into one. If OWLA asks a stronger model because a reply was short and that model fails, the short reply is kept.
+- **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
+- **Replies in several parts:** text before and after a tool call no longer runs together in one word, and accented letters split between two chunks of command output stay intact.
+- **Translate** now turns French, Spanish and other languages into German. Before, it could treat them as German and translate them into English. One or two words can still be read as the wrong language.
+- **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
+- **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
+- **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
+- **Image search** lists Wikimedia Commons results by relevance instead of by page number.
+- **Two slash commands in a row**, such as `/a /b`, are both expanded.
 
 ### Since 5.0.0-dev.4
 

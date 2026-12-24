@@ -20,7 +20,8 @@ export const isExcalidrawPath=(path:string)=>path.toLowerCase().endsWith(EXCALID
 export const isExcalidrawJsonPath=(path:string)=>path.toLowerCase().endsWith(EXCALIDRAW_JSON_SUFFIX);
 
 const DRAWING=/(## Drawing\r?\n```(compressed-json|json)\r?\n)([\s\S]*?)(\r?\n```)/;
-const TEXT_SECTION=/(## Text Elements\r?\n)([\s\S]*?)(?=\r?\n## |\r?\n%%|$)/;
+/** The body is undefined for an empty section, where the next section or the %% marker follows at once. */
+const TEXT_SECTION=/(## Text Elements\r?\n)(?:(?=## |%%)|([\s\S]*?)(?=\r?\n## |\r?\n%%|$))/;
 
 export type ExcalidrawFile={text:string;compressed:boolean;scene:ExcalidrawScene};
 
@@ -381,7 +382,7 @@ export function serializeExcalidraw(original:string,scene:ExcalidrawScene):strin
  if(original.trimStart().startsWith('{'))return JSON.stringify(scene,null,'\t');
  const text=original||newExcalidrawFile();
  const texts=live(scene).filter(element=>element.type==='text').map(element=>(element.rawText??element.originalText??element.text??'')+' ^'+element.id+'\n').join('\n');
- let next=TEXT_SECTION.test(text)?text.replace(TEXT_SECTION,(_all,head:string)=>head+texts):text.replace(/(# Excalidraw Data\r?\n)/,'$1\n## Text Elements\n'+texts+'\n');
+ let next=TEXT_SECTION.test(text)?text.replace(TEXT_SECTION,(_all,head:string,body?:string)=>head+texts+(body===undefined&&texts?'\n':'')):text.replace(/(# Excalidraw Data\r?\n)/,'$1\n## Text Elements\n'+texts+'\n');
  const json=JSON.stringify(scene,null,'\t');
  if(!DRAWING.test(next))throw Error('The drawing block is missing.');
  next=next.replace(DRAWING,(_all,_head:string,_kind:string,_body:string,tail:string)=>'## Drawing\n```json\n'+json+tail);
