@@ -194,7 +194,9 @@ test('writeEdit changes the file of a note that is only open in reading view',as
  const file=new obsidian.TFile('Notes/LF.md'),saves:string[]=[];
  const open=(mode:string)=>{
   const view=new obsidian.MarkdownView({}),calls:string[]=[];
-  Object.assign(view,{file,getMode:()=>mode,save:async()=>{saves.push(mode);},editor:{getValue:()=>'alpha\nbeta\n',replaceRange:(text:string)=>calls.push(text),offsetToPos:(ch:number)=>({line:0,ch})}});
+  // Obsidian shows a change to the file in the reading view a moment later.
+  const shown=()=>{const text=raw['Notes/LF.md'];setTimeout(()=>{data=text;},30);return data;};let data='alpha\nbeta\n';
+  Object.assign(view,{file,getMode:()=>mode,getViewData:shown,save:async()=>{saves.push(mode);},editor:{getValue:()=>'alpha\nbeta\n',replaceRange:(text:string)=>calls.push(text),offsetToPos:(ch:number)=>({line:0,ch})}});
   return {view,calls};
  };
  const edit={path:'Notes/LF.md',before:'alpha\nbeta\n',after:'alpha\nBETA\n',reason:'r'};
@@ -203,6 +205,7 @@ test('writeEdit changes the file of a note that is only open in reading view',as
  assert.deepEqual([reading.calls,source.calls,saves,raw['Notes/LF.md']],[[],['BETA'],[],'alpha\nbeta\n'],'an editor in another tab is used');
  await makeButler(makeApp([reading])).apply({...edit});
  assert.deepEqual([reading.calls,saves,raw['Notes/LF.md']],[[],['preview'],'alpha\nBETA\n']);
+ assert.equal(reading.view.getViewData(),'alpha\nBETA\n','the reading view shows the new text before the edit counts as written');
  raw['Notes/LF.md']=edit.before;
 });
 
@@ -211,6 +214,16 @@ test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
  const text='{"nodes":[]}\r\n';
  await butler.apply({path:'Notes/D.canvas',before:text,after:text,reason:'r'});
  assert.equal(raw['Notes/D.canvas'],text);
+});
+
+test('an edit prepared from an open canvas applies to the same canvas saved with other spacing',async()=>{
+ const butler=makeButler(),{path,text}={path:'Notes/D.canvas',text:raw['Notes/D.canvas']};
+ raw[path]='{"nodes":[],"edges":[]}';
+ const after='{\n\t"nodes":[],\n\t"edges":[],\n\t"x":1\n}';
+ await butler.apply({path,before:'{\n\t"nodes":[],\n\t"edges":[]\n}',after,reason:'r'});
+ assert.equal(raw[path],after);
+ await assert.rejects(butler.apply({path,before:'{"nodes":[],"edges":[]}',after:'{}',reason:'r'}),/changed since this proposal/);
+ raw[path]=text;
 });
 
 // ---------------------------------------------------------------- error redaction
