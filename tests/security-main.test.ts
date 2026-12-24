@@ -142,7 +142,7 @@ test('H2: renderPendingEdits syncs the split view whenever Diff view is Split, e
  const view=new ButlerView({app:butler.app},butler);
  const stop=Symbol('stop');
  // Everything after the sync call is DOM work; stop there.
- view.composer={set disabled(_v:boolean){throw stop;}};
+ view.composer={set readOnly(_v:boolean){throw stop;}};
  (globalThis as any).window??=new EventTarget();
  assert.throws(()=>view.renderPendingEdits(),(e:unknown)=>e===stop);
  assert.equal(synced,1);
