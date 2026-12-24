@@ -102,7 +102,8 @@ test('on Windows the key copy grants nothing to other accounts',{skip:!isWin&&'W
  const {home,connect}=setup(t);
  connect();
  // Well-known groups by SID, so the check does not depend on the display language.
- const sids=execFileSync('powershell.exe',['-NoProfile','-Command','(Get-Acl -LiteralPath $env:OWLA_FILE).GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }'],{encoding:'utf8',env:{...process.env,OWLA_FILE:join(home,'.env')}}).trim().split(/\s+/);
+ // Through .NET: Get-Acl cannot load when PowerShell 7 started the tests and passed on its module path.
+ const sids=execFileSync('powershell.exe',['-NoProfile','-Command','(New-Object System.IO.FileInfo $env:OWLA_FILE).GetAccessControl().GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }'],{encoding:'utf8',env:{...process.env,OWLA_FILE:join(home,'.env')}}).trim().split(/\s+/);
  assert.ok(sids.length>0&&sids[0]!=='');
  for(const group of ['S-1-1-0','S-1-5-11','S-1-5-32-545','S-1-5-32-546'])assert.ok(!sids.includes(group),group+' in '+sids.join(' '));
 });
