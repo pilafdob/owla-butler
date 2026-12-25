@@ -14,7 +14,7 @@
 - **Skipped for dev.7 and dev.8:** seven Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery, access rights of the Hermes key copy) and one that needs a Mac without `/usr/bin/fm`.
 - **Todo:** "Undo restores Windows line breaks when the edit left none" is a known limit and still fails.
 - **Live on macOS, one try each:** in a separate Obsidian 1.16.2 with a disposable vault, **Change…** on a waiting edit and Decline worked with real Codex in dev.6. A Codex web question with the code of PR #97, run outside Obsidian, was answered with two sources.
-- **Not verified here:** no other live check of these builds in Obsidian on macOS, none of the changes in dev.8 in a running Obsidian on macOS, and no Windows run of these trees by hand.
+- **Not verified here:** the changes in dev.8 in a running Obsidian on macOS, and any Windows run of these trees by hand. dev.7 had a separate live check in Obsidian on macOS on 2026-12-25; its results are not in this section.
 
 ## 5.0 RC — macOS live check of /upkeep, the question card and the highlight rule (2026-12-22, macOS 27.4)
 
