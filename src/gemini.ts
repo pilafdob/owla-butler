@@ -37,7 +37,7 @@ import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
 import {LIMIT_ERROR} from './exhaustion';
 import type {LimitBucket,UsageSnapshot} from './usage';
-import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {imageBlock} from './claude';
 import {LoopbackMcpServer} from './mcp-loopback';
 import {RecordSplitter} from './stream';
@@ -544,7 +544,7 @@ export class GeminiBridge implements ProviderBridge{
   const env=sanitizedEnv();
   const inheritedPath=envPath(env);
   const file=executable||findAgyExecutable(inheritedPath);
-  if(!file||!isCliExecutable(file))throw Error('The Antigravity CLI (agy) was not found. Install it from antigravity.google, or choose its executable in settings.');
+  if(!file||!isCliExecutable(file))throw Error('The Antigravity CLI (agy) was not found. Install it from antigravity.google, or choose its executable in settings.'+sandboxHint());
   try{this.version=(await runCli(file,['--version'],{env,timeout:10000,maxBuffer:100000})).trim().split(/\r?\n/)[0]?.slice(0,80)??'';}catch{this.version='';}
   if(generation!==this.generation)throw Error('Gemini connection cancelled.');
   this.executable=file;

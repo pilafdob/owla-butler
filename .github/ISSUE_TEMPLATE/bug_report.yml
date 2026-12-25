@@ -66,11 +66,11 @@ body:
     id: os
     attributes:
       label: Operating system
-      description: OWLA Butler supports desktop macOS and Windows. Linux and mobile are not supported yet.
+      description: OWLA Butler supports desktop macOS, Windows and Linux. Mobile is not supported.
       options:
         - macOS
         - Windows
-        - Linux (not supported yet)
+        - Linux
         - Other
     validations:
       required: true
@@ -79,7 +79,7 @@ body:
     id: os-version
     attributes:
       label: OS version
-      placeholder: "e.g. macOS 27.3 or Windows 11 24H2"
+      placeholder: "e.g. macOS 27.3, Windows 11 24H2, or Ubuntu 24.04 with Obsidian from Flathub"
     validations:
       required: true
 

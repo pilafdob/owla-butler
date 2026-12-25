@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// Stand-in for `hermes`. It never contacts a model. See ../README.md.
+import("../lib/hermes.mjs");

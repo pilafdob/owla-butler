@@ -4,6 +4,16 @@
 
 `npm run lab test` runs OWLA in a real Obsidian with stand-in providers, a fresh vault per test and a normal user. [tools/lab/README.md](tools/lab/README.md) lists the commands. It shows OWLA's own behaviour on Linux only. It says nothing about macOS, Windows, a real provider or a real sign-in, so it replaces none of the release checks below.
 
+## 5.0 RC — Linux, simulated providers in Obsidian (2026-12-25, Ubuntu 24.04 cloud container, Obsidian 1.16.2)
+
+- **What answered:** the stand-ins in `tools/simulator`, not real assistants. This shows OWLA's side of each connection and nothing about real answers, sign-in or account limits.
+- **Setup:** normal user, disposable vault, x64, X11 (Xvfb), `PATH=/usr/bin:/bin` as a desktop app gets it. The stand-ins were linked where a user would have them: `~/.npm-global/bin` (Codex, Claude Code), `~/.local/bin` (Antigravity, Hermes) and `~/.opencode/bin` (OpenCode), with Node.js only in nvm's folder.
+- **Passed for each of the five providers, one run:** OWLA found and started the program; `read_note` and `propose_edit` went through the provider's own channel; the reply appeared; Accept wrote the note to disk; Undo restored it; Stop ended the turn; a crash showed the program's last error. A reply with maths, a Mermaid diagram and tasks rendered. No console errors.
+- **Found and fixed by this run:** OpenCode did not start when Node.js was only in a version manager's folder.
+- **Tests:** `npm test` as root: 1,755 tests, 1,741 pass, 0 fail, 13 skipped, 1 todo (the known limit of Undo with Windows line breaks). `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `check:release` pass.
+- **Real programs, no account, outside Obsidian:** Codex 0.180.0, Claude Code 2.1.358, Antigravity 1.6.4 and OpenCode 2.6.7 were found and started. The first three asked for a sign-in. OpenCode connected and listed 10 models, but its free models refused the one test message because their shared limit was reached.
+- **Not verified:** a real answer or a signed-in account on Linux, a real Hermes, Obsidian as Flatpak, Snap or AppImage, ARM, Wayland, other distributions.
+
 ## 5.0 RC — macOS `npm test` for 5.0.0-dev.5, dev.6 and dev.7 (2026-12-23 to 2026-12-25, macOS 27.4)
 
 | Build | Commit (`Developer-Prerelease`) | 5.0.0-RC | Tests | Pass | Fail | Skipped | Todo |

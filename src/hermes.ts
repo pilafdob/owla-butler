@@ -17,7 +17,7 @@ export {untrustedToolText} from './validation';
 const sameMirrorPath=(a:string,b:string)=>process.platform==='win32'?win32.normalize(a).toLowerCase()===win32.normalize(b).toLowerCase():a===b;
 export {redactErrorDetail as redactHermesErrorDetail};
 import {skillDefinitions} from './knowledge';
-import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,sanitizedEnv,spawnCli,terminateProcessTree,trustedComSpecPath,UNSAFE_EXECUTION_ENV,UNSAFE_EXECUTION_ENV_PREFIXES} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,extendedPath,findCliExecutable,isCliExecutable,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree,trustedComSpecPath,UNSAFE_EXECUTION_ENV,UNSAFE_EXECUTION_ENV_PREFIXES} from './cli';
 import {defaultStorageDirectory} from './cli';
 import {imageBlock} from './claude';
 import {RecordSplitter} from './stream';
@@ -971,7 +971,7 @@ export class HermesBridge implements ProviderBridge{
   const env=sanitizedEnv();
   const inheritedPath=envPath(env);
   const file=executable||findHermesExecutable(inheritedPath);
-  if(!file||!isCliExecutable(file))throw Error('Hermes was not found. Install Hermes Agent, or choose its executable in settings.');
+  if(!file||!isCliExecutable(file))throw Error('Hermes was not found. Install Hermes Agent, or choose its executable in settings.'+sandboxHint());
   // version check (best effort)
   try{this.version=(await runCliVersion(file)).trim();}catch{this.version='';}
   // A cancelled start must not write the private home, stop a gateway or spawn a child.
