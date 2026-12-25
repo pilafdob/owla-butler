@@ -1,6 +1,5 @@
 // Generated notes against the code that edits notes and undoes edits. fast-check builds the notes and, when a rule
-// fails, shrinks to the smallest note that breaks it. The seed is fixed, so every run and every machine checks the same
-// notes: a failure here is a real one. To look further, change SEED or RUNS locally.
+// fails, shrinks to the smallest note that breaks it. The seed is fixed; see helpers/properties.ts.
 import {after as afterAll,before as beforeAll,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
@@ -8,18 +7,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as fc from 'fast-check';
 import {loadMain} from './helpers/load-main';
+import {DISK_RUNS,rule} from './helpers/properties';
 import {applyHunkDecisions,commonChange,diffHunks,diffLineMap,revertRegion,stageProposal} from '../src/core';
 import {changedPassage} from '../src/edit-revision';
 import {readAcceptedEdit,recordAcceptedEdit} from '../src/recovery';
-
-const SEED=20261224,RUNS=300,DISK_RUNS=60;
-/**
- * Registers a test that checks a rule on generated notes. fast-check 5 reports a failure through a promise, also for
- * rules that are not async: without await the test would pass and lose the failure. Use this instead of fc.assert.
- */
-function rule<T>(name:string,property:fc.Property<T>,{runs=RUNS,then}:{runs?:number;then?:()=>void}={}){
- test(name,async()=>{await fc.assert(property,{seed:SEED,numRuns:runs});then?.();});
-}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let Butler:any,obsidian:any,scratch:string;

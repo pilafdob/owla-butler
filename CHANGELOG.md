@@ -6,6 +6,8 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.6
 
+- **A waiting draft survives a rename.** If you renamed a note with a waiting edit to the name of a draft that also waited, OWLA could not read its waiting edits after a restart. The only way to continue was to undo the edit and drop the draft. Both now stay for you to decide.
+- **Canvas fields of other plugins:** changing a card or line no longer removes its other fields that hold an empty value (`null`).
 - **Accept all leaves web content and plugin code to you.** Edits and new notes that add either now wait on their own cards, as edits with hidden text already did, and a notice names what still waits. The card of a new note says when it has such content.
 - **Clearer wording about edits and Automatic mode.** The README, site, privacy notice and settings now say that an ordinary edit is written into the note provisionally before you accept it, and that Automatic mode can send a message to a second provider when the first model fails or gives a thin answer. Nothing in how OWLA works changed.
 - **Security: web pages the assistant opens.** With web search on, Codex opens a page only when OpenAI's search index knows its address, Gemini only when you wrote the address in the chat, and Hermes gets web search without its page reader. Claude Code and OpenCode only ever had web search. **Visible change:** a very new or unlisted page may not open in Codex, Hermes answers from search results alone, and Gemini may ask you to paste an address.
