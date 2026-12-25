@@ -414,6 +414,7 @@ export function trackServer(child:ChildProcessWithoutNullStreams):void{
  // A program that could not be started never reports an exit.
  child.once('error',()=>{if(!child.pid)forget();});
 }
+export const serversRunning=():boolean=>servers.size>0;
 /** Asks every tracked server to stop, before the first await, and ends those still there after the grace time. */
 export async function stopServers(grace=1500):Promise<void>{
  await Promise.all([...servers].map(child=>new Promise<void>(resolve=>{
