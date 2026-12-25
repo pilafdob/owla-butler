@@ -73,7 +73,7 @@ import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
 import {ocrImageDataUrl,ocrSection} from './ocr';
-import {stopServers} from './cli';
+import {serversRunning,stopServers} from './cli';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
 import {defaultYield,INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
@@ -304,8 +304,8 @@ export default class Butler extends Plugin {
    }
   });
   this.applyMotionPreference();
-  // Obsidian quits without calling onunload.
-  if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('quit',tasks=>tasks.addPromise(stopServers())));
+  // Obsidian quits without calling onunload. A task that is already done makes Obsidian 1.16.2 wait three seconds, so none is added without a server.
+  if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('quit',tasks=>{if(serversRunning())tasks.addPromise(stopServers());}));
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   registerReplyGuard(this);
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
