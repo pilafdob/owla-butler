@@ -1,6 +1,8 @@
 // Dev-release verification and changelog for the Developer-Prerelease branch.
-// Run by .github/workflows/release.yml after the release gates, with
-// RELEASE_TAG set and origin/main fetched (full history).
+// Run by .github/workflows/dev-publish.yml and release.yml after the release
+// gates, with RELEASE_TAG set and origin/main fetched (full history).
+// "node scripts/dev-release.mjs --plan" only says whether the newest entry of
+// DEV-CHANGELOG.md is a build that still has to be published.
 //
 // Branch rules (CONTRIBUTING.md, "Developer-Prerelease branch"):
 // - The branch has main's features plus dev flags. It receives merges from
@@ -16,7 +18,7 @@
 // - Every release is a prerelease, never "latest" (release.yml).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +75,36 @@ export function compareVersions(a, b) {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return 0;
 }
+/** The newest build in DEV-CHANGELOG.md: the first "### <tag>" under "## Dev builds". */
+export function newestEntry(log) {
+  const lines = log.replace(/\r\n/g, '\n').split('\n');
+  const from = lines.indexOf('## Dev builds');
+  const start = from < 0 ? -1 : lines.findIndex((line, i) => i > from && line.startsWith('### '));
+  if (start < 0) return null;
+  let end = lines.findIndex((line, i) => i > start && /^#{1,3} /.test(line));
+  if (end < 0) end = lines.length;
+  return { tag: lines[start].slice(4).trim(), body: lines.slice(start + 1, end).join('\n').trim() };
+}
+
+/**
+ * Whether the newest entry is a build to publish. Adding an entry is the
+ * request to publish; a tag that exists already means there is nothing to do.
+ * Throws when an unpublished entry breaks a rule, so nothing is published.
+ */
+export function publishPlan({ log, tags, version }) {
+  const entry = newestEntry(log);
+  assert.ok(entry, 'DEV-CHANGELOG.md has no build under "## Dev builds"');
+  const { tag, body } = entry;
+  if (tags.includes(tag)) return { tag, publish: false };
+  const parsed = parseDevTag(tag);
+  assert.ok(parsed, `the newest entry "${tag}" is not a dev tag (<version>-dev or <version>-dev.<n>)`);
+  assert.equal(parsed.base, version, `the newest entry ${tag} does not match the manifest version ${version}`);
+  const newest = Math.max(0, ...tags.map(parseDevTag).filter(other => other?.base === version).map(other => Number(other.build)));
+  assert.equal(Number(parsed.build), newest + 1, `${tag} does not follow the newest published build (${newest || 'none'}) of ${version}`);
+  assert.match(body, /^Not tested live:/m, `the entry for ${tag} needs a line that starts with "Not tested live:"`);
+  return { tag, publish: true };
+}
+
 export const devOnly = path => DEV_ONLY.some(rule => rule.test(path));
 
 /**
@@ -116,12 +148,24 @@ export function historyProblems(commits) {
   return problems;
 }
 
-export function devNotes({ kind, tag, base, stable, repo, releaseLog, source = 'main' }) {
+/** What is new in this build, how to update, and which automated tests ran (only when a run is given). */
+function buildNotes({ tag, entry, testRun }) {
+  if (!entry) return [];
+  return [
+    '## What changed in this build', '', entry, '',
+    `**Updating:** open **Settings → OWLA Butler → Updates** and choose **Update** next to ${tag}. The Updates tab should then show **${tag}**; the plugin version stays the same.`, '',
+    ...testRun ? [`**Automated tests:** passed for this commit on GitHub's Linux, macOS and Windows machines ([run](${testRun})). They do not start Obsidian or ask a real provider.`, ''] : [],
+  ];
+}
+
+export function devNotes({ kind, tag, base, stable, repo, releaseLog, source = 'main', entry = '', testRun = '' }) {
+  const build = buildNotes({ tag, entry, testRun });
   if (kind === 'stable') return [
     STABLE_LINE, '',
     `- Stable version: **${stable}** (read from \`manifest.json\` on \`main\`)`,
     `- Dev build: \`${tag}\` from \`Developer-Prerelease\` (prerelease, never "latest")`,
     `- Stable release: https://github.com/${repo}/releases/tag/${stable}`, '',
+    ...build,
     'Development build for testing only. To try it, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/owla-butler/`, keeping your existing `data.json`.', '',
   ].join('\n');
   const section = releaseSection(releaseLog, base);
@@ -132,7 +176,9 @@ export function devNotes({ kind, tag, base, stable, repo, releaseLog, source = '
       ? `- Version: **${base}** (\`main\`'s changes, before its release commit; latest stable: ${stable})`
       : `- Version: **${base}** (release candidate \`${source}\`, not yet merged into \`main\`; latest stable: ${stable})`,
     `- Dev build: \`${tag}\` from \`Developer-Prerelease\` (prerelease, never "latest")`, '',
-    section.replace(/^# OWLA Butler .*\n+/, ''), '',
+    ...build, ...build.length ? [`## Everything in the ${base} preview`, ''] : [],
+    // Dev builds are never offered through Community plugins.
+    section.replace(/^# OWLA Butler .*\n+/, '').replace(/^Update through Obsidian Community plugins or replace.*\n*/m, '').trim(), '',
     'Development build for testing only, never offered through Obsidian Community plugins. To try it, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/owla-butler/`, keeping your existing `data.json`. Back up the vault first.', '',
   ].join('\n');
 }
@@ -160,6 +206,14 @@ function main() {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const read = path => readFileSync(resolve(root, path), 'utf8');
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const manifest = JSON.parse(read('manifest.json'));
+  if (process.argv[2] === '--plan') {
+    const tags = git('ls-remote', '--tags', '--refs', 'origin').split('\n').filter(Boolean).map(line => line.split('refs/tags/')[1]);
+    const plan = publishPlan({ log: read('DEV-CHANGELOG.md'), tags, version: manifest.version });
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `tag=${plan.tag}\npublish=${plan.publish}\n`);
+    console.log(plan.publish ? `${plan.tag} is not published yet: publish it` : `${plan.tag} is already published: nothing to do`);
+    return;
+  }
   const tag = process.env.RELEASE_TAG || '';
   const parsed = parseDevTag(tag);
   if (!parsed) {
@@ -167,7 +221,6 @@ function main() {
     process.exit(1);
   }
   const { base, build } = parsed;
-  const manifest = JSON.parse(read('manifest.json'));
   for (const file of ['main.js', 'manifest.json', 'styles.css']) assert.ok(statSync(resolve(root, file)).size > 0, `missing ${file}`);
   const stable = JSON.parse(git('show', 'origin/main:manifest.json')).version;
   const kind = checkVersions({ base, manifest, pkg: JSON.parse(read('package.json')), versions: JSON.parse(read('versions.json')), stable });
@@ -218,7 +271,8 @@ function main() {
   // The newest merge names the source: a release candidate while its commits are not on main yet.
   const latestMerge = commits.find(commit => commit.parents.length > 1);
   const source = kind === 'preview' && latestMerge?.source ? latestMerge.source : 'main';
-  const notes = devNotes({ kind, tag, base, stable, repo, releaseLog: read('RELEASE-NOTES.md'), source });
+  const entry = newestEntry(read('DEV-CHANGELOG.md'));
+  const notes = devNotes({ kind, tag, base, stable, repo, releaseLog: read('RELEASE-NOTES.md'), source, entry: entry?.tag === tag ? entry.body : '', testRun: process.env.TEST_RUN_URL || '' });
   const out = process.env.DEV_NOTES_PATH || resolve(root, 'DEV-RELEASE-NOTES.md');
   writeFileSync(out, notes);
   console.log(`Dev release verified: ${tag} (${kind === 'stable' ? 'stable ' + stable : 'preview ' + base + ', stable ' + stable}, dev build ${build}, ${commits.length} commit(s) checked); changelog written to ${out}`);

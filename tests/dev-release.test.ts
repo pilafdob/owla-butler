@@ -3,7 +3,7 @@
 // version fields here (main is bumped only in its release commit).
 import {test} from 'node:test';import assert from 'node:assert/strict';
 // @ts-expect-error -- plain ESM script without type declarations
-import {devHistory,parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,STABLE_LINE,RC_BRANCH,CHANGELOG_RULE_FROM} from '../scripts/dev-release.mjs';
+import {devHistory,parseDevTag,compareVersions,checkVersions,historyProblems,devNotes,devOnly,versionOnlyChange,newestEntry,publishPlan,STABLE_LINE,RC_BRANCH,CHANGELOG_RULE_FROM} from '../scripts/dev-release.mjs';
 
 const meta=(version:string)=>({base:version,manifest:{version,minAppVersion:'1.14.5'},pkg:{version},versions:{[version]:'1.14.5'}});
 
@@ -99,4 +99,31 @@ test('only the exact Updates registration may change main.ts on the dev line',()
  assert.deepEqual(historyProblems([hook]),[]);
  for(const change of [{settingsBefore:'other'},{settingsAfter:'other'},{changed:[...hook.changed,'src/provider.ts']}])
   assert.equal(historyProblems([{...hook,...change}]).length,1);
+});
+
+const devLog=(tag:string,body='- A change.\n\nNot tested live: everything.')=>`# Dev changelog\n\n### Not a build\n\n## Dev builds\n\n### ${tag}\n\n${body}\n\n### 5.0.0-dev.2\n\n- Older.\n`;
+test('publishing: a new changelog entry is published once, an existing tag never again',()=>{
+ const plan=(tag:string,tags:string[],body?:string,version='5.0.0')=>publishPlan({log:devLog(tag,body),tags,version});
+ assert.deepEqual(newestEntry(devLog('5.0.0-dev.3')),{tag:'5.0.0-dev.3',body:'- A change.\n\nNot tested live: everything.'});
+ assert.deepEqual(plan('5.0.0-dev.3',['4.0.0','4.0.0-dev.7','5.0.0-dev','5.0.0-dev.2']),{tag:'5.0.0-dev.3',publish:true});
+ assert.deepEqual(plan('5.0.0-dev.3',['5.0.0-dev.3']),{tag:'5.0.0-dev.3',publish:false});
+ assert.deepEqual(plan('5.0.0-dev',['4.0.0']),{tag:'5.0.0-dev',publish:true});
+});
+test('publishing: stable tags, wrong versions, skipped builds and a missing "Not tested live" line are refused',()=>{
+ const plan=(tag:string,tags:string[],body?:string,version='5.0.0')=>()=>publishPlan({log:devLog(tag,body),tags,version});
+ assert.throws(plan('5.0.0',[]),/not a dev tag/);
+ assert.throws(plan('v5.0.0-dev.3',[]),/not a dev tag/);
+ assert.throws(plan('5.0.0-dev.3',['5.0.0-dev.2'],undefined,'5.1.0'),/does not match the manifest version/);
+ assert.throws(plan('5.0.0-dev.4',['5.0.0-dev.2']),/does not follow/);
+ assert.throws(plan('5.0.0-dev.3',['5.0.0-dev.2'],'- A change.'),/Not tested live/);
+ assert.throws(()=>publishPlan({log:'# Dev changelog\n',tags:[],version:'5.0.0'}),/no build/);
+});
+test('notes: a build says what changed, and names automated tests only when a run is given',()=>{
+ const releaseLog='# OWLA Butler 5.0.0\n\n- Big things.\n\nUpdate through Obsidian Community plugins or replace the files.\n';
+ const base={kind:'preview',tag:'5.0.0-dev.3',base:'5.0.0',stable:'4.0.0',repo:'o/r',releaseLog,source:'5.0.0-RC'};
+ const notes=devNotes({...base,entry:'- A change.',testRun:'https://example.test/run'});
+ assert.ok(notes.indexOf('- A change.')<notes.indexOf('## Everything in the 5.0.0 preview')&&notes.indexOf('## Everything')<notes.indexOf('- Big things.'));
+ assert.match(notes,/Automated tests:.*https:\/\/example\.test\/run/);
+ assert.doesNotMatch(notes,/Update through Obsidian Community plugins/);
+ assert.doesNotMatch(devNotes({...base,entry:'- A change.'}),/Automated tests/);
 });

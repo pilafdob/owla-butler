@@ -1,0 +1,114 @@
+# Publishes dev prereleases without a Mac or PC. This file lives only on
+# Developer-Prerelease. Adding a "### <tag>" entry at the top of "## Dev builds"
+# in DEV-CHANGELOG.md is the request to publish: the push that brings it runs
+# the gates on Linux, macOS and Windows, and only then creates the tag and the
+# prerelease. Every other push ends after the first job, because the newest
+# entry already has its tag. Stable tags are refused (scripts/dev-release.mjs).
+# release.yml still handles a dev tag that a person pushes by hand.
+name: Publish dev build
+on:
+  push:
+    branches: [Developer-Prerelease]
+permissions:
+  contents: read
+concurrency:
+  group: publish-dev-build
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+      - id: plan
+        run: node scripts/dev-release.mjs --plan
+  test:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+  publish:
+    needs: [plan, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The history check walks the branch since the rules baseline.
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint
+      - run: npm run guard:test
+      - name: Identify the exact developer build
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { parseDevTag } from './scripts/dev-release.mjs';
+          const tag = process.env.RELEASE_TAG;
+          if (!parseDevTag(tag)) throw Error('Invalid developer tag');
+          writeFileSync('src/dev-build.ts', 'export const devTag:string = ' + JSON.stringify(tag) + ';\n');
+          JS
+      - run: npm run build
+      - name: Check the built files
+        # Not a stable release: the live test record is not asked for here.
+        env:
+          RELEASE_TAG: ''
+        run: npm run check:release
+      - name: Verify the branch history and write the release notes
+        env:
+          TEST_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git fetch origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/*-RC:refs/remotes/origin/*-RC'
+          node scripts/dev-release.mjs
+      - name: Attest release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+      - name: Create a draft prerelease (never latest)
+        run: |
+          # GitHub lets this token tag a commit with workflow changes only while it is a branch head.
+          head=$(git ls-remote origin refs/heads/Developer-Prerelease | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then echo "::error::Developer-Prerelease moved on to $head; nothing was published."; exit 1; fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")" ]; then echo "::error::$RELEASE_TAG exists already."; exit 1; fi
+          # A draft left by an earlier failed run of this workflow is replaced.
+          if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then gh release delete "$RELEASE_TAG" --yes; fi
+          gh release create "$RELEASE_TAG" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "OWLA Butler $RELEASE_TAG" --notes-file DEV-RELEASE-NOTES.md main.js manifest.json styles.css
+      - name: Verify the uploaded files, then publish
+        run: |
+          mkdir "$RUNNER_TEMP/uploaded"
+          gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/uploaded"
+          for file in main.js manifest.json styles.css; do cmp "$file" "$RUNNER_TEMP/uploaded/$file"; done
+          gh attestation verify "$RUNNER_TEMP/uploaded/main.js" --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          test "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" | cut -f1)" = "$GITHUB_SHA"
+          test "$(gh release view "$RELEASE_TAG" --json isPrerelease --jq .isPrerelease)" = true
