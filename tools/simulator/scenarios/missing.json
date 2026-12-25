@@ -1,0 +1,1 @@
+[{"call":"read_note","args":{"path":"No such note.md"},"error":true},{"say":"I could not read that note."}]

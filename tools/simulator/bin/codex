@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// Stand-in for `codex`. It never contacts a model. See ../README.md.
+import("../lib/codex.mjs");
