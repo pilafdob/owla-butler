@@ -14,7 +14,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Every platform README.md names as supported. A test compares the two. */
-export const PLATFORMS = ['macos', 'windows'];
+export const PLATFORMS = ['macos', 'windows', 'linux'];
 export const FILES = ['main.js', 'manifest.json', 'styles.css'];
 /** What a live test covers on each platform. All of it must pass. */
 export const CHECKS = {

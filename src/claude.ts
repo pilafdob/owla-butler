@@ -31,7 +31,7 @@ import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from 
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
 import {countingTurn,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
-import {afterOutput,defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 
 export const CLAUDE_MCP_SERVER='owla';
 export const CLAUDE_TOOL_PREFIX='mcp__'+CLAUDE_MCP_SERVER+'__';
@@ -326,7 +326,7 @@ export class ClaudeBridge implements ProviderBridge{
   const generation=this.generation;
   this.setStatus('Connecting…');
   const env=this.env(),file=executable||findClaudeExecutable(env.PATH??'');
-  if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.');
+  if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.'+sandboxHint());
   const run=(args:string[],answerCode?:number)=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000,answerCode});};
   this.version=(await run(['--version'])).trim();
   if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version '+MINIMUM_CLAUDE_VERSION+' or newer (claude update), then reconnect.');

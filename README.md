@@ -13,7 +13,7 @@
   <a href="https://github.com/pilafdob/owla-butler/releases"><img alt="Latest pre-release" src="https://img.shields.io/github/v/release/pilafdob/owla-butler?include_prereleases&label=pre-release&color=orange"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <a href="https://obsidian.md"><img alt="Obsidian 1.14.5+" src="https://img.shields.io/badge/Obsidian-1.14.5%2B-7c3aed"></a>
-  <img alt="macOS and Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey">
+  <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 </p>
 
 <p align="center">
@@ -57,7 +57,7 @@ Measured on the same Mac for 4.0 and 5.0, in a test vault of 5,005 notes with a 
 2. **Install OWLA Butler** from Obsidian's Community plugins, or copy `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/pilafdob/owla-butler/releases/latest).
 3. **Open Settings → OWLA Butler**, pick your provider, choose **Connect** in its tab if it is Codex, Gemini, Hermes Agent or Siri AI, then open the bird sidebar and send a message.
 
-> Desktop Obsidian 1.14.5+ on macOS or Windows. Linux and mobile are not supported yet.
+> Desktop Obsidian 1.14.5+ on macOS, Windows or Linux. Mobile is not supported.
 
 The welcome dialog introduces OWLA, explains privacy and usage limits, and lets you adjust Smart Assist. It opens on first install and after major or minor updates. Turn off **Show what's new after updates** in **General**, or run **Show welcome and what's new** from the command palette to revisit it anytime.
 
@@ -66,7 +66,7 @@ The welcome dialog introduces OWLA, explains privacy and usage limits, and lets 
 > [!WARNING]
 > **Hermes Agent is a legacy provider.** After OWLA 5.0, OWLA's connection to Hermes Agent gets no more updates, and that includes security fixes. It stays in OWLA and keeps working for now, but security holes found later will stay open, and a new Hermes version can break it. OWLA gives Hermes your note content and, while it is connected, keeps a copy of Hermes' `.env` file, which can contain API keys. Choose another provider if you can, and disconnect Hermes in its tab to delete that copy. Hermes Agent itself is still developed by its own makers.
 
-- **Desktop Obsidian 1.14.5 or newer on macOS or Windows.** Linux and mobile are not yet supported.
+- **Desktop Obsidian 1.14.5 or newer on macOS, Windows or Linux.** Mobile is not supported. Linux is new in 5.0; see [Linux](#linux) for what differs.
 - **Codex CLI 0.162.1 or newer, Claude Code 2.1.322 or newer (2.1.354 recommended), the Antigravity CLI (`agy`) for Gemini, OpenCode 2.2 or newer, or Hermes Agent**, installed separately, and an eligible account. On macOS 27, **Siri AI** can be used instead or as a fallback; it needs Apple's `fm` tool and uses Private Cloud Compute where Apple allows it, otherwise the on-device model. An internet connection is required for answers, sign-in, model discovery and quota checks.
 - OWLA is free and MIT licensed. OpenAI may require a paid plan or credits for your chosen model or usage; access and limits depend on your account. OpenCode may serve free models and may charge for the providers you connect there. Anthropic applies the limits of your Claude plan. Google applies the limits of your Antigravity plan. There is no OWLA subscription or API-key billing integration. Check [current Codex access and pricing](https://learn.chatgpt.com/docs/pricing).
 
@@ -114,6 +114,13 @@ The assistant settings are kept separately for each operating system: the provid
 OWLA checks common install directories and its inherited PATH. If detection fails, choose the executable in settings. OWLA does not run a login shell to discover it, and it does not install or update any of these tools. For Codex it uses the official app-server protocol over private process pipes. For OpenCode it starts a private local server with its own password, and reaches the vault only through OWLA's own tools. For Claude Code it runs the CLI headless in safe mode and offers only OWLA's tools through a private in-process MCP server. Each assistant handles hosted inference and authentication; OWLA does not use a separately billed API key. It does not copy sign-ins, except for [Hermes Agent](#privacy-network-access-and-files-outside-the-vault). Codex subscription limits, OpenCode's own plan and provider limits, and your Claude plan limits apply.
 
 On Windows, OWLA can discover and launch native executables and npm `.cmd` launchers from PATH or common install folders. The default OWLA data folder is `%LOCALAPPDATA%\OWLA Butler`; existing saved work remains in its previously chosen folder.
+
+### Linux
+
+- **Finding your assistant.** An app started from the desktop often does not see the `PATH` from your shell. OWLA therefore also looks in `~/.local/bin`, `~/.opencode/bin` and the folders of npm (`~/.npm-global`), pnpm, nvm, fnm, Volta, Bun, mise, asdf, Homebrew and Snap. For any other place, choose the file in the provider's tab.
+- **Obsidian from Flathub** runs in a sandbox that shows OWLA your home folder but not the programs in `/usr`. Install the assistant in your home folder, for example with its own install script. If it came from npm, Node.js must be in your home folder too, for example through nvm. This setup follows Flathub's published settings and has not been tried in a real Flatpak yet.
+- **Not available on Linux,** as on Windows: Siri AI, automatic model choice with Apple's on-device model, reading handwriting in drawings, and converting Pages, Keynote, Numbers or HEIC files.
+- **OWLA's own files** are in `~/.local/share/OWLA Butler`, or under `XDG_DATA_HOME` if you set it.
 
 ## Everyday use
 
@@ -378,9 +385,9 @@ OWLA Butler: [MIT](LICENSE). The bird icon is from [Phosphor Icons](https://gith
 
 ### Attachments and experimental editor diff
 
-Right-click a folder or a multi-file selection in the File Explorer and choose **Add folder to OWLA chat** or **Add files to OWLA chat**. A folder appears as one attachment. Codex can list it or search allowed notes within it and its subfolders. You can also drop multiple files from Obsidian, Finder or Windows Explorer into chat.
+Right-click a folder or a multi-file selection in the File Explorer and choose **Add folder to OWLA chat** or **Add files to OWLA chat**. A folder appears as one attachment. Codex can list it or search allowed notes within it and its subfolders. You can also drop multiple files from Obsidian, Finder, Windows Explorer or a Linux file manager into chat.
 
-Drop files into chat or use **+ → Attach file**. PDFs and vault folders appear immediately as references. OWLA prepares images and converts other documents locally. PNG/JPEG/WebP images are resized on Windows and macOS, including images over 10 MB. Windows uses browser image decoding for other image formats; macOS also uses native conversion for formats such as HEIC, TIFF and BMP. Whole-PDF attachments also accept larger PDFs.
+Drop files into chat or use **+ → Attach file**. PDFs and vault folders appear immediately as references. OWLA prepares images and converts other documents locally. PNG/JPEG/WebP images are resized on every system, including images over 10 MB. Windows and Linux use browser image decoding for other image formats; macOS also uses native conversion for formats such as HEIC, TIFF and BMP. Whole-PDF attachments also accept larger PDFs.
 
 Word DOCX, PowerPoint PPTX, Excel XLSX and OpenDocument files provide extracted text. On macOS, Pages, Keynote and Numbers use an installed Apple app to export a temporary copy to Office format. macOS may request Automation permission. The original file is never opened for conversion. Temporary copies and exports are deleted afterward. If full extraction fails, an embedded or Quick Look preview is labelled **Preview only**. Unsupported files stay attached with **Content unavailable**, so the assistant can explain the limitation. Audio, video and arbitrary binary formats do not gain full understanding from an attachment alone.
 

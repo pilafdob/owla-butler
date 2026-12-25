@@ -1,0 +1,1 @@
+[{"call":"read_note","args":{"path":"Alpha.md"},"error":false},{"call":"propose_edit","args":{"path":"Alpha.md","oldText":"The plant opens on Monday.","newText":"The plant opens on Tuesday.","reason":"Correct the day"},"error":false},{"say":"I changed the day to Tuesday. The edit is ready for your review."}]

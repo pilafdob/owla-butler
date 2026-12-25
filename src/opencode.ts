@@ -14,7 +14,7 @@ import {UsageSnapshot,decodeOpencodeUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {skillDefinitions} from './knowledge';
 import {OPENCODE_PLUGIN_SOURCE} from './opencode-plugin';
-import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
+import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
 import {RecordSplitter} from './stream';
 
 export const OPENCODE_TOOL_NAMESPACE='owla_';
@@ -73,7 +73,7 @@ export function isolatedOpencodeEnv(env:NodeJS.ProcessEnv,directory:string):Node
   ...OPENCODE_ISOLATED_ENV,
  };
  // Read the data store the user's OpenCode desktop app actually signs into.
- const dataHome=opencodeDataHome(env);
+ const dataHome=opencodeDataHome(result);
  if(dataHome)result.XDG_DATA_HOME=dataHome;
  // Inherited OPENCODE_* behaviour variables (config paths, permission overrides,
  // PTY handoff, simulate, models URL/path, git-bash path, client) change how the
@@ -99,7 +99,7 @@ export const OPENCODE_SKILL_IDS=skillDefinitions().map(skill=>skill.id);
 
 // OpenCode's install script puts the program in `~/.opencode/bin`, also in Git Bash
 // on Windows, and only adds it to the shell's PATH, which a Mac app opened from the
-// Dock does not get. `~/.cache/opencode/bin` is an older location.
+// Dock or a Linux app opened from the desktop does not get. `~/.cache/opencode/bin` is an older location.
 export const opencodeBinDirectories=(platform:NodeJS.Platform=process.platform,home=homedir())=>defaultCliDirectories([join(home,'.opencode','bin'),...(platform==='win32'?[]:[join(home,'.cache','opencode','bin')])],platform,home);
 export function findOpencodeExecutable(path:string,directories=opencodeBinDirectories()):string{
  return findCliExecutable('opencode',path,directories);
@@ -436,7 +436,7 @@ export class OpencodeBridge implements ProviderBridge{
    this.setStatus('Connecting…');
    this.connectFailure=null;
    const file=executable||findOpencodeExecutable(process.env.PATH??'');
-   if(!file||!isCliExecutable(file))throw Error('OpenCode was not found. Install it, or choose its executable in settings.');
+   if(!file||!isCliExecutable(file))throw Error('OpenCode was not found. Install it, or choose its executable in settings.'+sandboxHint());
    this.version=await this.readVersion(file);
    if(!supportedOpencodeVersion(this.version))throw Error('OWLA needs OpenCode 2.2 or newer. Update OpenCode and reconnect.');
    this.assertCurrent(generation);

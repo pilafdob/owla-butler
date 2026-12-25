@@ -1,0 +1,1 @@
+[{"call":"ask_user_questions","args":{"questions":[{"header":"Orphan note","question":"What should happen with the note that nothing links to?","options":[{"label":"Link it from Alpha","description":"Adds a link at the end of Alpha.md."},{"label":"Leave it as it is"}]}]},"error":false},{"say":"You answered:\n\n"},{"sayResult":true}]
