@@ -1,5 +1,9 @@
 # OWLA Butler verification
 
+## Tests in a real Obsidian on Linux
+
+`npm run lab test` runs OWLA in a real Obsidian with stand-in providers, a fresh vault per test and a normal user. [tools/lab/README.md](tools/lab/README.md) lists the commands. It shows OWLA's own behaviour on Linux only. It says nothing about macOS, Windows, a real provider or a real sign-in, so it replaces none of the release checks below.
+
 ## 5.0 RC — macOS `npm test` for 5.0.0-dev.5, dev.6 and dev.7 (2026-12-23 to 2026-12-25, macOS 27.4)
 
 | Build | Commit (`Developer-Prerelease`) | 5.0.0-RC | Tests | Pass | Fail | Skipped | Todo |
