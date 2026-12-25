@@ -6503,7 +6503,7 @@ class ButlerSettingsTab extends PluginSettingTab {
   if(tab!=='general'&&tab!=='automatic')this.usageRefreshers.get(tab)?.();
  }
  private privacyText(){
-  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, Anthropic through Claude Code, or Apple through Siri AI. OWLA chooses which on this Mac, with its built-in router or Apple’s on-device model. Suggested edits are applied provisionally for you to accept or decline.';
+  if(this.butler.prefs.automaticProvider)return 'Each message goes to one of your enabled providers, and to another one if that model fails or gives a thin answer: OpenAI through Codex, Google through Antigravity, the providers you connected in OpenCode or Hermes, Anthropic through Claude Code, or Apple through Siri AI. OWLA chooses which on this Mac, with its built-in router or Apple’s on-device model. Suggested edits are applied provisionally for you to accept or decline.';
   const provider=this.butler.prefs.provider;
   return provider==='claude'
   ?'Use your existing Claude Code login. Selected note context and attachments are processed by Anthropic under your Claude plan. Suggested edits are applied provisionally for you to accept or decline.'
