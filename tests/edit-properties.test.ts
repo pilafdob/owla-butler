@@ -104,9 +104,8 @@ rule('the diff on a review card holds every line of both versions, with its line
   now.forEach((item,index)=>assert.equal(item.afterLine,index));
  }));
 
-// Left out: a change at the very start of a note whose first line is empty. See the first todo test below.
 rule('"Change…" shows the assistant the whole edit, from the start of a line',
- fc.property(edit.filter(({before,after})=>!(before.startsWith('\n')&&!after.startsWith('\n'))),({before,after})=>{
+ fc.property(edit,({before,after})=>{
   const passage=changedPassage({before,after});
   const starts=[0,...[...before.matchAll(/\n/g)].map(match=>match.index+1)];
   assert.ok(starts.some(start=>before.startsWith(passage.before,start)
@@ -131,7 +130,7 @@ function vault(text:string){
  return {note,start};
 }
 
-// Left out: a Windows note that the edit leaves without any line break. See the second todo test below.
+// Left out: a Windows note that the edit leaves without any line break. See the todo test below.
 rule('an accepted edit and its Undo leave a closed note exactly as it was, also after a restart',
  fc.asyncProperty(edits(fc.constant<Ending>('\n')),ending,fc.boolean(),fc.boolean(),async({before,after},eol,restart,typed)=>{
   fc.pre(eol==='\n'||!before.includes('\n')||after.includes('\n'));
@@ -156,18 +155,18 @@ rule('an accepted edit and its Undo leave a closed note exactly as it was, also 
   assert.equal(v.note.text,onDisk(before)+later);
  }),{runs:DISK_RUNS});
 
-// Known bugs in 5.0.0-RC that the rules above found, each as the smallest note that shows it. "todo" runs them and
-// counts them without failing the suite. When one is fixed, remove its todo mark and what the rule above leaves out.
-test('"Change…" keeps the first character of an edit above an empty first line',{todo:'known bug'},()=>{
+// Bugs the rules above found, each as the smallest note that shows it. "todo" marks a known limit: it runs and is
+// counted without failing the suite. If it is ever fixed, remove the mark and what the rule above leaves out.
+test('"Change…" keeps the first character of an edit above an empty first line',()=>{
  assert.deepEqual(changedPassage({before:'\n',after:'!\n'}),{before:'',after:'!'});
 });
-test('Undo restores Windows line breaks when the edit left none',{todo:'known bug'},async()=>{
+test('Undo restores Windows line breaks when the edit left none',{todo:'known limit'},async()=>{
  const v=vault('one\r\ntwo'),butler=v.start(),batch={edit:{path:'A.md',before:'one\ntwo',after:'one',reason:'r'},reasons:['r']};
  await butler.applyProvisional(batch);await butler.resolveEdit(batch,true);
  await butler.restoreEdit(batch.edit);
  assert.equal(v.note.text,'one\r\ntwo');
 });
-test('Undo never changes an identical passage elsewhere after typing in the edited one',{todo:'known bug'},()=>{
+test('Undo never changes an identical passage elsewhere after typing in the edited one',()=>{
  const rest='- [x] bread\n- [x] milk\n- [x] bread\n';
  const result=revertRegion('- [ ] milk\n'+rest,'- [x] milk\n'+rest,'- [x] oat milk\n'+rest);
  assert.ok(result===null||result==='- [ ] oat milk\n'+rest,String(result));
