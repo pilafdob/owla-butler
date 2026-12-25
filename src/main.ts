@@ -4854,6 +4854,8 @@ export class ButlerView extends ItemView {
   const waiting = this.awaitingReview || this.converting>0;
   // Read-only, not disabled: a disabled field drops the keyboard focus.
   this.composer.readOnly = waiting;
+  // Read-only keeps the focus, so an open list would still take Enter.
+  if(waiting){this.closeSlash();this.closeMention();}
   this.contentEl?.toggleClass?.('owla-composer-locked', waiting);
   this.updatePlaceholder(waiting);
   this.renderQueued();
@@ -4996,8 +4998,9 @@ export class ButlerView extends ItemView {
     for (const button of this.bulkButtons) button.disabled = true;
     try { await this.decideEdit(batch, keep); }
     finally {
-     if (!this.decidingAll && !this.isBusy() && !this.butler.resolvingEdits.size) for (const button of this.bulkButtons) button.disabled = false;
-     this.restoreReviewFocus();
+     // Rebuilt, because the decision can change whether anything is left that "Accept all" may accept. The rebuild restores the focus.
+     if (this.bulkButtons.length && !this.decidingAll && !this.isBusy() && !this.butler.resolvingEdits.size) { this.pendingSignature = ''; this.renderPendingEdits(); }
+     else this.restoreReviewFocus();
     }
    };
    accept.onclick = () => void decide(true);
