@@ -4,6 +4,12 @@
 
 A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
+### Since 5.0.0-dev.8
+
+- **Obsidian closes at once again.** With 5.0.0-dev.8 it showed "Saving..." for about three seconds every time you quit, unless OpenCode was running. Measured on Linux with Obsidian 1.16.2.
+- **Linux is supported.** OWLA already started there, but it often could not find an assistant, because an app opened from the desktop does not get your shell's `PATH`. It now also looks where npm (`~/.npm-global`), pnpm, nvm, fnm, Volta, Bun, mise, asdf, Homebrew and Snap install programs, and starts an npm-installed assistant with the Node.js it was installed with instead of an older system one. In Obsidian from Flathub, assistants use your own settings and sign-in folders instead of the sandbox's, and an error says when the sandbox hides the program. Siri AI, automatic model choice with Apple's model and handwriting reading still need a Mac. **Not tried:** a signed-in account on Linux, a real Flatpak, ARM computers.
+- **For developers: provider simulator.** `tools/simulator` holds stand-ins for Codex, Claude Code, Antigravity, OpenCode and Hermes that stream replies and call OWLA's tools through each provider's own channel. They run in `npm test` and in Obsidian, without an account.
+
 ### Since 5.0.0-dev.7
 
 - **OpenCode's server stops when you quit Obsidian.** It kept running and used about 300 MB each time. If Obsidian crashes or is force-quit, the server now ends itself within a few seconds. Servers that an earlier build left behind are not stopped: end them once, or restart the computer. The local server for Siri AI is stopped on quit in the same way.

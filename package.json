@@ -10,6 +10,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "lint": "eslint src",
     "check:release": "node scripts/check-release.mjs",
+    "check:live": "node scripts/live-tests.mjs",
+    "lab": "node tools/lab/lab.mjs",
     "guard": "node scripts/vault-guard.mjs",
     "guard:test": "node scripts/vault-guard.test.mjs"
   },

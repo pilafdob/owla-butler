@@ -53,4 +53,4 @@ Pick up to about ten per post:
 ## Notes
 
 - OWLA Butler is independent and not affiliated with Obsidian, OpenAI, Anthropic, OpenCode or the makers of Hermes Agent. Don't use their logos.
-- Don't claim offline use, mobile or Linux; none of them are supported. Quote a speed figure only with its test conditions, as on the site.
+- Don't claim offline use or mobile; neither is supported. Linux is supported from 5.0 on, so don't claim it before 5.0.0 is published. Quote a speed figure only with its test conditions, as on the site.
