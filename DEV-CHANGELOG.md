@@ -6,6 +6,23 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.8
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with #113, #114 and the fixes in #115. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.7" part of the 5.0.0 entry in `CHANGELOG.md`.
+
+- **OpenCode's server stops when you quit Obsidian.** Before, it kept running and used about 300 MB each time. Servers left behind by earlier builds are not stopped: end them once, or restart the computer. Siri AI's local server is stopped on quit in the same way.
+- **Accept no longer says "Applied" when the edit is gone.** If sync or another program replaced the text of a waiting edit, the card now says "Note kept as it is" and a notice explains why. The note was not changed before either; only the message was wrong.
+- **Attaching a program, archive or other file without a preview** no longer waits up to 15 seconds on a Mac. An unknown file type waits 4 seconds at most.
+- **Reading text in pictures on a Mac, partly improved:** the small helper program is built once for all vaults instead of once per vault. The very first picture can still take up to a minute.
+- **Hermes Agent is now a legacy provider.** After 5.0, OWLA's connection to it gets no more updates, not even security fixes. It works as before for now. Consider switching to another provider, then disconnect Hermes in its tab so that OWLA deletes its copy of your Hermes keys.
+- **Ask about notes by date**, such as "What did I work on this week?". The assistant can list notes by date and limit a vault search to a range of days. Syncing, restoring or copying a vault can reset file dates, and only Markdown notes are listed.
+- **Accept and Decline in View diff.** The window repeats the card's warnings, and if the edit changes while it is open, OWLA shows the new version instead of accepting it.
+- **A waiting draft survives a rename.** In 5.0.0-dev.7 and earlier, renaming a note with a waiting edit to the name of a draft that also waited made OWLA's record of waiting edits unreadable after a restart.
+- **Canvas:** changing a card or line no longer removes its other fields that hold an empty value.
+- **Easier to read:** chat dates, folder names and hints have more contrast, and the buttons of a review card fit on one row from a 360 px sidebar.
+
+Not tested live: nothing that is new since 5.0.0-dev.7 has been tried by hand in a running Obsidian on macOS or Windows, including that OpenCode's server stops when Obsidian quits. No real provider was asked anything with this build. A real OpenCode server on Linux did stop when OWLA's quit step was run on its own. The automated tests passed on macOS and Linux for this build.
+
 ### 5.0.0-dev.7
 
 A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with the two rounds combined in #99 and #102 and the updates in #105 and #108. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.6" part of the 5.0.0 entry in `CHANGELOG.md`.
