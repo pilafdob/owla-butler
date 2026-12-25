@@ -130,6 +130,15 @@ export function attachmentTextEncoding(sample:Uint8Array,extension:string,type:s
  if(ANSI_TEXT.test(extension)&&!BINARY_SAMPLE.test(new TextDecoder('windows-1252').decode(sample)))return 'windows-1252';
  return null;
 }
+/** Programs, archives, disk images and data files: Quick Look has no preview of their contents. */
+const NO_PREVIEW=/^\.(exe|msi|msix|dll|sys|com|scr|o|a|so|dylib|bin|dat|class|jar|war|apk|ipa|deb|rpm|appimage|pyc|wasm|node|dmg|pkg|iso|img|vhdx?|vmdk|qcow2|zip|7z|rar|tar|gz|tgz|bz2|xz|zst|lz4|cab|db|sqlite3?|mdb|accdb|pak|ds_store)$/;
+/** Document, picture and media formats that Quick Look can take a while to draw. */
+const SLOW_PREVIEW=/^\.(docx?|pptx?|xlsx?|od[tpsg]|pages|key|numbers|rtfd?|epub|psd|psb|ai|eps|ps|svg|heic|heif|tiff?|bmp|gif|avif|png|jpe?g|webp|raw|dng|cr[23]|nef|arw|mov|mp4|m4v|avi|mkv|usdz|obj|stl|dae|sketch|afdesign|afphoto|afpub)$/;
+/** How long Quick Look may take; 0 means that it is not asked. It can hang on a file type it does not know. */
+export function previewTimeout(extension:string):number{
+ return NO_PREVIEW.test(extension)?0:SLOW_PREVIEW.test(extension)?15000:4000;
+}
+const NO_CONTENT:ConvertedAttachment={text:'No readable preview or text is available for this file.',notice:'Content unavailable'};
 export async function convertFile(file:File,sourcePath:string,parse:(xml:string)=>Document,signal?:AbortSignal):Promise<ConvertedAttachment> {
  signal?.throwIfAborted();
  if(file.size>512*1024*1024)return {text:'This file exceeds the 512 MB conversion budget. Export a smaller section for analysis.',notice:'Content unavailable'};
@@ -162,6 +171,8 @@ export async function convertFile(file:File,sourcePath:string,parse:(xml:string)
   return {text:bounded(text)+(file.size>256000?'\n[Only the first 256 KB were read.]':'')};
  }
  if (process.platform!=='darwin') return {text:'This binary file could not be converted on this platform.',notice:'Content unavailable'};
+ const previewLimit=file.type.startsWith('image/')?15000:previewTimeout(extension);
+ if(!previewLimit)return {...NO_CONTENT};
  const directory = await mkdtemp(join(tmpdir(),'owla-convert-'));
  try {
   const input = join(directory,'attachment'+extension);
@@ -179,10 +190,10 @@ export async function convertFile(file:File,sourcePath:string,parse:(xml:string)
    } catch {signal?.throwIfAborted();}
 
   }
-  await execute('/usr/bin/qlmanage',['-t','-s','2048','-o',directory,input],{signal,timeout:15000,maxBuffer:1024*1024});
+  await execute('/usr/bin/qlmanage',['-t','-s','2048','-o',directory,input],{signal,timeout:previewLimit,killSignal:'SIGKILL',maxBuffer:1024*1024});
   const preview = (await readdir(directory)).find(name=>name.endsWith('.png'));
   if (preview) return {text:'Quick Look preview only. Other pages and underlying data have not been read.',image:await readFile(join(directory,preview)),notice:'Preview only'};
-  return {text:'No readable preview or text is available for this file.',notice:'Content unavailable'};
+  return {...NO_CONTENT};
  } catch {
   return {text:'This file was attached, but local conversion could not read its contents. Export it as PDF, text or an image for analysis.',notice:'Content unavailable'};
  } finally {

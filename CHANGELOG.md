@@ -6,6 +6,10 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.7
 
+- **OpenCode's server stops when you quit Obsidian.** It kept running and used about 300 MB each time. If Obsidian crashes or is force-quit, the server now ends itself within a few seconds. Servers that an earlier build left behind are not stopped: end them once, or restart the computer. The local server for Siri AI is stopped on quit in the same way.
+- **Accept no longer says "Applied" when the edit is gone.** If sync or another program replaced the text of a waiting edit, Accept left the note alone but the card still said "Applied". It now says "Note kept as it is", offers no Undo, and a notice explains why. The same goes for **Accept all**.
+- **Attaching a program, archive or other file without a preview** no longer waits up to 15 seconds for macOS Quick Look. Known types are attached at once, and an unknown type waits 4 seconds at most.
+- **Reading handwriting in drawings and canvases on a Mac:** the small helper program is now built once for all vaults instead of once per vault. The very first picture on a Mac can still take up to a minute.
 - **A waiting draft survives a rename.** If you renamed a note with a waiting edit to the name of a draft that also waited, OWLA could not read its waiting edits after a restart. The only way to continue was to undo the edit and drop the draft. Both now stay for you to decide.
 - **Canvas fields of other plugins:** changing a card or line no longer removes its other fields that hold an empty value (`null`).
 - **Hermes Agent is now a legacy provider.** 5.0 is the last version that updates OWLA's connection to it. After that it gets no fixes, not even for security, so using it becomes riskier over time. It stays in OWLA and works as before. A warning says so in the Hermes tab and, if Hermes is connected, on the What's new page of the welcome dialog. Provider lists show it as **Hermes Agent (legacy)**.

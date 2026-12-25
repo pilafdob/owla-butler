@@ -198,3 +198,42 @@ test('an edit follows its note when that is renamed while a new version is asked
   assert.equal(world.labels.includes('Replaced by a newer version'),answers);
  }
 });
+
+test('Accept does not claim an edit that sync overwrote',async()=>{
+ const world=setup(async()=>{}),synced=OLD.replace('Two','From the phone');
+ const batch=await proposeIn(world,'Two','TWO!');
+ const record:any={path:'A.md',status:'pending'};world.view.archivedChanges.set(batch,record);
+ world.write(synced);
+ assert.equal(await world.view.decideEdit(batch,true),'kept');
+ assert.equal(world.read(),synced,'the synced text stays');
+ assert.equal(world.butler.pendingEdits.length,0);
+ assert.equal(world.labels.at(-1),'Note kept as it is');
+ assert.equal(record.status,'stale');assert.equal(record.undo,undefined);
+ assert.equal(world.butler.undoRecord(batch.edit),undefined,'nothing is offered for Undo');
+ assert.match(notices.at(-1)!,/could not find the edit/);
+});
+
+test('Accept does not claim an edit that sync took back, or one in a deleted note',async()=>{
+ for(const change of [(w:any)=>w.write(OLD),(w:any)=>{rmSync(join(w.butler.app.vault.adapter.getBasePath(),'A.md'));}]){
+  const world=setup(async()=>{}),batch=await proposeIn(world,'Two','TWO!');
+  change(world);
+  assert.equal(await world.view.decideEdit(batch,true),'kept');
+ }
+});
+
+test('Accept still counts when the user typed elsewhere in the note',async()=>{
+ const world=setup(async()=>{}),batch=await proposeIn(world,'Two','TWO!');
+ world.write(NEW+'\r\nMy own line');
+ assert.equal(await world.view.decideEdit(batch,true),true);
+ assert.equal(world.labels.at(-1),'Edited');
+ await world.butler.restoreEdit(batch.edit);
+ assert.equal(world.read(),OLD+'\r\nMy own line');
+});
+
+test('Accept all counts an overwritten edit apart from the accepted ones',async()=>{
+ const world=setup(async()=>{});await proposeIn(world,'Two','TWO!');
+ world.view.acceptedAlone=()=>'';
+ world.write(OLD);
+ await world.view.decideAllEdits(true);
+ assert.equal(notices.at(-1),'Accepted 0 edits. 1 was no longer in the note.');
+});

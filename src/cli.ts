@@ -332,6 +332,28 @@ export function terminateProcessTree(child:ChildProcessWithoutNullStreams,signal
  }
 }
 
+/**
+ * Servers that listen on a socket do not notice that Obsidian closed: unlike the
+ * assistants that read their stdin, they keep running. Obsidian does not unload
+ * plugins when it quits, so the quit event stops every server listed here.
+ */
+const servers=new Set<ChildProcessWithoutNullStreams>();
+export function trackServer(child:ChildProcessWithoutNullStreams):void{
+ servers.add(child);
+ const forget=()=>{servers.delete(child);};
+ child.once('exit',forget);
+ // A program that could not be started never reports an exit.
+ child.once('error',()=>{if(!child.pid)forget();});
+}
+/** Asks every tracked server to stop, before the first await, and ends those still there after the grace time. */
+export async function stopServers(grace=1500):Promise<void>{
+ await Promise.all([...servers].map(child=>new Promise<void>(resolve=>{
+  const force=scheduleTimeout(()=>{terminateProcessTree(child,'SIGKILL');resolve();},grace);
+  child.once('exit',()=>{cancelTimeout(force);resolve();});
+  terminateProcessTree(child,'SIGTERM');
+ })));
+}
+
 export async function runCli(file:string,args:string[],options:CliSpawnOptions&{
  signal?:AbortSignal;timeout:number;maxBuffer:number;
  /** For commands that report an ordinary answer with this exit code besides 0. */

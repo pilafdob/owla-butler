@@ -18,7 +18,7 @@ import {posix} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as nodeTimeout,clearTimeout as clearNodeTimeout} from 'node:timers';
 import type {ChildProcessWithoutNullStreams} from 'node:child_process';
-import {afterOutput,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,runCli,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
 import {SYSTEM_CONTEXT_FALLBACK,startSystemContextProbe,systemContext} from './siri-context';
 import {LIMIT_ERROR,type ProviderExhaustion} from './exhaustion';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolSpec} from './provider';
@@ -255,6 +255,7 @@ export class SiriBridge implements ProviderBridge{
   const env=sanitizedEnv(process.env);
   // `fm serve` binds the socket owner-writable only (srwxr-xr-x).
   const child=spawnCli(FM_EXECUTABLE,['serve','--socket',socket],{env,detached:true});
+  trackServer(child);
   this.child=child;this.socket=socket;
   let stderr='';
   child.stderr.on('data',(chunk:Buffer|string)=>{stderr=(stderr+chunk.toString()).slice(-2000);});

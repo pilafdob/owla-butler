@@ -73,6 +73,7 @@ import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
 import {ocrImageDataUrl,ocrSection} from './ocr';
+import {stopServers} from './cli';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {VAULT_GRAPH_TOOL,decodeGraphQuery,noteGraph,queryGraph,type GraphSource} from './vault-graph';
 import {defaultYield,INBOX_FILING_ENABLED,UPKEEP_CHECK_DELAY_MS,UPKEEP_MOVE_REASON,UPKEEP_RECHECK_MS,UPKEEP_SCANS,UpkeepRunner,addDeclined,decodeDeclined,decodeUpkeepResults,filterExistingUpkeepResults,formatFindingDetail,upkeepReport,templatesFolder,upkeepDue,type UpkeepResults,type UpkeepSource} from './upkeep';
@@ -303,6 +304,8 @@ export default class Butler extends Plugin {
    }
   });
   this.applyMotionPreference();
+  // Obsidian quits without calling onunload.
+  if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('quit',tasks=>tasks.addPromise(stopServers())));
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   registerReplyGuard(this);
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
@@ -1264,6 +1267,8 @@ export default class Butler extends Plugin {
   const days=this.prefs.deleteChatsAfterDays;
   if(days)new ChatStore(this.vaultStorage()).cleanup(days,this.view?.currentChatId??null);
  }
+ /** Text in a picture. The helper program is kept once for all vaults, the picture only in this vault's storage. */
+ ocrText(imageUrl:string){return ocrImageDataUrl(imageUrl,this.vaultStorage(),undefined,undefined,this.prefs.storageRoot||DEFAULT_STORAGE);}
  vaultStorage(){return join(this.prefs.storageRoot||DEFAULT_STORAGE,'vaults',vaultStorageKey(this.vaultBasePath()||this.app.vault.getName()));}
  automaticLinksEnabled(){
   if(!this.settingsTab)return false;
@@ -1806,11 +1811,34 @@ export default class Butler extends Plugin {
   this.view?.renderPendingEdits();
  }
 
- async resolveEdit(batch:EditBatch, accept:boolean,beforeWrite?:()=>void):Promise<boolean> {
+ /**
+  * Whether an edit written provisionally can still be found in its note. Sync or
+  * another program can have put other text there since, and then accepting must
+  * not claim that the edit was applied.
+  */
+ private async editInNote({edit}:EditBatch,again=true):Promise<boolean>{
+  if(!await this.app.vault.adapter.exists(edit.path))return false;
+  let current:string;
+  // A note that cannot be read (its folder was excluded since) gives no reason to doubt the edit.
+  try{current=await this.currentText(edit.path);}catch{return true;}
+  if(this.plainEdit(edit)){
+   const before=noteText(edit.before),after=noteText(edit.after),now=noteText(current);
+   return now===after||now!==before&&revertRegion(before,after,now)!==null;
+  }
+  if(sameFileContent(edit.path,current,edit.after))return true;
+  if(!again)return false;
+  // An open canvas or base shows a change to its file a moment later.
+  await new Promise(resolve=>nodeTimeout(resolve,1000));
+  return this.editInNote({edit} as EditBatch,false);
+ }
+
+ /** False when nothing was decided, 'kept' when the accepted edit is no longer in its note, which stays as it is. */
+ async resolveEdit(batch:EditBatch, accept:boolean,beforeWrite?:()=>void):Promise<boolean|'kept'> {
   const mini=this.miniEdits.has(batch);
   if ((!mini&&!this.pending.includes(batch)) || this.resolvingEdits.has(batch)) return false;
   this.resolvingEdits.add(batch);
   try {
+   let kept=false;
    if(batch.edit.create){
     if(accept){
      const {edit}=batch;
@@ -1833,18 +1861,20 @@ export default class Butler extends Plugin {
       throw error;
      }
     }
-   }else if(!accept&&await this.app.vault.adapter.exists(batch.edit.path)&&await this.currentText(batch.edit.path)!==batch.edit.before){
+   }else if(accept){
+    kept=!await this.editInNote(batch);
+   }else if(await this.app.vault.adapter.exists(batch.edit.path)&&await this.currentText(batch.edit.path)!==batch.edit.before){
     // A note deleted since the edit has nothing left to revert; declining only drops the record.
     await this.restoreEdit(batch.edit);
    }
-   const undoable=accept&&!batch.edit.create;
+   const undoable=accept&&!batch.edit.create&&!kept;
    if(mini){if(undoable)this.recordAccepted(batch);return this.miniEdits.delete(batch);}
    const pending = this.pending.filter(item => item!==batch);
    savePendingEdits(this.vaultStorage(),pending);
    this.pending = pending;
    if(undoable)this.recordAccepted(batch);
    for(const image of batch.images??[])this.stagedImages.delete(image.path);
-   return true;
+   return kept?'kept':true;
   } finally {
    this.resolvingEdits.delete(batch);
   }
@@ -2624,7 +2654,7 @@ export class ButlerView extends ItemView {
   if(this.app.vault.getFileByPath(path)){
    header.createEl('button',{text:path,cls:'owla-source-link owla-edit-path',attr:{type:'button'}}).onclick=()=>void this.openChangedPath(path);
   }else header.createDiv({text:path,cls:'owla-edit-title owla-edit-path'});
-  const pill=header.createSpan({text:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
+  const pill=header.createSpan({text:status==='stale'?CARD_STATE_LABEL.stale:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
   const undo=status==='accepted'?edit.undo:undefined;
   if(undo&&this.butler.allowedEditable(path)&&this.butler.hasStoredUndo(undo)){
    header.addClass('owla-has-undo');
@@ -4019,7 +4049,7 @@ export class ButlerView extends ItemView {
     const saved=parseCanvas(await this.app.vault.read(file)),allowed=(target:string)=>allowedPath(target,p.excludedFolders,null);
     const excluded=p.excludedFolders.trim()?this.app.vault.getFiles().map(item=>item.path).filter(target=>!allowed(target)):[];
     const shot=await captureCanvas(this.app,file,JSON.stringify(canvasForPicture(parseCanvas(text),saved,allowed)),excluded);
-    const canvasOcr=ocrSection(await ocrImageDataUrl(shot.imageUrl,this.butler.vaultStorage()));
+    const canvasOcr=ocrSection(await this.butler.ocrText(shot.imageUrl));
     const picture={text:'\n[Picture: the canvas as Obsidian draws it'+(pending?', with the staged changes':'')+'.]'+canvasOcr,imageUrl:shot.imageUrl};
     this.rememberPicture(pictureKey('canvas',path,p.excludedFolders+'\n'+text),picture);
     return {text:body+picture.text,imageUrl:picture.imageUrl};
@@ -4041,7 +4071,7 @@ export class ButlerView extends ItemView {
    if(cached){log.createDiv({text:'Reused the picture of '+path,cls:'owla-activity'});return {text:body+cached.text,imageUrl:cached.imageUrl};}
    log.createDiv({text:'Rendered '+path+' with Excalidraw'+(pending?' (staged version)':''),cls:'owla-activity'});
    const image=pending||!file?await excalidrawSceneImage(drawing.scene.elements):await excalidrawImage(file);
-   const drawingOcrText=await ocrImageDataUrl(image,this.butler.vaultStorage());
+   const drawingOcrText=await this.butler.ocrText(image);
    if(drawingOcrText)log.createDiv({text:'Read handwriting in '+path+' with macOS Vision OCR',cls:'owla-activity'});
    const picture={text:'\n[Picture: the drawing as Excalidraw renders it'+(pending?', with the staged changes':'')+'.]'+ocrSection(drawingOcrText),imageUrl:image};
    this.rememberPicture(pictureKey('excalidraw',path,text),picture);
@@ -4685,11 +4715,24 @@ export class ButlerView extends ItemView {
   this.status.setText(state?'':message);
  }
 
- async decideEdit(batch: EditBatch, keep: boolean):Promise<boolean> {
+ async decideEdit(batch: EditBatch, keep: boolean):Promise<boolean|'kept'> {
   const edit = batch.edit;
   const diff = editWordDiff(edit);
   try {
-   if (!await this.butler.resolveEdit(batch, keep)) return false;
+   const outcome = await this.butler.resolveEdit(batch, keep);
+   if (!outcome) return false;
+   if (outcome === 'kept') {
+    // A change that depends on this edit stays blocked, as after Decline.
+    this.relatedReview?.decisions.set(edit.path, 'declined');
+    this.archiveDecision(batch,'stale');
+    this.editCards.get(batch)?.('Note kept as it is', () => void this.openChangedPath(edit.path), {undo:null});
+    const message = edit.path.slice(edit.path.lastIndexOf('/')+1) + ' was changed or removed after this edit was proposed, and OWLA could not find the edit in it. Nothing was changed by accepting.';
+    new Notice(message);
+    this.announcer?.say(message);
+    this.renderPendingEdits();
+    if (!this.awaitingReview) this.status.setText('');
+    return 'kept';
+   }
    this.relatedReview?.decisions.set(edit.path, keep ? 'accepted' : 'declined');
    this.archiveDecision(batch,keep?(edit.create?'created':'accepted'):'declined');
    const changeCard = this.editCards.get(batch);
@@ -4836,7 +4879,7 @@ export class ButlerView extends ItemView {
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
   this.decidingAll = true;
-  let done = 0;
+  let done = 0, changed = 0;
   const alone:string[] = [];
   try {
    for (const batch of [...this.butler.pendingEdits]) {
@@ -4844,8 +4887,9 @@ export class ButlerView extends ItemView {
     // Text the note would not show, and content that loads or runs once it is in a note, are accepted one card at a time.
     const why = keep ? this.acceptedAlone(batch) : '';
     if (why) { alone.push(batch.edit.path.slice(batch.edit.path.lastIndexOf('/') + 1) + ' (' + why + ')'); continue; }
-    if (!await this.decideEdit(batch, keep)) break;
-    done++;
+    const decided = await this.decideEdit(batch, keep);
+    if (!decided) break;
+    if (decided === 'kept') changed++; else done++;
    }
   } finally {
    this.decidingAll = false;
@@ -4853,7 +4897,7 @@ export class ButlerView extends ItemView {
    this.renderPendingEdits();
   }
   const left = this.butler.pendingEdits.length;
-  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (alone.length ? ' Accept these one by one: ' + alone.slice(0,3).join(', ') + (alone.length > 3 ? ' and ' + (alone.length - 3) + ' more' : '') + '.' : '');
+  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (changed ? ' ' + changed + (changed === 1 ? ' was' : ' were') + ' no longer in the note.' : '') + (alone.length ? ' Accept these one by one: ' + alone.slice(0,3).join(', ') + (alone.length > 3 ? ' and ' + (alone.length - 3) + ' more' : '') + '.' : '');
   new Notice(outcome);
   this.announcer?.say(outcome);
  }
