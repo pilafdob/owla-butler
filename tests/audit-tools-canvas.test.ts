@@ -1,7 +1,7 @@
 // RC hardening: canvas summary tolerates damaged files; operations payload is bounded.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCanvas,summarizeCanvas,serializeCanvas,applyCanvasOperations,CANVAS_OPERATIONS_LIMIT} from '../src/canvas';
+import {parseCanvas,sameCanvas,summarizeCanvas,serializeCanvas,applyCanvasOperations,CANVAS_OPERATIONS_LIMIT} from '../src/canvas';
 
 test('canvas: a damaged canvas summarises invalid entries instead of crashing',()=>{
  const summary=summarizeCanvas(parseCanvas('{"nodes":[null,{"id":"a","type":"text","text":"hi","x":0,"y":0,"width":1,"height":1}],"edges":[null]}'));
@@ -47,4 +47,14 @@ test('canvas: a one-card change keeps every other line intact',()=>{
 test('canvas: a source ending in a newline keeps it; an empty canvas serialises canonically',()=>{
  assert.equal(serializeCanvas(parseCanvas(obsidianCanvas),obsidianCanvas+'\n'),obsidianCanvas+'\n');
  assert.equal(serializeCanvas(parseCanvas('')),'{\n\t"nodes":[],\n\t"edges":[]\n}');
+});
+
+test('the sides an open canvas fills in do not make it a different canvas',()=>{
+ const canvas=(edge:object,x=0)=>JSON.stringify({nodes:[{id:'a',type:'text',text:'A',x,y:0,width:9,height:9},{id:'b',type:'text',text:'B',x:50,y:0,width:9,height:9}],edges:[{id:'e',fromNode:'a',toNode:'b',...edge}]});
+ const saved=canvas({}),open=canvas({fromSide:'right',toSide:'left'});
+ assert.equal(sameCanvas(saved,open),true);
+ assert.equal(sameCanvas(open,saved),true);
+ assert.equal(sameCanvas(canvas({fromSide:'top',toSide:'left'}),open),false,'a side the user changed counts');
+ assert.equal(sameCanvas(canvas({},1),open),false,'a moved card counts');
+ assert.equal(sameCanvas(canvas({label:'x'}),open),false,'a changed label counts');
 });

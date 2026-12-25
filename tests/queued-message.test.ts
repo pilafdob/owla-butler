@@ -50,7 +50,7 @@ async function chat(t:TestContext){
  const bar={text:'',hidden:true,buttons:[] as Button[],empty(){bar.text='';bar.buttons=[];},toggleClass(_:string,on:boolean){bar.hidden=on;},
   createDiv(){return bar;},createSpan(o:{text:string}){bar.text=o.text;},createEl(_:string,o:any){const button:Button={text:o.text,label:o.attr['aria-label']??o.text};bar.buttons.push(button);return button;}};
  const press=(text:string)=>bar.buttons.find(button=>button.text===text)!.onclick!();
- const composer={value:'',placeholder:'',disabled:false,focus:noop};
+ const composer={value:'',placeholder:'',readOnly:false,focus:noop};
  Object.assign(view,{feed:{...element},composer,automaticLabel:element,status:element,queuedBar:bar,userMessage:()=>element,replyHeading:()=>element,
   keepScroll:(_:unknown,__:unknown,fn:()=>void)=>fn(),followLatest:false,renderReply:async()=>{}});
  for(const name of ['clearNoteSuggestions','closeSlash','closeMention','resizeComposer','renderAttachments','clearWarmup','refreshMessageActions','scrollToLatest','refreshModel','renderConnection','replyMessageActions','assistReply','autoSaveCurrentChat','updateScrollLatest','applyOverrideLabel','scheduleNoteSuggestions','renderHome','syncFeedStarted','rebuildPendingArea'])view[name]=noop;

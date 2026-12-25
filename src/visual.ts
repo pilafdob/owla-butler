@@ -180,7 +180,8 @@ export async function inspectBase(app:App,file:TFile|null,text:string,parse:(tex
  };
  return withTemporaryView(app,open,async view=>{
   if(view.getViewType?.()!=='bases'||!view.controller)throw Error('Obsidian could not open this base.');
-  view.setViewData(undrawn?undrawnBase(text,parse):text,false);
+  // Cleared: otherwise the view name of the saved base stays selected, and a renamed or replaced view reads as "not found".
+  view.setViewData(undrawn?undrawnBase(text,parse):text,true);
   const controller=view.controller;
   for(let waited=0;waited<3000;waited+=150){await pause(150);if(controller.results||controller.errorEl?.textContent)break;}
   const errors:string[]=[];
