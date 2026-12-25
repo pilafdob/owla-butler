@@ -68,7 +68,7 @@ const story = `<!doctype html><html><head><meta charset="utf-8"><style>${base}
   .meta .pill{font-size:34px;margin-bottom:26px}
 </style></head><body><div class="bg"></div><div class="in">
   <div class="brand" style="font-size:44px"><span class="mark" style="width:92px;height:92px">${bird(56, '#6d4ed8')}</span>OWLA Butler</div>
-  <h1>An AI assistant that asks before it writes.</h1>
+  <h1>An AI assistant that lets you decline every edit.</h1>
   <p class="sub">For Obsidian. Runs on Codex, OpenCode, Claude Code or Hermes Agent.</p>
   <img class="shot" src="${asset('screenshots/02-review.png')}">
   <div class="meta"><div class="pill">${SITE}</div><div>Free · MIT · macOS and Windows</div></div>
@@ -113,7 +113,7 @@ const og = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div><div class="brand"><span class="mark">${bird(32, '#ffffff')}</span>OWLA Butler</div>
   <div class="stage"><div class="meta"><span>About OWLA.md</span><span>1 change staged</span></div>
   <div class="line del"><span class="gut">&minus;</span><s>An AI plugin that rewrites your notes.</s></div>
-  <div class="line ins"><span class="gut">+</span><span>An AI assistant for Obsidian that asks before it writes</span></div></div>
+  <div class="line ins"><span class="gut">+</span><span>An AI assistant for Obsidian that lets you decline every edit</span></div></div>
   <p class="sub">Runs on the Codex, Claude Code, Gemini, OpenCode or Hermes Agent CLI you already have.</p></div>
   <div class="shotwrap"><img src="${asset('screenshots/02-review.png')}"></div>
 </div></body></html>`;

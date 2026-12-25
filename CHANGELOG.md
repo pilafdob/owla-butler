@@ -6,6 +6,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.6
 
+- **Accept all leaves web content and plugin code to you.** Edits and new notes that add either now wait on their own cards, as edits with hidden text already did, and a notice names what still waits. The card of a new note says when it has such content.
 - **Clearer wording about edits and Automatic mode.** The README, site, privacy notice and settings now say that an ordinary edit is written into the note provisionally before you accept it, and that Automatic mode can send a message to a second provider when the first model fails or gives a thin answer. Nothing in how OWLA works changed.
 - **Security: web pages the assistant opens.** With web search on, Codex opens a page only when OpenAI's search index knows its address, Gemini only when you wrote the address in the chat, and Hermes gets web search without its page reader. Claude Code and OpenCode only ever had web search. **Visible change:** a very new or unlisted page may not open in Codex, Hermes answers from search results alone, and Gemini may ask you to paste an address.
 - **Hidden text on edit cards:** a card says when an edit adds a comment, HTML that hides its text, or invisible characters, none of which the note itself shows. **Accept all** leaves these edits for you to accept one by one. The line appears even when the risky edit warning is off.
@@ -15,7 +16,13 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **For developers: tokens per reply.** Where Claude Code, Codex, Gemini or Hermes Agent report them, OWLA keeps the token counts of the last 200 replies in memory, without text, note names or paths. Nothing in OWLA shows them and they are gone when Obsidian closes. In the developer console: `app.plugins.plugins['owla-butler'].replyTokens.list()`.
 - **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
 - **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
+- **One used-up Codex model** no longer takes all of Codex out of use. When a model has its own limit, as GPT-5.3-Codex-Spark does, Automatic mode leaves out only that model.
+- **After Stop with Gemini or Hermes,** the next reply starts once the stopped one has ended, so a late tool call cannot act in the wrong reply. If it has not ended 10 seconds after Stop, OWLA restarts the provider's process.
+- **Renaming a note while an image for it downloads** no longer makes that edit fail.
+- **While changes wait for your decision,** Enter no longer runs a command from a list that was still open in the message box, and **Accept all** stays off when every edit left needs its own Accept.
 - **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
+- **Signed out of Claude Code:** OWLA now says that you need to sign in. Before, it said that the sign-in status was unreadable.
+- **OpenCode and Codex are found in more places:** in `~/.opencode/bin`, where OpenCode's install script puts it, and in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, where OpenAI's Windows script puts Codex. Before, you could have to choose the file in settings.
 - **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
 - **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
 - **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
