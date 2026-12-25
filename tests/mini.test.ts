@@ -47,6 +47,21 @@ test('insertion preserves the selected line and following text when inserting mu
 
 type Options=string|{cls?:string;text?:string;attr?:Record<string,string>};
 class El{
+ /** Set on the body only. */
+ doc:any;
+ get ownerDocument():any{return this.doc??this.parent?.ownerDocument;}
+ get isConnected():boolean{return !!this.doc||!!this.parent?.children.includes(this)&&this.parent.isConnected;}
+ listeners:Record<string,((event:any)=>void)[]>={};
+ disabled=false;
+ addEventListener(name:string,fn:(event:any)=>void){(this.listeners[name]??=[]).push(fn);}
+ contains(el:El|null):boolean{for(let at=el;at;at=at.parent??null)if(at===this)return true;return false;}
+ focus(){
+  const doc=this.ownerDocument,from=doc.focused as El|null;
+  if(this.disabled)return;
+  doc.focused=this;
+  for(let at:El|undefined=from??undefined;at;at=at.parent)for(const fn of at.listeners.focusout??[])fn({target:from,relatedTarget:this});
+  for(let at:El|undefined=this;at;at=at.parent)for(const fn of at.listeners.focusin??[])fn({target:this});
+ }
  children:El[]=[];
  tagName='div';
  attributes=[];
@@ -89,14 +104,16 @@ async function fixture(){
  const {Butler}=await loadMain();
  const body=new El(),feed=new El();
  const observers=new Set<()=>void>(),hide=new Set<()=>void>();
- const doc={body,implementation:{createHTMLDocument:()=>({body:{createDiv:()=>new El()}})},defaultView:{
+ const doc:any={focused:null,get activeElement(){const at=doc.focused;return at?.isConnected&&!at.disabled?at:body;},body,implementation:{createHTMLDocument:()=>({body:{createDiv:()=>new El()}})},defaultView:{
   MutationObserver:class{
    constructor(private callback:()=>void){}
    observe(){observers.add(this.callback);}
    disconnect(){observers.delete(this.callback);}
   },innerWidth:800,innerHeight:600,ResizeObserver:class{observe(){}disconnect(){}},
+  setTimeout:(fn:()=>void,ms:number)=>ms<1000?setImmediate(fn):undefined,clearTimeout:(id:any)=>clearImmediate(id),focus(){},
   setInterval(){},clearInterval(){},addEventListener(name:string,fn:()=>void){if(name==='pagehide')hide.add(fn);},
   removeEventListener(name:string,fn:()=>void){if(name==='pagehide')hide.delete(fn);}}};
+ body.doc=doc;
  const plugin=new Butler({workspace:{}},{id:'owla-butler'});
  let note='Body';
  Object.assign(plugin,{prefs:{...DEFAULTS,smartAssistProvider:'codex'},organization:{blocked:false},view:{feed,isBusy:()=>false,resetAssist(){},clearWarmup(){},stop(){}},
@@ -495,4 +512,32 @@ test('list to table keeps every item and uses two columns for key: value items',
  assert.equal(listToTable('not a list'),'');
  assert.deepEqual(dateLines('- <31 January>: report due'),['31 January: report due']);
  assert.deepEqual(dateLines('- Freitag, 20. Dezember: Tickets kaufen\n- We go to the ferry together.\n- Tickets arrive tomorrow\nNONE'),['Freitag, 20. Dezember: Tickets kaufen','Tickets arrive tomorrow']);
+});
+test('a window opened from the keyboard takes the focus, keeps it through a decision and returns it to the note',async()=>{
+ const {obsidian}=await loadMain();
+ const {plugin,body,doc,run}=await fixture();
+ let back=0;
+ const view=Object.assign(Object.create(obsidian.MarkdownView.prototype),{containerEl:{isShown:()=>true},editor:{focus(){back++;}}});
+ run('tags','A.md',{leaf:{view},keyboard:true});
+ const panel=body.find('owla-mini')!;
+ assert.equal(doc.activeElement,panel);
+ await tick();
+ assert.equal(doc.activeElement,panel);
+ body.find('Close')!.onclick();
+ assert.equal(doc.activeElement,body.find('Cancel'),'the question starts on the safe answer');
+ body.find('Cancel')!.onclick();
+ assert.equal(doc.activeElement,panel);
+ const accept=body.find('Accept')!;
+ accept.focus();accept.onclick();await tick();
+ assert.equal(doc.activeElement,panel,'not on Undo, so a second Enter does nothing');
+ assert.equal(plugin.minis.size,1);
+ body.find('Close')!.onclick();
+ assert.equal(back,1);
+});
+test('a window opened with the mouse leaves the focus in the note, and the command reaches it',async()=>{
+ const {plugin,body,doc,run}=await fixture();
+ run();await tick();
+ assert.equal(doc.activeElement,body);
+ [...plugin.minis][0].focus();
+ assert.equal(doc.activeElement,body.find('owla-mini'));
 });

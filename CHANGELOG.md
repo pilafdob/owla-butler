@@ -18,6 +18,16 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
 - **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
 - **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
+- **Edits to an open canvas** with a connecting line that OWLA drew are no longer refused with "The note changed since this proposal". Obsidian adds the sides of such a line only in the open canvas, and OWLA took that for a change.
+- **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
+- **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
+- **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
+- **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
+- **"Start a new chat?"** closes when you send the draft it asked about. Before, it stayed open, and its button then stopped the running reply.
+- **Keyboard:** the message box keeps the keyboard focus when a reply brings edits. After Accept, Decline or Undo the focus goes to the next waiting change, then back to the message box. Before, it was lost each time, and Tab could end up typing into the note. OWLA never takes the focus from a note you are working in.
+- **Screen readers** read a reply once, when it is finished. Before, they could start again from the first word with every streamed word. OWLA now also announces waiting changes, their outcome and failed replies. Tried with Orca on Linux, not with VoiceOver or NVDA.
+- **Quick Actions by keyboard:** a Quick Action started from the keyboard puts the focus in its window and returns it to the note on closing. The new command **Go to quick action window** reaches a window opened with the mouse.
+- **Diffs without colour:** removed and added lines have − and + signs in **View diff** and the split diff, and added words on review cards are underlined.
 - **Renaming a note while "Change…" runs** no longer loses the waiting edit. It follows the note, whether or not a new version comes.
 - **Notes with Windows line endings in reading view:** the assistant can again propose changes that span several lines. Before, it got the note with other line endings than in the editor, and such an edit failed with "The original passage was not found".
 - **Undo and Decline never change a line OWLA did not edit.** If you had typed in the edited line and the note held an identical passage elsewhere, that other passage was changed back. OWLA now says that the edit can't be undone.

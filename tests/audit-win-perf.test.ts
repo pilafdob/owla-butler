@@ -60,7 +60,7 @@ function makeButler(prefs:Record<string,unknown>={}){
 }
 function makeView(butler:any){
  const view=new ButlerView({app:butler.app},butler);
- view.composer={disabled:false,placeholder:''};
+ view.composer={readOnly:false,placeholder:''};
  view.sendBtn={disabled:false};
  view.pendingArea=el();
  view.feed=el();
@@ -74,7 +74,7 @@ test('coalescing: sequential renderPendingEdits calls rebuild once, composer sta
  const butler=makeButler();butler.pending=[batch('A.md')];
  const view=makeView(butler);
  for(let i=0;i<5;i++)view.renderPendingEdits();
- assert.equal(view.composer.disabled,true,'composer is disabled synchronously');
+ assert.equal(view.composer.readOnly,true,'composer is locked synchronously');
  assert.equal(view.pendingArea.empties,0,'no rebuild before the microtask flush');
  await flush();
  assert.equal(view.pendingArea.empties,1,'five calls coalesce into one rebuild');
@@ -108,7 +108,7 @@ test('broadcast gating: a converting-only change rebuilds without waking every e
  assert.equal(view.pendingArea.empties,empties+1);
  assert.equal(broadcasts,before,'pending set unchanged: no broadcast');
  view.converting=0;view.renderPendingEdits();await flush();
- assert.equal(view.composer.disabled,false);
+ assert.equal(view.composer.readOnly,false);
 });
 
 test('H2 contract: split sync and composer state are synchronous; highlights never syncs',async()=>{
@@ -119,7 +119,7 @@ test('H2 contract: split sync and composer state are synchronous; highlights nev
  const view=makeView(butler);
  view.renderPendingEdits();
  assert.equal(synced,1,'syncSplitDiff ran synchronously');
- assert.equal(view.composer.disabled,true);
+ assert.equal(view.composer.readOnly,true);
  await flush();
  splitLeafOpen=true;
  view.renderPendingEdits();await flush();
@@ -147,10 +147,10 @@ test('the rebuild sees the state at flush time, not at queue time',async()=>{
  const butler=makeButler();butler.pending=[batch('A.md')];
  const view=makeView(butler);
  view.renderPendingEdits();
- assert.equal(view.composer.disabled,true);
+ assert.equal(view.composer.readOnly,true);
  butler.pending=[]; // resolved before the microtask ran
  view.renderPendingEdits();
- assert.equal(view.composer.disabled,false,'composer state is synchronous per call');
+ assert.equal(view.composer.readOnly,false,'composer state is synchronous per call');
  await flush();
  assert.equal(view.pendingArea.empties,1,'one rebuild');
  assert.equal(view.pendingArea.removed,1,'it sees the final empty state');
