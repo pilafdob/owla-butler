@@ -6,6 +6,17 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.9
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with #117 (Linux) and #118 (testing tools). It is the first build published by the `Publish dev build` workflow instead of from a Mac. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.8" part of the 5.0.0 entry in `CHANGELOG.md`.
+
+- **Obsidian closes at once again.** With 5.0.0-dev.8 it showed "Saving..." for about three seconds every time you quit, unless OpenCode was running.
+- **Linux is supported.** OWLA already started there, but often could not find an assistant. It now looks where npm, pnpm, nvm, fnm, Volta, Bun, mise, asdf, Homebrew and Snap install programs, and starts an npm-installed assistant with the Node.js it was installed with. Siri AI, automatic model choice with Apple's model and reading handwriting still need a Mac.
+- **Obsidian from Flathub:** assistants use your own settings and sign-in folders instead of the sandbox's, and an error says when the sandbox hides the program. This was not tried in a real Flatpak.
+- **For developers:** stand-ins for all five command-line assistants (`tools/simulator`), and `npm run lab`, which starts and tests OWLA in a real Obsidian on Linux.
+
+Not tested live: nothing that is new since 5.0.0-dev.8 has been tried in a running Obsidian on macOS or Windows. On Linux the build was tried in Obsidian 1.16.2 with simulated providers. No real provider answered a question with this build, and no signed-in account, Flatpak or ARM computer was tried on Linux.
+
 ### 5.0.0-dev.8
 
 A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with #113, #114 and the fixes in #115. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.7" part of the 5.0.0 entry in `CHANGELOG.md`.
