@@ -361,6 +361,13 @@ test('a new note drops an opening heading that only repeats its filename', async
  assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Arrival brief\n\n- [ ] Tickets\n'),'- [ ] Tickets\n');
  assert.equal(withoutFilenameHeading('Trips/Arrival brief.md','# Before boarding\n\n- [ ] Tickets\n'),'# Before boarding\n\n- [ ] Tickets\n');
 });
+test('revertRegion refuses when typing in the edited line leaves only an identical line elsewhere', async () => {
+ const {revertRegion}=await import('../src/core');
+ const before='- [ ] milk\n- [x] bread\n- [x] milk\n- [x] bread\n',after=before.replace('[ ]','[x]');
+ assert.equal(revertRegion(before,after,after.replace('milk','oat milk')),null);
+ assert.equal(revertRegion(before,after,after+'- [ ] eggs\n'),before+'- [ ] eggs\n');
+});
+
 test('revertRegion never rewrites unrelated numbers that share a digit with the edit', async () => {
  const {revertRegion}=await import('../src/core');
  const before='Wind limit is 22 knots.\nWe found 5 empty nests.\n';

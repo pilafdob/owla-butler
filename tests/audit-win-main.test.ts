@@ -209,6 +209,19 @@ test('writeEdit changes the file of a note that is only open in reading view',as
  raw['Notes/LF.md']=edit.before;
 });
 
+test('a note with Windows line endings reads the same in reading view as in the editor',async()=>{
+ const file=new obsidian.TFile('Notes/CRLF.md'),view=new obsidian.MarkdownView({}),crlf=raw['Notes/CRLF.md'];
+ const plain=crlf.replace(/\r\n/g,'\n');
+ assert.notEqual(plain,crlf);
+ // Checked in Obsidian 1.16.2: the reading view returns the file's own line endings, the editor never does.
+ Object.assign(view,{file,getMode:()=>'preview',getViewData:()=>raw['Notes/CRLF.md'],editor:{getValue:()=>plain,posToOffset:()=>3,getCursor:()=>({})}});
+ const butler=makeButler(makeApp([{view}]));
+ assert.equal(await butler.currentText('Notes/CRLF.md'),plain);
+ await butler.apply({path:'Notes/CRLF.md',before:plain,after:plain+'more\n',reason:'r'});
+ assert.equal(raw['Notes/CRLF.md'],crlf+'more\r\n','the file keeps its line endings');
+ raw['Notes/CRLF.md']=crlf;
+});
+
 test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
  const butler=makeButler();
  const text='{"nodes":[]}\r\n';

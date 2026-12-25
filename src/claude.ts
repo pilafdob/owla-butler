@@ -26,6 +26,7 @@ import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import {nextParagraph,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
+import {claudeTokens} from './reply-tokens';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
@@ -326,10 +327,11 @@ export class ClaudeBridge implements ProviderBridge{
   this.setStatus('Connecting…');
   const env=this.env(),file=executable||findClaudeExecutable(env.PATH??'');
   if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.');
-  const run=(args:string[])=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000});};
+  const run=(args:string[],answerCode?:number)=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000,answerCode});};
   this.version=(await run(['--version'])).trim();
   if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version '+MINIMUM_CLAUDE_VERSION+' or newer (claude update), then reconnect.');
-  let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status']));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
+  // Signed out, the command prints its JSON and exits with code 1.
+  let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status'],1));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
   const auth=record(authStatus);
   if(generation!==this.generation)throw Error('Claude Code connection cancelled.');
   this.executable=file;
@@ -546,9 +548,12 @@ export class ClaudeBridge implements ProviderBridge{
        finish(Error(friendlyClaudeError(detail)));
        return;
       }
-      const text=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
+      const last=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
+      // The result holds only the message after the last tool call. What was shown before it is part of the reply, as with the other providers.
+      const text=streamed.trimEnd().endsWith(last.trim())?streamed:last;
       if(options.requireWeb&&!usedWeb){finish(Error('Claude Code did not run live web search. No online answer was verified.'));return;}
-      finish(null,{text,sources:usedWeb?webSources(text,sources):[]});
+      const tokens=claudeTokens(message.usage);
+      finish(null,{text,sources:usedWeb?webSources(text,sources):[],...(tokens?{tokens}:{})});
      }
     };
     child.stdout.setEncoding('utf8');

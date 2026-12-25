@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OWLA Butler: AI assistant sidebar for Obsidian</title>
-<meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.">
+<meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit comes with a diff to Accept or Decline. Free, MIT licensed, no OWLA account.">
 <meta name="color-scheme" content="dark">
 <script>
 // Dark by default. Only a choice made with the theme button is stored, in this browser.
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OWLA Butler">
 <meta property="og:title" content="OWLA Butler: AI assistant sidebar for Obsidian">
-<meta property="og:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Review every edit before it lands.">
+<meta property="og:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Accept or decline every edit.">
 <meta property="og:url" content="https://pilafdob.github.io/owla-butler/">
 <meta property="og:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
 <meta property="og:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="OWLA Butler: AI assistant sidebar for Obsidian">
-<meta name="twitter:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Review every edit before it lands.">
+<meta name="twitter:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Accept or decline every edit.">
 <meta name="twitter:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta name="twitter:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 
@@ -108,9 +108,9 @@
 <section class="walk" id="try" aria-labelledby="walk-title">
   <div class="wrap walk-grid">
     <div class="walk-intro" id="top">
-      <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
+      <h1 class="display">An AI assistant in your Obsidian sidebar that lets you decline every edit</h1>
       <div class="hero-side">
-        <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
+        <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. You accept or decline every change it proposes. Ordinary edits show in your note as a diff while they wait, and Decline puts the old text back.</p>
         <p class="lede lede-more">New in 5.0: right-click any note for <a href="#quick-actions">Quick Actions</a>. Each one opens its own small window beside your text, up to three at once, and anything that would change the note waits there for Accept.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
@@ -386,11 +386,11 @@
 
     <dl class="native qa-facts">
       <div><dt>Independent mini windows</dt><dd>Each action opens in its own small movable window next to the cursor with a live timer in the header. Drag by the header, or close with Escape or ×. Up to three windows can be open at once; opening a fourth closes the oldest.</dd></div>
-      <div><dt>Read-only or staged for review</dt><dd>Read-only answers (Explain selection, Summarize this section and Whole note) offer Copy and Insert below selection (Insert after table inside a table). Everything that changes the note waits inside a normal review card in the window, with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".</dd></div>
+      <div><dt>Read-only or staged for review</dt><dd>Read-only answers (Explain selection, Summarize this section and Whole note) offer Copy and Insert below selection (Insert after table inside a table). Quiz me shows its questions with the answers folded. Everything that changes the note waits inside a normal review card in the window, with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".</dd></div>
       <div><dt>Safety checks before staging</dt><dd>Fix spelling &amp; grammar refuses if Markdown structure, links, code or checkboxes changed. List to table is built by code, not a model ("Key: value" items become two columns, other items one). Suggest links wraps only whole, literal note names in prose, at most 5 links, never inside code, links, embeds, URLs or HTML. Suggest tags adds only tags the note does not already have.</dd></div>
       <div><dt>Closes when the note moves on</dt><dd>A mini window closes if its note changes, is renamed or deleted, or when you switch to another tab in its pane.</dd></div>
       <div><dt>Exclusions</dt><dd>Notes in excluded folders and Excalidraw notes get no Quick Actions.</dd></div>
-      <div><dt>Where it runs</dt><dd>Runs on Apple's on-device model on a Mac with Apple Intelligence (including Suggest tags), or on the Smart Assist provider you choose. Without either, every action is disabled and labelled "(needs a model)". Translate supports English and German only.</dd></div>
+      <div><dt>Where it runs</dt><dd>Runs on Apple's on-device model on a Mac with Apple Intelligence (including Suggest tags), or on the Smart Assist provider you choose. Without either, every action is disabled and labelled "(needs a model)". Translate turns German into English and any other language into German.</dd></div>
     </dl>
   </div>
 </section>
@@ -440,7 +440,7 @@
               <p class="card-reason">Open questions as tasks</p>
               <div class="wdiff">- <ins>[ ] </ins>Does lavender survive the shady end?
 - <ins>[ ] </ins>Do we need a permit for the rain barrel?</div>
-              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span><span class="act act-quiet">Change…</span></div>
             </div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-applied" class="state-panel" hidden>
@@ -454,7 +454,7 @@
               <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Out of date</span></div>
               <div class="card-path">Garden</div>
               <p class="card-problem">The note changed after this edit was proposed.</p>
-              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span><span class="act act-quiet">Change…</span></div>
             </div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-failed" class="state-panel" hidden>
@@ -462,7 +462,7 @@
               <div class="card-head"><span class="card-title">Herb Bed.md</span><span class="pill">Failed</span></div>
               <div class="card-path">Garden</div>
               <p class="card-problem">The note changed since this proposal. Ask for a fresh edit; your newer text was preserved.</p>
-              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+              <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span><span class="act act-quiet">Change…</span></div>
             </div>
           </div>
           <div role="tabpanel" aria-labelledby="cs-undone" class="state-panel" hidden>
@@ -473,8 +473,9 @@
           <li>Each state has one colour, on the card's left edge and in its label: the accent while pending, green once applied, orange when out of date, red when it failed, grey when declined or undone.</li>
           <li>While a reply runs, proposed Markdown edits show as a live preview in the editor (added and removed lines, up to 200,000 characters). When the reply ends, the edit is applied provisionally; Decline puts the old text back. New notes, images, moves, deletions and edits that add web content or plugin code wait for Accept.</li>
           <li>The diff sits in the card, word by word (up to 20,000 characters). Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
-          <li>Once two or more edits are waiting, Accept all and Decline all appear above them.</li>
-          <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. Undo also works after a new chat or a restart, for edits still among the last 20 snapshots, and accepted moves have an Undo move button.</li>
+          <li>Change… on a waiting Markdown edit or note draft takes a request such as “shorter, keep the table”. OWLA puts the original text back and asks for a new version. If none comes, the earlier edit returns to review.</li>
+          <li>Once two or more edits are waiting, Accept all and Decline all appear above them. An edit that adds web content, plugin code or text the note would not show, such as a comment or invisible characters, says so and is accepted on its own.</li>
+          <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. Undo also works after a new chat or a restart, for edits still among the last 20 snapshots, and accepted moves have an Undo move button until you start a new chat or close the sidebar.</li>
           <li>Pending cards flag out-of-date edits before you press Accept and follow renamed notes. Fixed rules warn on risky edits (at most four reasons per card): emptying the note, removing at least 400 characters and over 40%, removing or emptying frontmatter or properties, removing headings or links, or rewriting nearly the whole note (skipped for Excalidraw).</li>
         </ul>
       </div>
@@ -494,7 +495,7 @@
             <div class="card-path">Garden</div>
             <p class="card-reason">Turn the note into a shopping list</p>
             <div class="as-risk"><b>This edit may be destructive</b><ul><li>Removes 2 headings</li><li>Removes 3 links</li></ul></div>
-            <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span></div>
+            <div class="card-actions"><span class="act act-accept">Accept</span><span class="act">Decline</span><span class="act act-quiet">View diff</span><span class="act act-quiet">Change…</span></div>
             <p class="as-summary">Replaces the plan and budget with a single shopping list.</p>
           </div>
           <p class="as-caption">A sketch: a long reply with its TL;DR folded, and an edit card with a warning and its summary line below the buttons.</p>
@@ -541,7 +542,7 @@
         <div><dt>Ink settle</dt><dd>Streamed text comes into focus, the Thinking and Writing label carries a light sweep, and new cards rise into place once. General → Reduce motion turns all of it off for OWLA alone; your system setting is always respected too.</dd></div>
         <div><dt>German edits and compound-word search</dt><dd>Short German and English imperative edits (such as “lösch den Absatz”) are treated as edits when a note is open. Vault search finds parts of compound words inside longer words, so “Diagramm” finds “Flussdiagramme” while scoring below whole-word matches. It also finds common endings, so “Rechnung” finds “Rechnungen”.</dd></div>
         <div><dt>Codex model mapping</dt><dd>A saved Codex model that the live catalogue no longer lists maps to the newest listed version of its family instead of falling back to the costliest default, in both manual and automatic selection.</dd></div>
-        <div><dt>Image search</dt><dd>Off by default, desktop only, and turned on only after a notice that says what leaves your computer. The assistant then searches Openverse and Wikimedia Commons for openly licensed images and stages one in a note, with an attribution line under it. The image file and the note change are saved only when you accept.</dd></div>
+        <div><dt>Image search</dt><dd>Off by default, and turned on only after a notice that says what leaves your computer. The assistant then searches Openverse and Wikimedia Commons for openly licensed images and stages one in a note, with an attribution line under it. The image file and the note change are saved only when you accept.</dd></div>
         <div><dt>Welcome dialog</dt><dd>On install, and after each major or minor update, five short pages: how OWLA works, usage limits, data and privacy, the Smart Assist switches, and what is new. Patch updates skip it, and one checkbox turns it off for updates.</dd></div>
       </dl>
     </div>
@@ -589,7 +590,7 @@
             <p>Open questions as tasks</p>
             <div class="owla-word-diff">- <ins class="owla-diff-add">[ ] </ins>Does lavender survive the shady end?
 - <ins class="owla-diff-add">[ ] </ins>Do we need a permit for the rain barrel?</div>
-            <div class="owla-edit-actions"><span class="obs-btn mod-cta">Accept</span><span class="obs-btn">Decline</span><span class="obs-btn">View diff</span></div>
+            <div class="owla-edit-actions"><span class="obs-btn mod-cta">Accept</span><span class="obs-btn">Decline</span><span class="obs-btn">View diff</span><span class="obs-btn">Change…</span></div>
           </div>
           <div class="owla-composer-wrap"><span class="owla-composer">Ask about your note, or paste a screenshot…</span><span class="owla-send"><svg width="14" height="14"><use href="#i-up"/></svg></span></div>
         </div>
@@ -615,7 +616,7 @@
   <div class="wrap split">
     <div class="split-copy">
       <h2>Runs on the CLI you already have</h2>
-      <p class="section-lede">If the CLI works in your terminal, OWLA can use it. It reuses that login, its models and its plan limits. Pick a primary provider and an optional fallback for when one runs out of usage; OWLA switches back when the limit resets.</p>
+      <p class="section-lede">If the CLI works in your terminal, OWLA can usually use it; the exceptions are listed per provider below. It reuses that login, its models and its plan limits. Pick a primary provider and, if you like, the order of fallbacks for when one runs out of usage; OWLA switches back when the limit resets.</p>
     </div>
     <div class="prov">
       <div class="seg" role="tablist" aria-label="Provider">
@@ -637,7 +638,7 @@
         </div>
         <div role="tabpanel" aria-labelledby="pt-claude" class="prov-panel" hidden>
           <dl class="spec">
-            <div><dt>Needs</dt><dd>Claude Code 2.1.322 or newer, signed in</dd></div>
+            <div><dt>Needs</dt><dd>Claude Code 2.1.322 or newer (2.1.354 recommended), signed in</dd></div>
             <div><dt>Connects by</dt><dd>A local MCP server named <code>owla</code>. By default OWLA removes <code>ANTHROPIC_API_KEY</code> and <code>CLAUDE_CODE_OAUTH_TOKEN</code> from the process, so replies use your Claude login. A setting lets Claude Code use them, as it would in your terminal.</dd></div>
             <div><dt>The model calls</dt><dd><code>mcp__owla__propose_edit</code></dd></div>
             <div><dt>Cost</dt><dd>Your Claude plan's limits apply. If you let Claude Code use an API key, it is billed by Anthropic at API rates, separately from your Claude plan.</dd></div>
@@ -690,7 +691,7 @@
         <li><b>Classify.</b> How hard the request is, what kind of work it is, whether it needs vault tools, and how much effort it deserves.</li>
         <li><b>Weigh.</b> Every connected provider you switched on, by what its current models are good and bad at, context window, cost on your plans, past results and speed in this vault, and usage left. Providers out of usage are skipped.</li>
         <li><b>Send and show.</b> The choice and the reason appear under the reply. Click it to pick a model and effort for one message; typing <code>sonnet high</code> filters the list.</li>
-        <li><b>Recover.</b> If the chosen model fails before it answers or uses a vault tool, OWLA resends through the next choice, up to four more times, and notes which model failed and why.</li>
+        <li><b>Recover.</b> If the chosen model fails before it answers or uses a vault tool, OWLA resends through the next choice, up to four more times, and notes which model failed and why. The next choice can be another provider you switched on, which then gets the same message and context.</li>
       </ol>
     </div>
 
@@ -795,7 +796,7 @@
         </div>
         <div role="tabpanel" aria-labelledby="tt-model" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/06-model-picker.png" width="1200" height="800" loading="lazy" alt="The manual model picker opened from the model button beside the composer, listing the models Claude Code offers, with the reasoning effort next to it"></div>
-          <figcaption>Model and reasoning effort sit beside the composer. On macOS, <strong>Automatic model and reasoning effort</strong> can pick both for each message.</figcaption></figure>
+          <figcaption>Model and reasoning effort sit beside the composer. On macOS 27, <strong>Automatic model and reasoning effort</strong> can pick both for each message.</figcaption></figure>
         </div>
         <div role="tabpanel" aria-labelledby="tt-slash" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/07-slash-commands.png" width="1200" height="800" loading="lazy" alt="The slash command list above the OWLA Butler composer after typing a slash: image-to-md, table-to-md, summarize, format, mermaid, math and properties, each with a one-line description"></div>
@@ -803,7 +804,7 @@
         </div>
         <div role="tabpanel" aria-labelledby="tt-prov" class="tour-panel" hidden>
           <figure><div class="frame"><img src="media/05-providers.png" width="1200" height="800" loading="lazy" alt="OWLA Butler settings, General tab: tabs for Codex, Claude, Gemini, OpenCode, Hermes and Smart Assist Features, with Claude Code as primary provider, the secondary provider picker and the web search switch"></div>
-          <figcaption>Settings have a tab per provider. Choose a primary and an optional fallback.</figcaption></figure>
+          <figcaption>Settings have a tab per provider. Choose a primary provider and the fallbacks behind it.</figcaption></figure>
         </div>
       </div>
     </div>
@@ -853,7 +854,7 @@
     </div>
 
     <div class="tool-group" data-group>
-      <h3>Printing to PDF <span class="avail">Desktop app</span></h3>
+      <h3>Printing to PDF <span class="avail">Always offered</span></h3>
       <div class="tools">
         <article class="tool" data-kind="confirm"><h4><code>export_pdf</code></h4><span class="tag tag-confirm">Confirmed</span><p>Uses Obsidian's own Export to PDF on a temporary copy, reads the result back and reprints if a heading ended up stranded. Never overwrites a file.</p></article>
         <article class="tool" data-kind="stage"><h4><code>propose_page_breaks</code></h4><span class="tag tag-stage">Staged</span><p>Adds or removes page-break markers in the note itself, when you want them saved. Note text is never changed.</p></article>
@@ -861,7 +862,7 @@
     </div>
 
     <div class="tool-group" data-group>
-      <h3>Images from the web <span class="avail">Off by default; desktop only, after you turn on image search</span></h3>
+      <h3>Images from the web <span class="avail">Off by default, until you turn on image search</span></h3>
       <div class="tools">
         <article class="tool" data-kind="read"><h4><code>search_images</code></h4><span class="tag tag-read">Reads only</span><p>Searches Openverse and Wikimedia Commons for openly licensed images. The assistant gets titles, creators, licences and sizes, never links. NonCommercial and NoDerivatives licences are left out unless you allow them.</p></article>
         <article class="tool" data-kind="stage"><h4><code>propose_image</code></h4><span class="tag tag-stage">Staged</span><p>Downloads one result and stages it in a note it has read, with an embed and an attribution line. The image file is saved, in your attachment folder or one you choose, only when you accept.</p></article>
@@ -1219,7 +1220,7 @@
           <li>No background index and no whole-vault upload. The only scheduled work is the daily local check of Vault upkeep, if you turn it on.</li>
           <li>Smart Assist sends its own short requests, apart from your chat: reply and edit excerpts, the start of a new chat, the open note for suggestions, or the text you picked for a Quick Action. On a Mac with Apple Intelligence they stay on device by default; if you choose a Smart Assist provider they go to that provider instead, and with neither they are not sent. All of it can be switched off.</li>
           <li>Image search is off by default. Once on, Openverse (WordPress.org) and Wikimedia Commons receive the search terms the assistant writes, which can come from your notes, and your IP address.</li>
-          <li>Does not install or update any CLI, and does not copy your sign-ins, with one exception. For Hermes Agent, OWLA keeps a filtered copy of Hermes' <code>.env</code> file, which can contain API keys, in its own folder on your computer. Where Windows does not allow links, it copies the Hermes sign-in files too.</li>
+          <li>Does not install or update any CLI, and does not copy your sign-ins, with one exception. For Hermes Agent, OWLA keeps a filtered copy of Hermes' <code>.env</code> file, which can contain API keys, in its own folder on your computer. Where Windows does not allow links, it copies the Hermes sign-in files too. OWLA deletes these copies when you disconnect Hermes or switch it off.</li>
           <li>Downloads no programs. On a Mac with Xcode or its command line tools, OWLA compiles two small helpers from its own source code: one reads handwriting, the other the context size of Apple's on-device model.</li>
           <li>Gemini: Google may use Antigravity conversations, including the note content you send, to improve its products unless you turn this off in Antigravity. OWLA's web search switch does not cover Antigravity's own web search; with the switch off, OWLA tells Gemini not to search and stops the reply if it does, after the query has reached Google.</li>
         </ul>
@@ -1243,7 +1244,7 @@
     <div>
       <h2>Install</h2>
       <ol class="steps">
-        <li><b>Install a provider CLI and sign in.</b> If it works in your terminal, OWLA can use it.</li>
+        <li><b>Install a provider CLI and sign in.</b> If it works in your terminal, OWLA can usually use it.</li>
         <li><b>In Obsidian, open Settings → Community plugins,</b> search for OWLA Butler, install and enable it.</li>
         <li><b>Open Settings → OWLA Butler</b> and choose your provider. For Codex, Gemini, Hermes Agent and Siri AI, choose Connect once per vault.</li>
         <li><b>Open the bird icon in the sidebar</b> and send a message.</li>
@@ -1285,7 +1286,7 @@
     <details><summary>How does Gemini work in OWLA?</summary><p>Through Google's own Antigravity CLI. OWLA starts <code>agy acp</code> with the sign-in from <code>agy login</code> and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity.</p></details>
     <details><summary>Is it allowed to use my subscription in OWLA?</summary><p>OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and does not share it with anyone else. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason.</p></details>
     <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), Smart Assist uses that model by default, and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
-    <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
+    <details><summary>Can it change my notes without asking?</summary><p>It asks about every change, but an ordinary edit is written into the note before you answer, so you can see it in place. Decline restores the snapshot taken before the change. New notes, moves, renames, deletions and edits that add web content or plugin code are not made until you press Accept.</p></details>
     <details><summary>Is my whole vault sent to the AI?</summary><p>No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available.</p></details>
     <details><summary>Does it run in the background?</summary><p>Only while you type, while a reply is running, and for Smart Assist's short requests after a reply, an edit or opening a note in an empty chat. If you turn on Vault upkeep, it also checks the vault once a day, on your computer. Codex, OpenCode, Hermes Agent, Gemini and Siri AI stop 90 seconds after their last use. After a chat reply, Claude Code, Codex and Gemini can keep the session for up to five minutes so a follow-up can continue it.</p></details>
     <details><summary>Why not Linux or mobile?</summary><p>Neither is supported yet. The plugin is desktop-only and built for macOS and Windows.</p></details>

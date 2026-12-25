@@ -68,14 +68,15 @@ export const promptChars=(text:string,images:string[])=>text.length+images.lengt
  * attempt calls `continued` once it has taken a kept session: without one it
  * already was a fresh session, and trying again would only repeat the failure.
  */
-export async function runWithReplayFallback<R>(options:ProviderRunOptions,attempt:(options:ProviderRunOptions,continued:()=>void)=>Promise<R>,limited:()=>boolean):Promise<R>{
+export async function runWithReplayFallback<R extends object>(options:ProviderRunOptions,attempt:(options:ProviderRunOptions,continued:()=>void)=>Promise<R>,limited:()=>boolean):Promise<R&{continued?:boolean}>{
  if(!options.chat?.token)return attempt(options,()=>{});
  let touched=false,kept=false;
  try{
-  return await attempt({...options,
+  const result=await attempt({...options,
    onText:delta=>{touched=true;options.onText(delta);},
    tool:(name,args,signal)=>{touched=true;return options.tool(name,args,signal);},
   },()=>{kept=true;});
+  return kept?{...result,continued:true}:result;
  }catch(error){
   if(!kept||touched||error instanceof TurnRefused||options.signal.aborted||limited())throw error;
   return attempt({...options,chat:{...options.chat,token:undefined}},()=>{});

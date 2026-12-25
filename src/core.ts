@@ -439,7 +439,8 @@ export function revertRegion(before:string,after:string,current:string):string|n
  for(const reach of [40,20,8]){
   const left=after.slice(Math.max(0,start-reach),start),right=after.slice(after.length-end,after.length-end+reach);
   const needle=left+added+right;
-  if(!needle)continue;
+  // A passage the edited note holds more than once does not tell which one is OWLA's.
+  if(!needle||after.indexOf(needle)!==after.lastIndexOf(needle))continue;
   const at=current.indexOf(needle);
   if(at<0||current.indexOf(needle,at+1)>=0)continue;
   // At the start or end of the note there is no surrounding text on that side:

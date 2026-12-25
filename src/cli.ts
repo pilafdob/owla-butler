@@ -48,6 +48,8 @@ export function defaultCliDirectories(extra:string[]=[],platform:NodeJS.Platform
   if(env.LOCALAPPDATA){
    dirs.push(win32.join(env.LOCALAPPDATA,'Programs','OpenCode'));
    dirs.push(win32.join(env.LOCALAPPDATA,'pnpm'));
+   // OpenAI's install.ps1. An Obsidian that was already open does not see the PATH it adds.
+   dirs.push(win32.join(env.LOCALAPPDATA,'Programs','OpenAI','Codex','bin'));
   }
   dirs.push(win32.join(home,'scoop','shims'),win32.join(home,'.volta','bin'),win32.join(home,'.bun','bin'));
   return [...dirs,...extra];
@@ -331,13 +333,15 @@ export function terminateProcessTree(child:ChildProcessWithoutNullStreams,signal
 }
 
 export async function runCli(file:string,args:string[],options:CliSpawnOptions&{
- signal?:AbortSignal;timeout:number;maxBuffer:number
+ signal?:AbortSignal;timeout:number;maxBuffer:number;
+ /** For commands that report an ordinary answer with this exit code besides 0. */
+ answerCode?:number;
 }):Promise<string>{
  // Async so an already-aborted signal rejects instead of throwing synchronously
  // at callers that chain .catch() on the returned promise.
  options.signal?.throwIfAborted();
  return new Promise((resolve,reject)=>{
-  const {signal,timeout,maxBuffer,...spawnOptions}=options;
+  const {signal,timeout,maxBuffer,answerCode,...spawnOptions}=options;
   const child=spawnCli(file,args,spawnOptions);
   // No runCli caller writes to the child; closing stdin at once lets a command
   // that reads its input to EOF finish instead of hanging until the timeout.
@@ -375,7 +379,7 @@ export async function runCli(file:string,args:string[],options:CliSpawnOptions&{
   child.stderr.on('data',(chunk:Buffer|string)=>{stderr=collect(stderr,chunk);});
   child.on('error',error=>finish(Error('Could not start '+name+': '+error.message)));
   child.on('close',(code,signal)=>{
-   if(code===0)finish();
+   if(code===0||(answerCode!==undefined&&code===answerCode))finish();
    else finish(Error(stderr.trim()||'The command '+name+' exited '+(signal?'after '+signal:'with code '+String(code))+'.'));
   });
   if(signal?.aborted)abort();

@@ -52,7 +52,7 @@
 .owla-composer-wrap{min-width:0}
 .owla-composer.is-scrollable{overflow-y:auto}
 .owla-message-content table{display:block;max-width:100%;overflow-x:auto}
-.owla-message-content .math-block{max-width:100%;overflow-x:auto}
+.owla-message-content .math-block{display:block;max-width:100%;overflow-x:auto}
 .owla-review-actions{flex-wrap:wrap}
 .owla-sources{margin-top:12px;padding:3px 0;color:var(--text-muted);font-size:var(--font-ui-smaller);overflow-wrap:anywhere}
 .owla-sources summary{cursor:pointer}.owla-sources div{margin-top:5px}.owla-sources p{font-size:var(--font-ui-smaller);margin-bottom:0}
@@ -254,6 +254,13 @@
  text-decoration: line-through;
  user-select: text;
 }
+
+/* Removed and added lines carry a sign, so the colours are not the only difference. It sits in the existing padding,
+   is not copied with the text, and is read out as a word. */
+.owla-signed-line::before { content: '\2212'; content: '\2212' / 'Removed: '; position: absolute; left: 2px; }
+.owla-added .owla-signed-line::before, .owla-added.owla-signed-line::before { content: '+'; content: '+' / 'Added: '; }
+.owla-diff .owla-signed { position: relative; }
+.owla-edit-card:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 
 .owla-split-diff { display: flex; flex-direction: column; gap: 8px; }
 .owla-split-diff-content { min-height: 0; overflow: auto; flex: 1; }
@@ -596,7 +603,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-edit-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .owla-edit-header.owla-has-undo > .owla-state-pill { margin-left: auto; }
 .owla-card-problem { margin: 6px 0 0; color: var(--owla-state); font-size: var(--font-ui-smaller); }
-.owla-card-held { margin: 6px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.owla-card-held, .owla-card-hidden { margin: 6px 0 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-edit-card[data-state="stale"] .owla-card-problem { color: var(--text-normal); }
 .owla-question-card {
  --owla-state: var(--interactive-accent);
@@ -853,7 +860,7 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-note-suggestions { margin: var(--size-4-2) var(--size-4-2); }
 .owla-word-diff { max-height: 240px; overflow: auto; margin: 6px 0 2px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); font-family: var(--font-text); font-size: var(--font-ui-small); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .owla-word-diff:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
-.owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: none; }
+.owla-word-diff .owla-diff-add { background: rgba(var(--color-green-rgb), .2); text-decoration: underline; text-underline-offset: 3px; }
 .owla-word-diff .owla-diff-del { background: rgba(var(--color-red-rgb), .18); text-decoration: line-through; color: var(--text-muted); }
 /* Two classes, or the edit card's button margin widens the diff and it scrolls sideways. */
 .owla-word-diff .owla-diff-gap { display: block; width: 100%; height: auto; margin: 2px 0; padding: 1px 4px; border: 0; box-shadow: none; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
@@ -978,8 +985,8 @@ body > .canvas-wrapper.owla-canvas-capture.is-screenshotting { position: fixed; 
 .owla-reply-heading:empty { display: none; }
 .owla-stopped { margin-top: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .owla-composer-locked .owla-follow-ups button { opacity: .5; pointer-events: none; }
-.owla-composer:disabled { opacity: 1; }
-.owla-composer:disabled::placeholder { color: var(--text-muted); opacity: 1; }
+.owla-composer:read-only { opacity: 1; }
+.owla-composer:read-only::placeholder { color: var(--text-muted); opacity: 1; }
 
 /* Bulk review: part of the list, not floating over it; the two decisions stay together. */
 .owla-bulk-bar { position: static; box-shadow: none; }
