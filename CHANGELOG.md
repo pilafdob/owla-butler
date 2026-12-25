@@ -16,6 +16,9 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **For developers: tokens per reply.** Where Claude Code, Codex, Gemini or Hermes Agent report them, OWLA keeps the token counts of the last 200 replies in memory, without text, note names or paths. Nothing in OWLA shows them and they are gone when Obsidian closes. In the developer console: `app.plugins.plugins['owla-butler'].replyTokens.list()`.
 - **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
 - **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
+- **One used-up Codex model** no longer takes all of Codex out of use. When a model has its own limit, as GPT-5.3-Codex-Spark does, Automatic mode leaves out only that model.
+- **After Stop with Gemini or Hermes,** the next reply starts once the stopped one has ended, so a late tool call cannot act in the wrong reply. If it has not ended 10 seconds after Stop, OWLA restarts the provider's process.
+- **Renaming a note while an image for it downloads** no longer makes that edit fail.
 - **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
 - **Signed out of Claude Code:** OWLA now says that you need to sign in. Before, it said that the sign-in status was unreadable.
 - **OpenCode and Codex are found in more places:** in `~/.opencode/bin`, where OpenCode's install script puts it, and in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, where OpenAI's Windows script puts Codex. Before, you could have to choose the file in settings.

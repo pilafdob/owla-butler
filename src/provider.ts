@@ -184,6 +184,24 @@ export function isStreamedFailure(error: unknown): boolean {
 /** A turn OWLA itself ended because the provider went outside what OWLA allows. It is never sent again by itself. */
 export class TurnRefused extends Error {}
 
+/** How long after Stop the agent may still take to end the stopped reply. */
+export const STOP_WAIT_MS=10_000;
+/**
+ * The prompt of a stopped reply that a Gemini or Hermes process has not ended yet. Until then it can
+ * still call tools, and its calls look the same as the next reply's, so the next reply waits for it.
+ */
+export class StoppedPrompt{
+  private readonly at=Date.now();
+  private readonly ended:Promise<boolean>;
+  constructor(prompt:Promise<unknown>){this.ended=prompt.then(()=>true,()=>true);}
+  /** False when the agent did not end the prompt in time. */
+  async end(signal:AbortSignal,ms:number):Promise<boolean>{
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const late=new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),Math.max(0,this.at+ms-Date.now()));});
+    try{return await waitForTurn(Promise.race([this.ended,late]),signal);}
+    finally{clearTimeout(timer);}
+  }
+}
 /**
  * Waits for work that this turn needs but does not own, such as a shared
  * startup or a request to a provider that stopped answering. Stop ends the
