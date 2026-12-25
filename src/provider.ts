@@ -136,6 +136,17 @@ export const PROVIDER_NAMES: Record<ProviderId, string> = {
   siri: 'Siri AI',
 };
 
+/** Providers whose connection stays in OWLA but is no longer updated, not even for security. */
+export const LEGACY_PROVIDERS: ReadonlySet<ProviderId> = new Set<ProviderId>(['hermes']);
+
+/** The provider's name where the user chooses one. */
+export function providerChoiceName(provider: ProviderId): string {
+  return PROVIDER_NAMES[provider] + (LEGACY_PROVIDERS.has(provider) ? ' (legacy)' : '');
+}
+
+/** Shown in the Hermes tab and, to people who use Hermes, in the welcome dialog. */
+export const HERMES_LEGACY_WARNING = 'After OWLA 5.0, OWLA’s connection to Hermes Agent gets no more updates, not even security fixes. It keeps working for now, but security holes found later will stay open and a new Hermes version can break it. OWLA gives Hermes your note content and, while connected, keeps a copy of its .env file, which can contain API keys. Consider switching to another provider, then disconnect Hermes to delete that copy.';
+
 /** The name a tool carries inside the assistant's instruction text. */
 export function toolName(provider: ProviderId, base: string): string {
   if (provider === 'opencode') return 'owla_' + base;

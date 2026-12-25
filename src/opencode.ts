@@ -14,7 +14,7 @@ import {UsageSnapshot,decodeOpencodeUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {skillDefinitions} from './knowledge';
 import {OPENCODE_PLUGIN_SOURCE} from './opencode-plugin';
-import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
 import {RecordSplitter} from './stream';
 
 export const OPENCODE_TOOL_NAMESPACE='owla_';
@@ -462,10 +462,13 @@ export class OpencodeBridge implements ProviderBridge{
      OWLA_TOOL_TOKEN:this.callbackToken,
      OWLA_TOOLS_PATH:join(directory,'owla-tools.json'),
      OWLA_SKILLS_PATH:join(directory,'owla-skills.json'),
-     OWLA_WEB_SEARCH:web?'1':'0'
+     OWLA_WEB_SEARCH:web?'1':'0',
+     // The plugin inside OpenCode stops the server when this process is gone, also after a crash.
+     OWLA_OWNER_PID:String(process.pid)
     },
     detached:process.platform!=='win32'
    });
+   trackServer(child);
    this.child=child;
    child.stdout.setEncoding('utf8');
    child.stdout.on('data',()=>{});

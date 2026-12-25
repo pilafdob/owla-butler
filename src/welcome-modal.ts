@@ -1,5 +1,6 @@
 import {Modal,Notice,Setting} from 'obsidian';
 import type Butler from './main';
+import {HERMES_LEGACY_WARNING} from './provider';
 import {WHATS_NEW_5} from './welcome';
 
 const pages=['How OWLA works','Usage limits','Data and privacy','Smart Assist',"What's new in 5.0"] as const;
@@ -59,7 +60,7 @@ export class WelcomeModal extends Modal {
    case 'How OWLA works':{
     const list=body.createEl('ul');
     for(const text of [
-     'Use your installed assistant CLI — Codex, Claude Code, Gemini via Antigravity, OpenCode or Hermes. Siri AI is also available on macOS 27.',
+     'Use your installed assistant CLI — Codex, Claude Code, Gemini via Antigravity, OpenCode or Hermes (legacy). Siri AI is also available on macOS 27.',
      'Your open note and selection are included. Choose × on the note’s card above the composer to leave it out. Beyond that, OWLA reads what you attach or its tools request, respecting excluded folders.',
      'Every suggested note change has a review card. Accept the edit or decline it to revert the change.',
      'Chat content stays local until you press Send. Smart Assist can send separate requests. You can turn it off on the Smart Assist page of this guide.'
@@ -105,6 +106,11 @@ export class WelcomeModal extends Modal {
     break;
    }
    case "What's new in 5.0":
+    if(this.butler.isProviderConnected('hermes')){
+     const warning=body.createEl('p',{cls:'owla-setting-note',attr:{role:'note'}});
+     warning.createEl('strong',{text:'You use Hermes, which is now a legacy provider. '});
+     warning.createSpan({text:HERMES_LEGACY_WARNING});
+    }
     for(const entry of WHATS_NEW_5){
      const paragraph=body.createEl('p');
      paragraph.createEl('strong',{text:entry.title+'. '});

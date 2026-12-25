@@ -4,6 +4,20 @@
 
 A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
 
+### Since 5.0.0-dev.7
+
+- **OpenCode's server stops when you quit Obsidian.** It kept running and used about 300 MB each time. If Obsidian crashes or is force-quit, the server now ends itself within a few seconds. Servers that an earlier build left behind are not stopped: end them once, or restart the computer. The local server for Siri AI is stopped on quit in the same way.
+- **Accept no longer says "Applied" when the edit is gone.** If sync or another program replaced the text of a waiting edit, Accept left the note alone but the card still said "Applied". It now says "Note kept as it is", offers no Undo, and a notice explains why. The same goes for **Accept all**.
+- **Attaching a program, archive or other file without a preview** no longer waits up to 15 seconds for macOS Quick Look. Known types are attached at once, and an unknown type waits 4 seconds at most.
+- **Reading handwriting in drawings and canvases on a Mac:** the small helper program is now built once for all vaults instead of once per vault. The very first picture on a Mac can still take up to a minute.
+- **A waiting draft survives a rename.** If you renamed a note with a waiting edit to the name of a draft that also waited, OWLA could not read its waiting edits after a restart. The only way to continue was to undo the edit and drop the draft. Both now stay for you to decide.
+- **Canvas fields of other plugins:** changing a card or line no longer removes its other fields that hold an empty value (`null`).
+- **Hermes Agent is now a legacy provider.** 5.0 is the last version that updates OWLA's connection to it. After that it gets no fixes, not even for security, so using it becomes riskier over time. It stays in OWLA and works as before. A warning says so in the Hermes tab and, if Hermes is connected, on the What's new page of the welcome dialog. Provider lists show it as **Hermes Agent (legacy)**.
+- **Ask about notes by date**, such as "What did I work on this week?", "Which project notes have I not touched since summer?" or "What did Anna say in November?". The assistant can list notes by date and limit a vault search to a range of days. It uses the day a file was last saved, the day it was created, or the date in a note's name (`2026-12-25`, `20261225`, `25.12.2026`) or in its `date` or `created` property, and is told to say which. **Limits:** syncing, restoring or copying a vault can reset file dates, only Markdown notes are listed, and a date that stands only in a folder name is not used. Today's date now goes with every message, because not every provider tells its model.
+- **Accept and Decline in View diff.** You can decide where you read the change. The window repeats the card's warnings, and if the edit changes while it is open, OWLA shows the new version instead of accepting it.
+- **Easier to read:** chat dates, folder names, number keys on question cards and hints in empty fields are darker in light themes and lighter in dark ones. In Obsidian's default theme the contrast of dates went from 2.1 to 6.2 (light) and from 2.6 to 7.0 (dark).
+- **Tidier review cards:** the four buttons fit on one row from a 360 px sidebar, the "All pending edits" tooltip no longer covers the first card, and a failed reply gives its reason once.
+
 ### Since 5.0.0-dev.6
 
 - **Accept all leaves web content and plugin code to you.** Edits and new notes that add either now wait on their own cards, as edits with hidden text already did, and a notice names what still waits. The card of a new note says when it has such content.

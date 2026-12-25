@@ -21,7 +21,7 @@ const chatCache=new Map<string,FileStamp&{chat:SavedChat}>();
 let cachedBytes=0;
 export type AttachmentRef={kind:'note'|'folder'|'image'|'pdf'|'selection';path?:string;name:string;page?:number};
 type Hunk={removed:string;added:string};
-export type EditRecord={path:string;status:'accepted'|'declined'|'pending'|'undone'|'created'|'deleted';summary?:string;diff?:Hunk[];/** The recovery record that can still undo this accepted edit. */undo?:string};
+export type EditRecord={path:string;status:'accepted'|'declined'|'pending'|'undone'|'created'|'deleted'|'stale';summary?:string;diff?:Hunk[];/** The recovery record that can still undo this accepted edit. */undo?:string};
 type StoredMessage={role:string;content:string;display?:string;sourcePath?:string;attachments?:AttachmentRef[];edits?:EditRecord[];questions?:AskRecord[]};
 export type SavedMessage=StoredMessage&{role:'user'|'assistant'};
 export type SavedChat={version:2;lastMessageAt:string;id:string;title:string;created:string;updated:string;messages:SavedMessage[];autoSaved?:boolean;truncated?:boolean};
@@ -54,7 +54,7 @@ function attachment(value:unknown):AttachmentRef[]{
 }
 function editRecord(value:unknown):EditRecord[]{
  const {path,status,summary,diff,undo}=record(value);
- if(typeof path!=='string'||!path||path.length>4096||(status!=='accepted'&&status!=='declined'&&status!=='pending'&&status!=='undone'&&status!=='created'&&status!=='deleted'))return [];
+ if(typeof path!=='string'||!path||path.length>4096||(status!=='accepted'&&status!=='declined'&&status!=='pending'&&status!=='undone'&&status!=='created'&&status!=='deleted'&&status!=='stale'))return [];
  const edit:EditRecord={path,status};
  if(typeof summary==='string')edit.summary=summary.slice(0,400);
  const hunks=list(diff).slice(0,20).flatMap(item=>{

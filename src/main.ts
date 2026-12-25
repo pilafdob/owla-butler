@@ -15,7 +15,7 @@ import {HermesBridge,clearHermesCredentialCopies,findHermesExecutable} from './h
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
-import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
+import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,HERMES_LEGACY_WARNING,providerChoiceName,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
 import {codexExhaustion,codexModelExhaustion,modelLimitFull,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,modelPieces,summarizeAll,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
@@ -28,6 +28,7 @@ import {SessionModelAvailability} from './opencode-availability';
 import {usageWindows} from './usage';
 import {searchScore} from './search';
 import {searchExcerpt} from './search-excerpt';
+import {dateNote,decodeDateRange,fileDay,inRange,listByDate,todayLine} from './note-dates';
 import {ReplyTokenLog} from './reply-tokens';
 import {ChatStore,ChatHistoryFullError,MAX_CHAT_MESSAGES,MAX_CHAT_TITLE_LENGTH,MAX_SAVED_CHATS,SavedChat,archiveDiff,type AttachmentRef,type EditRecord,type AskRecord} from './chats';
 import {decodeQuestions,formatAskReplay,toAskRecord,type AskResult} from './ask-user';
@@ -72,6 +73,7 @@ import {baseProblems,parseBase,summarizeBase} from './bases';
 import {applyExcalidrawOperations,excalidrawRenderLimitNotice,isExcalidrawJson,isExcalidrawJsonPath,isExcalidrawNote,isExcalidrawPath,isExcalidrawText,newExcalidrawFile,parseExcalidraw,readableExcalidraw,revertExcalidraw,serializeExcalidraw,summarizeExcalidraw} from './excalidraw';
 import {basesAvailable,canvasAvailable,captureCanvas,excalidrawAvailable,excalidrawDecoder,excalidrawImage,excalidrawSceneImage,inspectBase,withExcalidrawFactory} from './visual';
 import {ocrImageDataUrl,ocrSection} from './ocr';
+import {stopServers} from './cli';
 import {MAX_TOOL_CALLS_HARD,ToolGuard} from './tool-guard';
 import {DevUpdates} from './dev-updates';
 import {DevJournal} from './dev-journal';
@@ -320,6 +322,8 @@ export default class Butler extends Plugin {
    }
   });
   this.applyMotionPreference();
+  // Obsidian quits without calling onunload.
+  if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('quit',tasks=>tasks.addPromise(stopServers())));
   if(this.app.workspace.on)this.registerEvent(this.app.workspace.on('window-open',(win:{doc:Document})=>this.applyMotionPreference(win.doc)));
   registerReplyGuard(this);
   this.registerEditorExtension(editorDiff(()=>({enabled:this.prefs.diffView==='highlights',pending:this.pendingEdits})));
@@ -563,7 +567,7 @@ export default class Butler extends Plugin {
  }
  /** The tools OWLA offers to the assistant. Codex receives them directly; OpenCode registers them in its own process. */
  private baseSpecsCache:ToolSpec[]|null=null;
- baseToolSpecs():ToolSpec[]{if(!this.baseSpecsCache)this.baseSpecsCache=[{type:'function',name:'propose_note',description:'Draft a new Markdown note for review. Use a bare filename for the Obsidian default folder, a vault-relative path for an explicit folder, or vaultRoot=true for an explicitly requested vault root.',inputSchema:{type:'object',properties:{path:{type:'string'},content:{type:'string'},reason:{type:'string'},vaultRoot:{type:'boolean'}},required:['path','content','reason'],additionalProperties:false}},{type:'function',name:'read_pdf',description:'Read an attached or allowed vault PDF. Set query to find a phrase in its text layer, page and endPage for a range, or page and visual for a scanned page. Follow returned continuation parameters. Accepts [[file.pdf#page=3]].',inputSchema:{type:'object',properties:{path:{type:'string'},page:{type:'integer'},endPage:{type:'integer'},offset:{type:'integer'},visual:{type:'boolean'},query:{type:'string'}},required:['path'],additionalProperties:false}},{type:'function',name:'propose_pdf_annotation',description:'Prepare a PDF sticky-note comment for user review. Saves a separate annotated copy only after confirmation.',inputSchema:{type:'object',properties:{path:{type:'string'},page:{type:'integer'},text:{type:'string'}},required:['path','page','text'],additionalProperties:false}},{type:'function',name:'read_note',description:'Read an allowed Markdown note by exact vault-relative path. A long note or section is returned in parts: follow the returned continuation offset. The first part lists every heading with its size. Read one section with heading (nested: Parent#Child), or a block by its ID (for [[note#^id]]). After a proposal, reads show the staged preview.',inputSchema:{type:'object',properties:{path:{type:'string'},heading:{type:'string'},block:{type:'string'},offset:{type:'integer'}},required:['path'],additionalProperties:false}},{type:'function',name:'search_vault',description:'Search allowed Markdown notes and read up to two top matches. Set folder to search only within that vault folder and its descendants.',inputSchema:{type:'object',properties:{query:{type:'string'},folder:{type:'string'}},required:['query'],additionalProperties:false}},{type:'function',name:'read_reference',description:'Read bundled Obsidian syntax/skills. Names: obsidian-markdown, obsidian-bases, json-canvas, owla-pdf, owla-math, owla-ocr, owla-formatting, owla-mermaid, owla-excalidraw, owla-canvas, owla-bases, owla-obsidian-guide (formatting, layout and image placement advice).',inputSchema:{type:'object',properties:{name:{type:'string'},offset:{type:'integer'}},required:['name'],additionalProperties:false}},{type:'function',name:'propose_edit',description:'Stage an exact change for provisional application after this reply. The note must have a known snapshot. Further changes apply to the staged preview. Empty oldText appends.',inputSchema:{type:'object',properties:{path:{type:'string'},oldText:{type:'string'},newText:{type:'string'},reason:{type:'string'}},required:['path','oldText','newText','reason'],additionalProperties:false}},{type:'function',name:'ask_user_questions',description:'Ask the user 1-6 multiple-choice questions in one card and wait for their answers. Ask only for decisions the user must make, and batch related questions into one call. Give 2-4 distinct options per question; the user can always type another answer in "Something else…". This call waits until the user answers, skips, or stops the reply. Never repeat a question that was skipped.',inputSchema:{type:'object',properties:{questions:{type:'array',minItems:1,maxItems:6,items:{type:'object',properties:{id:{type:'string'},question:{type:'string'},header:{type:'string'},multiSelect:{type:'boolean'},options:{type:'array',minItems:2,maxItems:4,items:{type:'object',properties:{label:{type:'string'},description:{type:'string'}},required:['label'],additionalProperties:false}}},required:['question','options'],additionalProperties:false}}},required:['questions'],additionalProperties:false}}];return this.baseSpecsCache;
+ baseToolSpecs():ToolSpec[]{if(!this.baseSpecsCache)this.baseSpecsCache=[{type:'function',name:'propose_note',description:'Draft a new Markdown note for review. Use a bare filename for the Obsidian default folder, a vault-relative path for an explicit folder, or vaultRoot=true for an explicitly requested vault root.',inputSchema:{type:'object',properties:{path:{type:'string'},content:{type:'string'},reason:{type:'string'},vaultRoot:{type:'boolean'}},required:['path','content','reason'],additionalProperties:false}},{type:'function',name:'read_pdf',description:'Read an attached or allowed vault PDF. Set query to find a phrase in its text layer, page and endPage for a range, or page and visual for a scanned page. Follow returned continuation parameters. Accepts [[file.pdf#page=3]].',inputSchema:{type:'object',properties:{path:{type:'string'},page:{type:'integer'},endPage:{type:'integer'},offset:{type:'integer'},visual:{type:'boolean'},query:{type:'string'}},required:['path'],additionalProperties:false}},{type:'function',name:'propose_pdf_annotation',description:'Prepare a PDF sticky-note comment for user review. Saves a separate annotated copy only after confirmation.',inputSchema:{type:'object',properties:{path:{type:'string'},page:{type:'integer'},text:{type:'string'}},required:['path','page','text'],additionalProperties:false}},{type:'function',name:'read_note',description:'Read an allowed Markdown note by exact vault-relative path. A long note or section is returned in parts: follow the returned continuation offset. The first part lists every heading with its size. Read one section with heading (nested: Parent#Child), or a block by its ID (for [[note#^id]]). After a proposal, reads show the staged preview.',inputSchema:{type:'object',properties:{path:{type:'string'},heading:{type:'string'},block:{type:'string'},offset:{type:'integer'}},required:['path'],additionalProperties:false}},{type:'function',name:'search_vault',description:'Search allowed Markdown notes and read up to two top matches. Set folder to search only within that vault folder and its descendants. For questions about time, set from and/or to (YYYY-MM-DD, inclusive). dateBy: modified (default), created, or note (the date in its name or properties, as in daily and meeting notes). Omit query to list notes by date, newest first; follow nextOffset.',inputSchema:{type:'object',properties:{query:{type:'string'},folder:{type:'string'},from:{type:'string'},to:{type:'string'},dateBy:{type:'string',enum:['modified','created','note']},offset:{type:'integer'}},additionalProperties:false}},{type:'function',name:'read_reference',description:'Read bundled Obsidian syntax/skills. Names: obsidian-markdown, obsidian-bases, json-canvas, owla-pdf, owla-math, owla-ocr, owla-formatting, owla-mermaid, owla-excalidraw, owla-canvas, owla-bases, owla-obsidian-guide (formatting, layout and image placement advice).',inputSchema:{type:'object',properties:{name:{type:'string'},offset:{type:'integer'}},required:['name'],additionalProperties:false}},{type:'function',name:'propose_edit',description:'Stage an exact change for provisional application after this reply. The note must have a known snapshot. Further changes apply to the staged preview. Empty oldText appends.',inputSchema:{type:'object',properties:{path:{type:'string'},oldText:{type:'string'},newText:{type:'string'},reason:{type:'string'}},required:['path','oldText','newText','reason'],additionalProperties:false}},{type:'function',name:'ask_user_questions',description:'Ask the user 1-6 multiple-choice questions in one card and wait for their answers. Ask only for decisions the user must make, and batch related questions into one call. Give 2-4 distinct options per question; the user can always type another answer in "Something else…". This call waits until the user answers, skips, or stops the reply. Never repeat a question that was skipped.',inputSchema:{type:'object',properties:{questions:{type:'array',minItems:1,maxItems:6,items:{type:'object',properties:{id:{type:'string'},question:{type:'string'},header:{type:'string'},multiSelect:{type:'boolean'},options:{type:'array',minItems:2,maxItems:4,items:{type:'object',properties:{label:{type:'string'},description:{type:'string'}},required:['label'],additionalProperties:false}}},required:['question','options'],additionalProperties:false}}},required:['questions'],additionalProperties:false}}];return this.baseSpecsCache;
  }
  buildToolSpecs():{specs:ToolSpec[];pluginTurn:PluginTurn}{
   const pluginTurn=this.startPluginTurn();
@@ -1374,6 +1378,8 @@ export default class Butler extends Plugin {
   const days=this.prefs.deleteChatsAfterDays;
   if(days)new ChatStore(this.vaultStorage()).cleanup(days,this.view?.currentChatId??null);
  }
+ /** Text in a picture. The helper program is kept once for all vaults, the picture only in this vault's storage. */
+ ocrText(imageUrl:string){return ocrImageDataUrl(imageUrl,this.vaultStorage(),undefined,undefined,this.prefs.storageRoot||DEFAULT_STORAGE);}
  vaultStorage(){return join(this.prefs.storageRoot||DEFAULT_STORAGE,'vaults',vaultStorageKey(this.vaultBasePath()||this.app.vault.getName()));}
  automaticLinksEnabled(){
   if(!this.settingsTab)return false;
@@ -1622,7 +1628,7 @@ export default class Butler extends Plugin {
   const card=editHeader(container,batch,this.prefs.smartAssist&&this.prefs.riskyEditWarning);
   const diff=editWordDiff(edit);
   if(diff)renderWordDiff(card,diff);
-  const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this,batch).open());
+  const {row,accept,decline}=reviewButtons(card,batch,()=>new EditDiff(this.app,this,batch).open());
   const problem=card.createDiv('owla-card-problem');
   const fail=(error:unknown)=>{const message=friendlyError(error);problem.setText(message);panel.say(message);};
   const ready=()=>{
@@ -1916,11 +1922,34 @@ export default class Butler extends Plugin {
   this.view?.renderPendingEdits();
  }
 
- async resolveEdit(batch:EditBatch, accept:boolean,beforeWrite?:()=>void):Promise<boolean> {
+ /**
+  * Whether an edit written provisionally can still be found in its note. Sync or
+  * another program can have put other text there since, and then accepting must
+  * not claim that the edit was applied.
+  */
+ private async editInNote({edit}:EditBatch,again=true):Promise<boolean>{
+  if(!await this.app.vault.adapter.exists(edit.path))return false;
+  let current:string;
+  // A note that cannot be read (its folder was excluded since) gives no reason to doubt the edit.
+  try{current=await this.currentText(edit.path);}catch{return true;}
+  if(this.plainEdit(edit)){
+   const before=noteText(edit.before),after=noteText(edit.after),now=noteText(current);
+   return now===after||now!==before&&revertRegion(before,after,now)!==null;
+  }
+  if(sameFileContent(edit.path,current,edit.after))return true;
+  if(!again)return false;
+  // An open canvas or base shows a change to its file a moment later.
+  await new Promise(resolve=>nodeTimeout(resolve,1000));
+  return this.editInNote({edit} as EditBatch,false);
+ }
+
+ /** False when nothing was decided, 'kept' when the accepted edit is no longer in its note, which stays as it is. */
+ async resolveEdit(batch:EditBatch, accept:boolean,beforeWrite?:()=>void):Promise<boolean|'kept'> {
   const mini=this.miniEdits.has(batch);
   if ((!mini&&!this.pending.includes(batch)) || this.resolvingEdits.has(batch)) return false;
   this.resolvingEdits.add(batch);
   try {
+   let kept=false;
    if(batch.edit.create){
     if(accept){
      const {edit}=batch;
@@ -1943,18 +1972,20 @@ export default class Butler extends Plugin {
       throw error;
      }
     }
-   }else if(!accept&&await this.app.vault.adapter.exists(batch.edit.path)&&await this.currentText(batch.edit.path)!==batch.edit.before){
+   }else if(accept){
+    kept=!await this.editInNote(batch);
+   }else if(await this.app.vault.adapter.exists(batch.edit.path)&&await this.currentText(batch.edit.path)!==batch.edit.before){
     // A note deleted since the edit has nothing left to revert; declining only drops the record.
     await this.restoreEdit(batch.edit);
    }
-   const undoable=accept&&!batch.edit.create;
+   const undoable=accept&&!batch.edit.create&&!kept;
    if(mini){if(undoable)this.recordAccepted(batch);return this.miniEdits.delete(batch);}
    const pending = this.pending.filter(item => item!==batch);
    savePendingEdits(this.vaultStorage(),pending);
    this.pending = pending;
    if(undoable)this.recordAccepted(batch);
    for(const image of batch.images??[])this.stagedImages.delete(image.path);
-   return true;
+   return kept?'kept':true;
   } finally {
    this.resolvingEdits.delete(batch);
   }
@@ -2076,14 +2107,30 @@ class TurnRouteModal extends FuzzySuggestModal<RouteChoice>{
 }
 /** The text shown in a diff: an Excalidraw drawing as one line per element instead of its JSON block. */
 function reviewText(path:string,text:string){const body=isExcalidrawPath(path)||isExcalidrawText(text)?readableExcalidraw(text,excalidrawDecoder()):text;return noteText(body);}
-function renderSourceDiff(container:HTMLElement,batch:EditBatch) {
+/** Why an edit with web content or plugin code needs a closer look, or '' for any other edit. */
+function heldNote(batch:EditBatch,butler:Butler):string{
+ const {edit}=batch;
+ if(!(batch.deferred||edit.create)||!butler.addsActiveContent(edit))return '';
+ return edit.create?'This new note has web content or plugin code, which could load or run when you open it.':'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.';
+}
+const hiddenTextNote=(hidden:string[])=>'Adds hidden text: '+hidden.join(', ')+'.';
+function renderSourceDiff(container:HTMLElement,batch:EditBatch,butler:Butler) {
  const {edit,reasons}=batch;
  container.empty();
  container.createEl('p',{text:edit.path,cls:'owla-review-path'});
  const list=container.createEl('ul');
  for(const reason of reasons)list.createEl('li',{text:reason});
  for(const warning of editWarnings(edit.before,edit.after))container.createEl('p',{text:warning,cls:'owla-review-warning'});
- const diff=container.createDiv('owla-diff');
+ // The card's own warnings, because the edit can be accepted from here too.
+ const hidden=hiddenAdditions(edit);
+ if(hidden.length)container.createEl('p',{text:hiddenTextNote(hidden),cls:'owla-review-warning'});
+ const held=heldNote(batch,butler);
+ if(held)container.createEl('p',{text:held,cls:'owla-review-warning'});
+ if(butler.prefs.smartAssist&&butler.prefs.riskyEditWarning){
+  const risks=riskyEditReasons(edit.before,edit.after,edit.path);
+  if(risks.length)container.createEl('p',{text:'This edit may be destructive: '+risks.join('. ')+'.',cls:'owla-review-warning'});
+ }
+ const diff=container.createDiv({cls:'owla-diff',attr:{tabindex:'0'}});
  let firstChange:HTMLElement|undefined;
  for(const part of diffLines(reviewText(edit.path,edit.before),reviewText(edit.path,edit.after))){
   if(!part.added&&!part.removed){diff.createEl('pre',{text:part.value,cls:'owla-unchanged'});continue;}
@@ -2197,7 +2244,7 @@ function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
    if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
    const hidden=hiddenAdditions(edit);
-   if(hidden.length)card.createEl('p',{text:'Adds hidden text: '+hidden.join(', ')+'.',cls:'owla-card-hidden',attr:{role:'note'}});
+   if(hidden.length)card.createEl('p',{text:hiddenTextNote(hidden),cls:'owla-card-hidden',attr:{role:'note'}});
    if(warn){
     const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
     if(warnings.length){
@@ -2212,15 +2259,18 @@ function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
    }
  return card;
 }
-function reviewButtons(card:HTMLElement,review:()=>void){
+/** The buttons on each waiting edit's card. View diff decides through them, so both places follow the same rules. */
+const reviewControls=new WeakMap<EditBatch,{accept:HTMLButtonElement;decline:HTMLButtonElement}>();
+function reviewButtons(card:HTMLElement,batch:EditBatch,review:()=>void){
    const row = card.createDiv('owla-message-actions');
    const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
    const decline = row.createEl('button',{text:'Decline'});
    row.createEl('button',{text:'View diff'}).onclick = review;
+   reviewControls.set(batch,{accept,decline});
  return {row,accept,decline};
 }
 class EditDiff extends Modal {
- constructor(app:App, butler:Butler, private batch:EditBatch) {
+ constructor(app:App, private butler:Butler, private batch:EditBatch) {
   super(app);
   butler.ownModal(this);
  }
@@ -2228,7 +2278,36 @@ class EditDiff extends Modal {
  onOpen() {
   this.modalEl.addClass('owla-review');
   this.setTitle('Suggested changes');
-  renderSourceDiff(this.contentEl,this.batch);
+  this.render();
+ }
+
+ private render() {
+  const {batch}=this,{before,after}=batch.edit;
+  renderSourceDiff(this.contentEl,batch,this.butler);
+  const row=this.contentEl.createDiv('owla-review-actions');
+  const button=(name:'accept'|'decline',text:string,cls:string)=>{
+   const control=row.createEl('button',{text,cls,attr:{type:'button'}});
+   control.disabled=!this.control(name);
+   control.onclick=()=>{
+    // Never decide on text that is not the text shown here.
+    if(batch.edit.before!==before||batch.edit.after!==after){
+     this.render();
+     new Notice('This edit changed while you were reading. Check it again.');
+     return;
+    }
+    const card=this.control(name);
+    this.close();
+    if(card)card.click();
+    else new Notice('This edit can no longer be decided here. Check its card.');
+   };
+  };
+  button('decline','Decline','');
+  button('accept','Accept','mod-cta');
+ }
+
+ private control(name:'accept'|'decline') {
+  const control=reviewControls.get(this.batch)?.[name];
+  return control?.isConnected&&!control.disabled?control:undefined;
  }
 
  onClose() { this.contentEl.empty(); }
@@ -2689,7 +2768,7 @@ export class ButlerView extends ItemView {
   if(this.app.vault.getFileByPath(path)){
    header.createEl('button',{text:path,cls:'owla-source-link owla-edit-path',attr:{type:'button'}}).onclick=()=>void this.openChangedPath(path);
   }else header.createDiv({text:path,cls:'owla-edit-title owla-edit-path'});
-  const pill=header.createSpan({text:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
+  const pill=header.createSpan({text:status==='stale'?CARD_STATE_LABEL.stale:status[0].toUpperCase()+status.slice(1),cls:'owla-state-pill'});
   const undo=status==='accepted'?edit.undo:undefined;
   if(undo&&this.butler.allowedEditable(path)&&this.butler.hasStoredUndo(undo)){
    header.addClass('owla-has-undo');
@@ -3990,7 +4069,9 @@ export class ButlerView extends ItemView {
   }
   if(name==='read_reference'){if(typeof args.name!=='string')throw Error('Choose a reference name.');const offset=args.offset??0;if(typeof offset!=='number')throw Error('Provide a numeric reference offset.');const text=prefixToolNames(readReference(args.name,offset),this.butler.activeProvider);log.createDiv({text:'Consulted '+args.name,cls:'owla-activity'});return text;}
   if(name==='search_vault'){
-   if(typeof args.query!=='string'||!args.query.trim())throw Error('Provide a search query.');const query=args.query.trim().slice(0,200);log.createDiv({text:'Searching your vault…',cls:'owla-activity'});
+   const range=decodeDateRange(args),query=typeof args.query==='string'?args.query.trim().slice(0,200):'';
+   if(!query&&!range)throw Error('Provide a search query, or from, to or dateBy to list notes by date.');
+   log.createDiv({text:query?'Searching your vault…':'Listing notes by date…',cls:'owla-activity'});
    const folderArg=args.folder===undefined?'':args.folder;
    if(typeof folderArg!=='string')throw Error('Choose an allowed vault folder.');
    let folder:string=folderArg;
@@ -4001,10 +4082,23 @@ export class ButlerView extends ItemView {
    const prefix=scope?scope.path+'/':'';
    const found:{path:string;score:number;order:number}[]=[];
    const scanned=new Map<string,string>(),tooLarge:string[]=[];
-   const files=this.app.vault.getMarkdownFiles().filter(f=>!prefix||f.path.startsWith(prefix));
+   const dates=new Map<string,string>(),properties=(path:string)=>this.butler.graphSource().properties(path);
+   let files=this.app.vault.getMarkdownFiles().filter(f=>!prefix||f.path.startsWith(prefix));
+   const signal=this.controller?.signal,stopped=()=>epoch!==this.attachmentEpoch||!!signal?.aborted;
+   if(range&&!query){
+    const offset=args.offset??0;
+    if(typeof offset!=='number'||!Number.isSafeInteger(offset)||offset<0)throw Error('Provide a nonnegative offset.');
+    // Only notes the answer counts need the slower permission check.
+    const counted=files.filter(file=>{const date=fileDay(file,range.by,properties);return !date||inRange(date,range);});
+    const allowed=await this.butler.allowedNotes(counted.map(file=>file.path),stopped);
+    if(stopped())throw Error('Stopped.');
+    return JSON.stringify(listByDate(counted.filter(file=>allowed.has(file.path)),range,offset,properties,typeof args.pageChars==='number'?args.pageChars:undefined));
+   }
+   // Without from and to, a search only reports the dates: a note without one must not vanish from the matches.
+   const limited=!!(range?.from||range?.to);
+   if(range)files=files.filter(file=>{const date=fileDay(file,range.by,properties);if(date)dates.set(file.path,date);return !limited||!!date&&inRange(date,range);});
    const openText=new Map<string,string>();
    for(const leaf of this.app.workspace.getLeavesOfType('markdown')){const view=leaf.view;if(view instanceof MarkdownView&&view.file)openText.set(view.file.path,openNoteText(view));}
-   const signal=this.controller?.signal,stopped=()=>epoch!==this.attachmentEpoch||!!signal?.aborted;
    // Obsidian answers cached reads without ever letting go of the interface, so the scan pauses by itself:
    // one search over 10,000 notes froze Obsidian for 0.3 s, and longer with more or longer notes.
    let next=0,until=performance.now()+SLICE_MS,pause:Promise<void>|null=null;
@@ -4041,7 +4135,7 @@ export class ButlerView extends ItemView {
    }
    // A missing match must not read as "not in the vault" when a note was never searched. Notes whose path fits come first.
    const skipped=tooLarge.map(path=>({path,score:searchScore(path,'',query)})).sort((a,b)=>b.score-a.score);
-   return JSON.stringify({matches:found.map(f=>f.path),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. A source with an offset is the part that fits the query best, not the start of the note; read_note with that offset, or with its heading, continues there. Read a specific note for a longer passage.'});
+   return JSON.stringify({matches:found.map(f=>f.path),...(range?{dates:{...range,matches:Object.fromEntries(found.map(f=>[f.path,dates.get(f.path)??null])),...(limited?{note:dateNote(range.by)}:{})}}:{}),sources,...(skipped.length?{notSearched:{count:skipped.length,paths:skipped.slice(0,3).map(item=>item.path),reason:'Over 250 KB. Use read_note if one looks relevant.'}}:{}),note:'Top matches were read automatically. Source text may be shortened. A source with an offset is the part that fits the query best, not the start of the note; read_note with that offset, or with its heading, continues there. Read a specific note for a longer passage.'});
   }
   if(name==='read_canvas'||name==='read_base'||name==='read_excalidraw'){
    const kind=name==='read_canvas'?'canvas':name==='read_base'?'base':'excalidraw';
@@ -4071,7 +4165,7 @@ export class ButlerView extends ItemView {
     const saved=parseCanvas(await this.app.vault.read(file)),allowed=(target:string)=>allowedPath(target,p.excludedFolders,null);
     const excluded=p.excludedFolders.trim()?this.app.vault.getFiles().map(item=>item.path).filter(target=>!allowed(target)):[];
     const shot=await captureCanvas(this.app,file,JSON.stringify(canvasForPicture(parseCanvas(text),saved,allowed)),excluded);
-    const canvasOcr=ocrSection(await ocrImageDataUrl(shot.imageUrl,this.butler.vaultStorage()));
+    const canvasOcr=ocrSection(await this.butler.ocrText(shot.imageUrl));
     const picture={text:'\n[Picture: the canvas as Obsidian draws it'+(pending?', with the staged changes':'')+'.]'+canvasOcr,imageUrl:shot.imageUrl};
     this.rememberPicture(pictureKey('canvas',path,p.excludedFolders+'\n'+text),picture);
     return {text:body+picture.text,imageUrl:picture.imageUrl};
@@ -4093,7 +4187,7 @@ export class ButlerView extends ItemView {
    if(cached){log.createDiv({text:'Reused the picture of '+path,cls:'owla-activity'});return {text:body+cached.text,imageUrl:cached.imageUrl};}
    log.createDiv({text:'Rendered '+path+' with Excalidraw'+(pending?' (staged version)':''),cls:'owla-activity'});
    const image=pending||!file?await excalidrawSceneImage(drawing.scene.elements):await excalidrawImage(file);
-   const drawingOcrText=await ocrImageDataUrl(image,this.butler.vaultStorage());
+   const drawingOcrText=await this.butler.ocrText(image);
    if(drawingOcrText)log.createDiv({text:'Read handwriting in '+path+' with macOS Vision OCR',cls:'owla-activity'});
    const picture={text:'\n[Picture: the drawing as Excalidraw renders it'+(pending?', with the staged changes':'')+'.]'+ocrSection(drawingOcrText),imageUrl:image};
    this.rememberPicture(pictureKey('excalidraw',path,text),picture);
@@ -4737,11 +4831,24 @@ export class ButlerView extends ItemView {
   this.status.setText(state?'':message);
  }
 
- async decideEdit(batch: EditBatch, keep: boolean):Promise<boolean> {
+ async decideEdit(batch: EditBatch, keep: boolean):Promise<boolean|'kept'> {
   const edit = batch.edit;
   const diff = editWordDiff(edit);
   try {
-   if (!await this.butler.resolveEdit(batch, keep)) return false;
+   const outcome = await this.butler.resolveEdit(batch, keep);
+   if (!outcome) return false;
+   if (outcome === 'kept') {
+    // A change that depends on this edit stays blocked, as after Decline.
+    this.relatedReview?.decisions.set(edit.path, 'declined');
+    this.archiveDecision(batch,'stale');
+    this.editCards.get(batch)?.('Note kept as it is', () => void this.openChangedPath(edit.path), {undo:null});
+    const message = edit.path.slice(edit.path.lastIndexOf('/')+1) + ' was changed or removed after this edit was proposed, and OWLA could not find the edit in it. Nothing was changed by accepting.';
+    new Notice(message);
+    this.announcer?.say(message);
+    this.renderPendingEdits();
+    if (!this.awaitingReview) this.status.setText('');
+    return 'kept';
+   }
    this.relatedReview?.decisions.set(edit.path, keep ? 'accepted' : 'declined');
    this.archiveDecision(batch,keep?(edit.create?'created':'accepted'):'declined');
    const changeCard = this.editCards.get(batch);
@@ -4888,7 +4995,7 @@ export class ButlerView extends ItemView {
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
   this.decidingAll = true;
-  let done = 0;
+  let done = 0, changed = 0;
   const alone:string[] = [];
   try {
    for (const batch of [...this.butler.pendingEdits]) {
@@ -4896,8 +5003,9 @@ export class ButlerView extends ItemView {
     // Text the note would not show, and content that loads or runs once it is in a note, are accepted one card at a time.
     const why = keep ? this.acceptedAlone(batch) : '';
     if (why) { alone.push(batch.edit.path.slice(batch.edit.path.lastIndexOf('/') + 1) + ' (' + why + ')'); continue; }
-    if (!await this.decideEdit(batch, keep)) break;
-    done++;
+    const decided = await this.decideEdit(batch, keep);
+    if (!decided) break;
+    if (decided === 'kept') changed++; else done++;
    }
   } finally {
    this.decidingAll = false;
@@ -4905,7 +5013,7 @@ export class ButlerView extends ItemView {
    this.renderPendingEdits();
   }
   const left = this.butler.pendingEdits.length;
-  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (alone.length ? ' Accept these one by one: ' + alone.slice(0,3).join(', ') + (alone.length > 3 ? ' and ' + (alone.length - 3) + ' more' : '') + '.' : '');
+  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (changed ? ' ' + changed + (changed === 1 ? ' was' : ' were') + ' no longer in the note.' : '') + (alone.length ? ' Accept these one by one: ' + alone.slice(0,3).join(', ') + (alone.length > 3 ? ' and ' + (alone.length - 3) + ' more' : '') + '.' : '');
   new Notice(outcome);
   this.announcer?.say(outcome);
  }
@@ -5081,8 +5189,10 @@ export class ButlerView extends ItemView {
   const missingImage=(batch:EditBatch)=>batch.images?.some(image=>!this.butler.stagedImages.has(image.path))??false;
   const missingReason='The downloaded image is gone after a restart. Decline and ask for it again.';
   if (pendingEdits.length > 1) {
-   const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-label':'All pending edits'}});
-   bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count'});
+   // Named by its own text. Obsidian shows an aria-label as a tooltip, which covered the first card.
+   const countId='owla-pending-'+randomUUID();
+   const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-labelledby':countId}});
+   bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count',attr:{id:countId}});
    const both = bar.createDiv('owla-bulk-actions');
    const acceptAll = both.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
@@ -5109,10 +5219,11 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
-   if((batch.deferred||edit.create)&&this.butler.addsActiveContent(edit))card.createEl('p',{text:edit.create?'This new note has web content or plugin code, which could load or run when you open it.':'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
+   const held=heldNote(batch,this.butler);
+   if(held)card.createEl('p',{text:held,cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
-   const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
+   const {row,accept,decline}=reviewButtons(card,batch,()=>new EditDiff(this.app,this.butler,batch).open());
    // Drawings, canvases, bases and downloaded images cannot be described to the assistant as text.
    if(diff&&!batch.images?.length)this.revisionControls(card,row,batch);
    this.summarizeEdit(card,batch,diff);
@@ -5748,7 +5859,8 @@ const settleReply=async(markdown:string)=>{
   pdfSelectionImages=await this.renderPdfSelectionImages(pdfSelectionTargets,signal);
   signal.throwIfAborted();
  }
- let context=visual.context;
+ // Not every provider tells its model the date. Here, and not in the instructions, so midnight does not end a kept session.
+ let context='\nTODAY: '+todayLine()+visual.context;
  // The active note's properties/outline/links block; counted in the routing estimate.
  let noteContextText='';
  if(captured&&!isExcalidrawPath(captured.path)&&isExcalidrawNote(captured.text)&&this.butler.visualFeatures().excalidraw&&visual.active!==captured.path){context+='\nACTIVE FILE: '+captured.path+' (Obsidian excalidraw drawing). Read it with read_excalidraw (visual=true to see it).';this.addVaultSource('Current excalidraw: '+captured.path,captured.path);}
@@ -6429,7 +6541,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  // What was typed under "Change…" returns to that field with the edit.
  if(revision)this.status.setText(signal.aborted||explained?'':message);
  else if(this.canRestoreDraft()){restoreTurn();
- this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
+ this.status.setText(signal.aborted||explained?'':'Draft restored');}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}restoreTurn();restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{if(this.butler.developerMode){try{this.butler.devJournal.save(this.butler.vaultStorage());}catch{/* Recording is best-effort. */}}{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.cancelActiveQuestionCard(false);this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;cancelReveal();clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
@@ -6848,7 +6960,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addDropdown(dropdown=>{
     const current=order(),earlier=current.slice(0,index);
     if(index>0)dropdown.addOption('none','None');
-    for(const id of this.butler.availableProviders())if(this.butler.isProviderEnabled(id)&&!earlier.includes(id))dropdown.addOption(id,PROVIDER_NAMES[id]);
+    for(const id of this.butler.availableProviders())if(this.butler.isProviderEnabled(id)&&!earlier.includes(id))dropdown.addOption(id,providerChoiceName(id));
     dropdown.setValue(current[index]??(index===0?this.butler.prefs.provider:'none'));
     dropdown.setDisabled(automatic);
     dropdown.onChange(async value=>{
@@ -6883,7 +6995,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist provider');
      control.addOption('','Not set').addOption('automatic','Automatic');
-     for(const id of this.butler.availableProviders().filter(eligible))if(this.butler.isProviderEnabled(id)||provider===id)control.addOption(id,PROVIDER_NAMES[id]);
+     for(const id of this.butler.availableProviders().filter(eligible))if(this.butler.isProviderEnabled(id)||provider===id)control.addOption(id,providerChoiceName(id));
      control.setValue(provider).onChange(async value=>{
       prefs.smartAssistProvider=value as ButlerSettings['smartAssistProvider'];
       prefs.smartAssistModel=prefs.smartAssistEffort='';
@@ -7196,6 +7308,9 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.executableSection('opencode','OpenCode executable'),
   this.usageSection('opencode','OpenCode usage limits','Limits reported by OpenCode for the plan or budgets you connected.'),
   // Hermes Agent
+  {name:'Hermes is a legacy provider',visible:this.on('hermes'),render:setting=>{
+   setting.descEl.createDiv({text:HERMES_LEGACY_WARNING,cls:'owla-setting-note',attr:{role:'note'}});
+  }},
   this.enableSection('hermes'),
   this.connectionSection('hermes','Hermes Agent connection','Hermes Agent must be installed and connected to at least one provider (run hermes setup or hermes model in your terminal). OWLA starts it on demand with your vault tools only. It keeps a filtered copy of Hermes’ .env file, which can contain API keys, in its data folder outside the vault.',()=>this.butler.prefs.hermesExecutable||findHermesExecutable(process.env.PATH??''),'Connect Hermes'),
   this.executableSection('hermes','Hermes executable'),

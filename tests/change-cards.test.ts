@@ -8,7 +8,7 @@ test('cardState maps every change-card label used by the sidebar',()=>{
   ['Proposed move · a.md','pending'],['Proposed folder','pending'],['Suggested deletion','pending'],['Proposed · Rename','pending'],
   ['Created','applied'],['Edited','applied'],['Moved or renamed','applied'],['Folder created','applied'],['Moved to Trash','applied'],['Plugin change applied','applied'],
   ['Draft declined','declined'],['Edit declined','declined'],['Move declined','declined'],['Folder declined','declined'],['Deletion declined','declined'],['Plugin change declined','declined'],['Plugin change discarded','declined'],
-  ['Edit undone','undone'],['Deletion blocked','failed'],['Edit failed','failed'],['Out of date','stale'],
+  ['Edit undone','undone'],['Deletion blocked','failed'],['Edit failed','failed'],['Out of date','stale'],['Note kept as it is','stale'],
  ];
  for(const [label,state] of cases)assert.equal(cardState(label),state,label);
 });

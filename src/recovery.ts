@@ -151,6 +151,8 @@ export function removePendingRecord(root:string):void {
  * Loads the pending edit record. Every path is checked against the vault
  * rules and the current excluded folders, so a record written before a folder
  * was excluded (or edited by hand) cannot direct an edit into that folder.
+ * Two entries may name one path: a note can be renamed to the name of a draft
+ * that waits, or of a deleted note. Refusing the record would lose both edits.
  */
 export function loadPendingEdits(root:string, excluded = ''):EditBatch[] {
  const file = join(root, 'pending-edits.json');
@@ -167,18 +169,16 @@ export function loadPendingEdits(root:string, excluded = ''):EditBatch[] {
  if (!Array.isArray(data)) throw Error('The pending edit record is invalid.');
 
  const edits:EditBatch[] = [];
- const paths = new Set<string>();
  for (const value of data as unknown[]) {
   const entry = record(value);
   const {path,before,after,reason,create} = record(entry.edit);
   const reasons:unknown[] = Array.isArray(entry.reasons) ? entry.reasons : [];
   if (typeof path !== 'string' || typeof before !== 'string' || typeof after !== 'string' ||
       typeof reason !== 'string' || !reasons.length || !reasons.every(item => typeof item === 'string') ||
-      paths.has(path) || (entry.deferred!==undefined&&entry.deferred!==true) || (create!==undefined&&(create!==true||before!==''))) {
+      (entry.deferred!==undefined&&entry.deferred!==true) || (create!==undefined&&(create!==true||before!==''))) {
    throw Error('The pending edit record is invalid.');
   }
   if (!allowedEditablePath(path, excluded)) throw Error('A pending edit path is no longer allowed: ' + path);
-  paths.add(path);
   // Staged images are kept by path only; their downloaded bytes are not saved, so
   // accepting such an edit after a reload reports that the image must be fetched again.
   const images=entry.deferred===true&&Array.isArray(entry.images)?entry.images.map(record).filter(image=>typeof image.path==='string'&&typeof image.source==='string').map(image=>({path:image.path as string,source:image.source as string})):[];
