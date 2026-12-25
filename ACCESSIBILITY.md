@@ -4,7 +4,7 @@ OWLA Butler aims to be usable by everyone who uses Obsidian, including people wh
 
 ## Supported environments
 
-- Desktop Obsidian 1.14.5 or newer on macOS or Windows. Linux and mobile are not supported yet.
+- Desktop Obsidian 1.14.5 or newer on macOS, Windows or Linux. Mobile is not supported.
 - OWLA uses Obsidian's own theme variables for colours and spacing, so it follows the light, dark and community theme you have chosen.
 
 ## What is in place

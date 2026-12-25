@@ -30,6 +30,7 @@ The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG
 - **Undo after a restart:** accepted edits keep their **Undo** button when you reopen the chat later, and `/undo` offers the newest one. OWLA asks first if the note changed since.
 - **Undo for moves:** accepted note and folder moves have an **Undo move** button, and `/undo` covers them.
 - **Chat titles** from Smart Assist are kept only when they match what the chat is about; otherwise the chat keeps its first message as its title.
+- **Linux:** OWLA now supports desktop Obsidian on Linux. Siri AI and the features that use Apple's on-device model still need a Mac.
 - **Keyboard and screen readers:** the focus stays in the chat while you review edits, a finished reply is read once instead of word by word, and diffs mark changes with more than colour.
 - **Security:** showing a reply no longer contacts any website. Before, HTML or a diagram image in a reply could load from the web, and on Obsidian 1.16 a web page could stay open in the chat. The assistant can also no longer open just any web address: Codex opens pages known to OpenAI's search index, Gemini pages whose address you wrote, and the other providers only search.
 - **Fixes:** OpenCode connects reliably right after it starts, and Hermes keeps its note tools after a reconnect. Automatic mode retries on another model when a provider fails after it has started answering. "Reply started after N s" counts from the moment you send. Starting Hermes from OWLA no longer rewrites your own `hermes` launchers.
