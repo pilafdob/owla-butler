@@ -1,10 +1,12 @@
 # Instagram captions
 
+**Don't post these images as they are.** They show 3.8.1, leave out Gemini and
+need new 5.0 screenshots and a new background. Check the captions again then.
+
 All images are built from the real screenshots and demo GIF in `assets/` by
 `node scripts/site-assets.mjs`. Every caption below matches the README; keep
 it that way if you edit them. Put the site link (https://pilafdob.github.io/owla-butler/)
-in the bio, since Instagram captions don't make links clickable. The link
-works only once GitHub Pages is switched on.
+in the bio, since Instagram captions don't make links clickable.
 
 ## post-1-review-every-edit.png
 
@@ -36,7 +38,7 @@ OWLA Butler, a free Obsidian plugin. Link in bio.
 
 Sticker text: "AI that asks before it writes". Add a link sticker to https://pilafdob.github.io/owla-butler/.
 
-## reel-demo.mp4 (23 s, no sound)
+## reel-demo.mp4 (20 s, no sound)
 
 Ask for an edit, see it highlighted in your note, press Accept. That's the whole loop. OWLA Butler is a free AI assistant sidebar for Obsidian on macOS and Windows, running on Codex, OpenCode, Claude Code or Hermes Agent.
 
@@ -51,4 +53,4 @@ Pick up to about ten per post:
 ## Notes
 
 - OWLA Butler is independent and not affiliated with Obsidian, OpenAI, Anthropic, OpenCode or the makers of Hermes Agent. Don't use their logos.
-- Don't claim offline use, mobile, Linux or speed figures; none of them are supported or measured.
+- Don't claim offline use, mobile or Linux; none of them are supported. Quote a speed figure only with its test conditions, as on the site.
