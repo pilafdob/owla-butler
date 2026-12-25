@@ -6,6 +6,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 
 ### Since 5.0.0-dev.6
 
+- **Clearer wording about edits and Automatic mode.** The README, site, privacy notice and settings now say that an ordinary edit is written into the note provisionally before you accept it, and that Automatic mode can send a message to a second provider when the first model fails or gives a thin answer. Nothing in how OWLA works changed.
 - **Security: web pages the assistant opens.** With web search on, Codex opens a page only when OpenAI's search index knows its address, Gemini only when you wrote the address in the chat, and Hermes gets web search without its page reader. Claude Code and OpenCode only ever had web search. **Visible change:** a very new or unlisted page may not open in Codex, Hermes answers from search results alone, and Gemini may ask you to paste an address.
 - **Hidden text on edit cards:** a card says when an edit adds a comment, HTML that hides its text, or invisible characters, none of which the note itself shows. **Accept all** leaves these edits for you to accept one by one. The line appears even when the risky edit warning is off.
 - **Images with their address on another line** (`![a][b]`) and maths that sets a web background now also wait for Accept.
