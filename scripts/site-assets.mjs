@@ -68,7 +68,7 @@ const story = `<!doctype html><html><head><meta charset="utf-8"><style>${base}
   .meta .pill{font-size:34px;margin-bottom:26px}
 </style></head><body><div class="bg"></div><div class="in">
   <div class="brand" style="font-size:44px"><span class="mark" style="width:92px;height:92px">${bird(56, '#6d4ed8')}</span>OWLA Butler</div>
-  <h1>An AI assistant that asks before it writes.</h1>
+  <h1>An AI assistant that lets you decline every edit.</h1>
   <p class="sub">For Obsidian. Runs on Codex, OpenCode, Claude Code or Hermes Agent.</p>
   <img class="shot" src="${asset('screenshots/02-review.png')}">
   <div class="meta"><div class="pill">${SITE}</div><div>Free · MIT · macOS and Windows</div></div>
