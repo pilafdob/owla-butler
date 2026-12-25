@@ -14,20 +14,21 @@
 - **Real programs, no account, outside Obsidian:** Codex 0.180.0, Claude Code 2.1.358, Antigravity 1.6.4 and OpenCode 2.6.7 were found and started. The first three asked for a sign-in. OpenCode connected and listed 10 models, but its free models refused the one test message because their shared limit was reached.
 - **Not verified:** a real answer or a signed-in account on Linux, a real Hermes, Obsidian as Flatpak, Snap or AppImage, ARM, Wayland, other distributions.
 
-## 5.0 RC — macOS `npm test` for 5.0.0-dev.5, dev.6 and dev.7 (2026-12-23 to 2026-12-25, macOS 27.4)
+## 5.0 RC — macOS `npm test` for 5.0.0-dev.5 to dev.8 (2026-12-23 to 2026-12-25, macOS 27.4)
 
 | Build | Commit (`Developer-Prerelease`) | 5.0.0-RC | Tests | Pass | Fail | Skipped | Todo |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 5.0.0-dev.5 | `63635dc` | `a61b45e` | 1,541 | 1,535 | 0 | 6 | 0 |
 | 5.0.0-dev.6 | `d662ad0` | `41d1828` | 1,639 | 1,632 | 0 | 7 | 0 |
 | 5.0.0-dev.7 | `8b55f94` | `855f4c8` | 1,725 | 1,716 | 0 | 8 | 1 |
+| 5.0.0-dev.8 | `4016bf6` | `04dcdf4` | 1,778 | 1,769 | 0 | 8 | 1 |
 
 - **Tree:** these are the developer builds: 5.0.0-RC plus the developer-only features. The dev.6 run used an earlier commit with the same git tree as the tagged one. 5.0.0-RC itself was not run separately on this Mac.
-- **Setup:** Node 24.15.0, normal user, not root, in a temporary worktree. For dev.7, `npm ci`, `build`, `check`, `lint` (0 errors, 6 warnings), `guard:test` and `check:release` also pass.
-- **Skipped for dev.7:** seven Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery, access rights of the Hermes key copy) and one that needs a Mac without `/usr/bin/fm`.
+- **Setup:** Node 24.15.0, normal user, not root, in a temporary worktree. For dev.7 and dev.8, `npm ci`, `build`, `check`, `lint` (0 errors), `guard:test` and `check:release` also pass.
+- **Skipped for dev.7 and dev.8:** seven Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery, access rights of the Hermes key copy) and one that needs a Mac without `/usr/bin/fm`.
 - **Todo:** "Undo restores Windows line breaks when the edit left none" is a known limit and still fails.
 - **Live on macOS, one try each:** in a separate Obsidian 1.16.2 with a disposable vault, **Change…** on a waiting edit and Decline worked with real Codex in dev.6. A Codex web question with the code of PR #97, run outside Obsidian, was answered with two sources.
-- **Not verified here:** no other live check of these builds in Obsidian on macOS, none of the changes in dev.7 in a running Obsidian on macOS, and no Windows run of these trees by hand.
+- **Not verified here:** the changes in dev.8 in a running Obsidian on macOS, and any Windows run of these trees by hand. dev.7 had a separate live check in Obsidian on macOS on 2026-12-25; its results are not in this section.
 
 ## 5.0 RC — macOS live check of /upkeep, the question card and the highlight rule (2026-12-22, macOS 27.4)
 

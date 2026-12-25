@@ -23,6 +23,12 @@ What a cloud session cannot verify, and so must never report as tested:
   - Windows npm-shim resolution (multi-line Claude prompts, `node.cmd` lookup), `SystemRoot` trust, Windows launcher discovery and `PATH` probing.
 - The unreadable-journal recovery test in `tests/audit-win-failure-recovery.test.ts` when the session runs as root (root ignores permission bits). It runs in CI and as a normal user.
 
-## Before any release
+## Before a dev prerelease
 
-Before a new release is tagged or published, the full test suite and the checks above must be run locally on macOS and on Windows: `npm test` on each host (so the platform-gated tests actually execute, as a non-root user), plus the live checks in a disposable test vault listed in CONTRIBUTING.md, TESTING.md (including "Windows release checks still required") and COMMUNITY-RELEASE.md. Record the results in TESTING.md. Linux needs a run in the real app as well, with the simulator; a cloud session can do that one. A cloud or Linux run alone is never sufficient for a release.
+Dev prereleases (`<version>-dev.<n>`) can be tested and published from Linux, including a cloud session. No Mac, PC or live test is needed: the `Publish dev build` workflow on `Developer-Prerelease` runs the tests on Linux, macOS and Windows and publishes only when they pass. The changelog entry must say what nobody tried in a running Obsidian. See CONTRIBUTING.md on `Developer-Prerelease`.
+
+## Before a stable release
+
+A stable release needs a **live test in a running Obsidian on every supported platform**, with the exact files that are published, recorded in `live-tests/<version>.json` (see `live-tests/README.md`). The release workflow stops without that record. Never fill it in for something that was not done, and never get around the check, for example by creating the release by hand.
+
+The full test suite and the checks above must also be run locally on macOS and on Windows: `npm test` on each host (so the platform-gated tests actually execute, as a non-root user), plus the live checks in a disposable test vault listed in CONTRIBUTING.md, TESTING.md (including "Windows release checks still required") and COMMUNITY-RELEASE.md. Record the results in TESTING.md. Linux needs its own live test in the real app as well. A simulator run is worth doing there, but it does not count as the record's real provider. A cloud or Linux run alone is never sufficient for a stable release.
