@@ -12,8 +12,6 @@ import {createInterface} from 'node:readline';
 const mode=process.argv[2];
 if(process.argv.includes('--version')){process.stdout.write('2.1.322 (Claude Code)\\n');process.exit(0);}
 if(process.argv.includes('auth')){
- if(mode==='signed-out'){process.stdout.write('{\\n  "loggedIn": false,\\n  "authMethod": "none"\\n}\\n');process.exit(1);}
- if(mode==='broken-auth'){process.stderr.write('claude boom');process.exit(1);}
  if(mode==='bad-auth'){process.stdout.write('this is not json\\n');process.exit(0);}
  process.stdout.write(JSON.stringify({loggedIn:true,authMethod:'claude.ai'})+'\\n');process.exit(0);
 }
@@ -58,14 +56,6 @@ test('an unreadable auth status fails with an actionable message, not a raw Synt
   const bridge=new ClaudeBridge();
   await assert.rejects(bridge.connect(wrapper,folder),/unreadable sign-in status/);
  }finally{cleanup();}
-});
-
-test('a signed-out Claude Code asks to sign in, although its status command exits with 1',{timeout:20000},async()=>{
- if(process.platform==='win32')return;
- for(const [mode,message] of [['signed-out',/Sign in to Claude Code first/],['broken-auth',/unreadable sign-in status/]] as const){
-  const {folder,wrapper,cleanup}=setup(mode);
-  try{await assert.rejects(new ClaudeBridge().connect(wrapper,folder),message);}finally{cleanup();}
- }
 });
 
 test('a handshake death surfaces the stderr cause',{timeout:20000},async()=>{

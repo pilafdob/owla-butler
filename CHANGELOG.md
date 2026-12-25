@@ -17,8 +17,6 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
 - **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
 - **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
-- **Signed out of Claude Code:** OWLA now says that you need to sign in. Before, it said that the sign-in status was unreadable.
-- **OpenCode and Codex are found in more places:** in `~/.opencode/bin`, where OpenCode's install script puts it, and in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, where OpenAI's Windows script puts Codex. Before, you could have to choose the file in settings.
 - **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
 - **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
 - **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
