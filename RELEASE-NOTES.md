@@ -4,6 +4,8 @@
 
 The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG.md.
 
+**Warning for Hermes Agent users:** Hermes is now a legacy provider. After 5.0, OWLA's connection to it gets no more updates, not even security fixes. It keeps working for now, but security holes found later will stay open. Consider switching to another provider, then disconnect Hermes in its tab so that OWLA deletes its copy of your Hermes keys.
+
 - **A new sidebar:** an empty chat shows the OWLA bird, your three most recent chats and **All chats**. **+** starts a new chat, opens chat history and attaches files, notes, folders and selections. The sidebar keeps OWLA at least 320 px wide so the chat never gets cramped.
 - **Chat history:** chats save themselves, including links to the notes and images you attached and a read-only copy of every edit card, so you can reopen a chat and continue it. OWLA keeps up to 500 chats. Attachments are links to the originals, not copies. The history panel lets you search, rename and delete chats, and Smart Assist gives new chats a short title. **Delete chats after** (off by default) removes chats whose last message is older than the days you choose.
 - **Mentions:** type `@` to attach a note or folder without leaving your draft. Names with spaces work.

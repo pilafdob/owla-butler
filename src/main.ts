@@ -15,7 +15,7 @@ import {HermesBridge,clearHermesCredentialCopies,findHermesExecutable} from './h
 import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
-import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
+import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,HERMES_LEGACY_WARNING,providerChoiceName,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
 import {codexExhaustion,codexModelExhaustion,modelLimitFull,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,modelPieces,summarizeAll,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
@@ -6735,7 +6735,7 @@ class ButlerSettingsTab extends PluginSettingTab {
    setting.addDropdown(dropdown=>{
     const current=order(),earlier=current.slice(0,index);
     if(index>0)dropdown.addOption('none','None');
-    for(const id of this.butler.availableProviders())if(this.butler.isProviderEnabled(id)&&!earlier.includes(id))dropdown.addOption(id,PROVIDER_NAMES[id]);
+    for(const id of this.butler.availableProviders())if(this.butler.isProviderEnabled(id)&&!earlier.includes(id))dropdown.addOption(id,providerChoiceName(id));
     dropdown.setValue(current[index]??(index===0?this.butler.prefs.provider:'none'));
     dropdown.setDisabled(automatic);
     dropdown.onChange(async value=>{
@@ -6770,7 +6770,7 @@ class ButlerSettingsTab extends PluginSettingTab {
     setting.addDropdown(control=>{
      control.selectEl.setAttr('aria-label','Smart Assist provider');
      control.addOption('','Not set').addOption('automatic','Automatic');
-     for(const id of this.butler.availableProviders().filter(eligible))if(this.butler.isProviderEnabled(id)||provider===id)control.addOption(id,PROVIDER_NAMES[id]);
+     for(const id of this.butler.availableProviders().filter(eligible))if(this.butler.isProviderEnabled(id)||provider===id)control.addOption(id,providerChoiceName(id));
      control.setValue(provider).onChange(async value=>{
       prefs.smartAssistProvider=value as ButlerSettings['smartAssistProvider'];
       prefs.smartAssistModel=prefs.smartAssistEffort='';
@@ -7044,6 +7044,9 @@ class ButlerSettingsTab extends PluginSettingTab {
   this.executableSection('opencode','OpenCode executable'),
   this.usageSection('opencode','OpenCode usage limits','Limits reported by OpenCode for the plan or budgets you connected.'),
   // Hermes Agent
+  {name:'Hermes is a legacy provider',visible:this.on('hermes'),render:setting=>{
+   setting.descEl.createDiv({text:HERMES_LEGACY_WARNING,cls:'owla-setting-note',attr:{role:'note'}});
+  }},
   this.enableSection('hermes'),
   this.connectionSection('hermes','Hermes Agent connection','Hermes Agent must be installed and connected to at least one provider (run hermes setup or hermes model in your terminal). OWLA starts it on demand with your vault tools only. It keeps a filtered copy of Hermes’ .env file, which can contain API keys, in its data folder outside the vault.',()=>this.butler.prefs.hermesExecutable||findHermesExecutable(process.env.PATH??''),'Connect Hermes'),
   this.executableSection('hermes','Hermes executable'),
