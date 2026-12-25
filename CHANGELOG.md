@@ -19,6 +19,7 @@ A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA 
 - **One used-up Codex model** no longer takes all of Codex out of use. When a model has its own limit, as GPT-5.3-Codex-Spark does, Automatic mode leaves out only that model.
 - **After Stop with Gemini or Hermes,** the next reply starts once the stopped one has ended, so a late tool call cannot act in the wrong reply. If it has not ended 10 seconds after Stop, OWLA restarts the provider's process.
 - **Renaming a note while an image for it downloads** no longer makes that edit fail.
+- **While changes wait for your decision,** Enter no longer runs a command from a list that was still open in the message box, and **Accept all** stays off when every edit left needs its own Accept.
 - **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
 - **Signed out of Claude Code:** OWLA now says that you need to sign in. Before, it said that the sign-in status was unreadable.
 - **OpenCode and Codex are found in more places:** in `~/.opencode/bin`, where OpenCode's install script puts it, and in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, where OpenAI's Windows script puts Codex. Before, you could have to choose the file in settings.
