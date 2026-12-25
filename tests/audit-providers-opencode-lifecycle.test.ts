@@ -5,6 +5,10 @@ import {mkdtempSync,mkdirSync,writeFileSync,chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {OpencodeBridge} from '../src/opencode';
+import {stopServers} from '../src/cli';
+import {OPENCODE_PLUGIN_SOURCE} from '../src/opencode-plugin';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import type {ToolSpec} from '../src/provider';
 import {removeTempFolder} from './helpers/remove-temp';
 
@@ -242,4 +246,31 @@ test('disconnect during the resident server probe cannot restart OpenCode',async
   assert.equal(bridge.running,false);
   assert.equal(bridge.status,'Disconnected');
  });
+});
+
+test('quitting Obsidian stops the server',async()=>{
+ await withBridge({},async(bridge,executable,workdir)=>{
+  await bridge.connect(executable,workdir,false,[READ_NOTE]);
+  const child=(bridge as unknown as {child:import('node:child_process').ChildProcess}).child;
+  await stopServers();
+  assert.ok(child.exitCode!==null||child.signalCode!==null);
+ });
+});
+
+test('the plugin ends the server when the Obsidian process that started it is gone',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-owner-'));
+ const idle=()=>spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
+ try{
+  // The shipped source, with a stub for the OpenCode import and a shorter interval.
+  const file=join(root,'plugin.mjs');
+  writeFileSync(file,OPENCODE_PLUGIN_SOURCE.replace('import { Plugin } from "@opencode/plugin"','const Plugin={define:value=>value}').replace('}, 5000)','}, 50)')+'\nsetInterval(()=>{},1000);console.log("ready");');
+  const owner=idle();
+  const server=spawn(process.execPath,[file],{env:{...process.env,OWLA_OWNER_PID:String(owner.pid)},stdio:['ignore','pipe','ignore']});
+  const ended=once(server,'exit');
+  await once(server.stdout,'data');
+  await sleep(300);
+  assert.equal(server.exitCode,null,'the server runs while its owner does');
+  owner.kill('SIGKILL');
+  assert.equal((await ended)[0],0);
+ }finally{await removeTempFolder(root);}
 });

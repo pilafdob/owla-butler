@@ -13,7 +13,7 @@ export function cardState(label:string):CardState{
  if(/awaiting|proposed|suggested|review to create/i.test(label))return 'pending';
  if(/undone/i.test(label))return 'undone';
  if(/declined|discarded/i.test(label))return 'declined';
- if(/out of date|changed since/i.test(label))return 'stale';
+ if(/out of date|changed since|kept as it is/i.test(label))return 'stale';
  if(/blocked|failed|could not/i.test(label))return 'failed';
  return 'applied';
 }

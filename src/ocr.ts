@@ -60,13 +60,17 @@ function exec(file:string,args:string[],timeout:number):Promise<string>{
 }
 
 /**
- * The cached OCR binary, compiled on first use. Returns null when OCR is
+ * The cached OCR binary, compiled on first use. Compiling it and starting it for
+ * the first time is slow, so callers pass a folder that all vaults share. Returns null when OCR is
  * unavailable or compilation fails; the caller then skips OCR text.
  */
-export function ensureOcrBinary(storageDir:string,platform=process.platform):Promise<string|null>{
+export function ensureOcrBinary(storageDir:string,platform=process.platform,previousDir=''):Promise<string|null>{
  if(!ocrSupported(platform))return Promise.resolve(null);
  const binary=join(storageDir,'ocr','owla-ocr-'+OCR_VERSION);
  if(existsSync(binary))return Promise.resolve(binary);
+ // Builds up to 5.0.0-dev.7 kept one helper per vault; it still works.
+ const previous=previousDir&&join(previousDir,'ocr','owla-ocr-'+OCR_VERSION);
+ if(previous&&existsSync(previous))return Promise.resolve(previous);
  // One build per binary path: parallel visual reads share it, and a failed
  // build is not retried (and its timeout not paid again) until Obsidian reloads.
  let build=ocrBuilds.get(binary);
@@ -146,12 +150,12 @@ export function formatOcrLines(raw:unknown[]):string|null{
 
 /**
  * OCR a PNG data URL (as the Canvas/Excalidraw renderers return). Writes a
- * temporary file, runs the cached binary and removes the file again. Returns
+ * temporary file in the vault's own storage, runs the cached binary and removes the file again. Returns
  * the recognized text, or null when OCR is unavailable or finds nothing.
  */
-export async function ocrImageDataUrl(dataUrl:string,storageDir:string,langs='en-US,de-DE',platform=process.platform):Promise<string|null>{
+export async function ocrImageDataUrl(dataUrl:string,storageDir:string,langs='en-US,de-DE',platform=process.platform,helperDir=storageDir):Promise<string|null>{
  if(!dataUrl.startsWith('data:image/'))return null;
- const binary=await ensureOcrBinary(storageDir,platform);
+ const binary=await ensureOcrBinary(helperDir,platform,storageDir);
  if(!binary)return null;
  const base64=dataUrl.slice(dataUrl.indexOf(',')+1);
  let temp='';
