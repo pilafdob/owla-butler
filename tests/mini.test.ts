@@ -87,6 +87,9 @@ class El{
  empty(){this.children=[];}
  remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);}
  setText(text:string){this.text=text;}
+ addClass(){}
+ click(){this.onclick();}
+ getBoundingClientRect(){return {top:0};}
  setCssProps(){}
  toggleClass(_:string,on:boolean){this.motion=on;}
  removeClass(){this.motion=false;}
@@ -540,4 +543,33 @@ test('a window opened with the mouse leaves the focus in the note, and the comma
  assert.equal(doc.activeElement,body);
  [...plugin.minis][0].focus();
  assert.equal(doc.activeElement,body.find('owla-mini'));
+});
+test('View diff decides through the card, and only on the text it shows',async()=>{
+ const {obsidian}=await loadMain(),{plugin,body,run,note}=await fixture();
+ let modal:any;
+ obsidian.Modal.prototype.open=function(){modal=this;this.modalEl=new El();this.contentEl=new El();this.setTitle=()=>{};this.closed=false;this.onOpen();};
+ obsidian.Modal.prototype.close=function(){this.closed=true;this.onClose();};
+ run();
+ await tick();
+ const card=body.find('owla-mini')!,before=note();
+ card.find('View diff')!.onclick();
+ const [batch]=plugin.pendingEdits.length?plugin.pendingEdits:[modal.batch];
+ const shown=batch.edit;
+ batch.edit={...shown,after:shown.after+' more'};
+ modal.contentEl.find('Accept').onclick();
+ assert.equal(modal.closed,false,'a changed edit is shown again instead of accepted');
+ await tick();
+ assert.equal(note(),before);
+ batch.edit=shown;
+ card.find('View diff')!.onclick();
+ card.find('Accept')!.disabled=true;
+ modal.contentEl.find('Accept').onclick();
+ await tick();
+ assert.equal(note(),before,'a card that cannot be accepted cannot be accepted from View diff');
+ card.find('Accept')!.disabled=false;
+ card.find('View diff')!.onclick();
+ modal.contentEl.find('Accept').onclick();
+ await tick();
+ assert.equal(modal.closed,true);
+ assert.equal(note(),shown.after);
 });

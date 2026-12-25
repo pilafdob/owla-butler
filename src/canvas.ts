@@ -132,6 +132,8 @@ export function applyCanvasOperations(data:CanvasData,operations:unknown,random:
  const next:CanvasData=structuredClone(data);
  const taken=new Set([...next.nodes.map(node=>node.id),...next.edges.map(edge=>edge.id)]);
  const protectedKeys=new Set(['id']);
+ /** null removes a field. Only the fields named here: one that already holds null, written by another plugin, stays. */
+ const update=(item:CanvasNode|CanvasEdge,changes:Record<string,unknown>)=>{for(const [key,value] of Object.entries(changes))if(value===null)delete item[key];else item[key]=value;};
  for(const [index,raw] of (operations as unknown[]).entries()){
   const operation=record(raw),at='operation '+(index+1);
   const changes=(value:unknown)=>{const object=record(value);for(const key of Object.keys(object))if(protectedKeys.has(key))throw Error(at+': the id cannot be changed.');return object;};
@@ -146,8 +148,7 @@ export function applyCanvasOperations(data:CanvasData,operations:unknown,random:
   }else if(operation.op==='update_node'){
    const node=next.nodes.find(item=>item.id===operation.id);
    if(!node)throw Error(at+': no node '+JSON.stringify(operation.id)+'.');
-   Object.assign(node,changes(operation.changes));
-   for(const [key,value] of Object.entries(node))if(value===null)delete node[key];
+   update(node,changes(operation.changes));
   }else if(operation.op==='remove_node'){
    if(!next.nodes.some(item=>item.id===operation.id))throw Error(at+': no node '+JSON.stringify(operation.id)+'.');
    next.nodes=next.nodes.filter(item=>item.id!==operation.id);
@@ -162,8 +163,7 @@ export function applyCanvasOperations(data:CanvasData,operations:unknown,random:
   }else if(operation.op==='update_edge'){
    const edge=next.edges.find(item=>item.id===operation.id);
    if(!edge)throw Error(at+': no edge '+JSON.stringify(operation.id)+'.');
-   Object.assign(edge,changes(operation.changes));
-   for(const [key,value] of Object.entries(edge))if(value===null)delete edge[key];
+   update(edge,changes(operation.changes));
   }else if(operation.op==='remove_edge'){
    if(!next.edges.some(item=>item.id===operation.id))throw Error(at+': no edge '+JSON.stringify(operation.id)+'.');
    next.edges=next.edges.filter(item=>item.id!==operation.id);

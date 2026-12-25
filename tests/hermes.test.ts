@@ -6,7 +6,7 @@ import {existsSync,linkSync,lstatSync,mkdtempSync,mkdirSync,readFileSync,readlin
 import {UNSAFE_EXECUTION_ENV} from '../src/cli';
 import type {ToolOutput,ToolSpec} from '../src/provider';
 import {canonicalModelKey,sameModelRoute,type AutoEntry} from '../src/auto-route';
-import {PROVIDER_IDS,toolName} from '../src/provider';
+import {HERMES_LEGACY_WARNING,PROVIDER_IDS,providerChoiceName,toolName} from '../src/provider';
 import {migrateSettings} from '../src/core';
 import type {ProviderModel} from '../src/provider';
 
@@ -793,4 +793,9 @@ test('Hermes times out ordinary tools at five minutes but leaves a question open
  assert.equal(signals.get('ask_user_questions')?.aborted,false);
  answer();
  assert.equal((await question).result.isError,false);
+});
+
+test('Hermes is offered as legacy, with a warning that names the missing security fixes',()=>{
+ for(const id of PROVIDER_IDS)assert.equal(providerChoiceName(id).endsWith(' (legacy)'),id==='hermes',id);
+ assert.match(HERMES_LEGACY_WARNING,/not even security fixes/);
 });
