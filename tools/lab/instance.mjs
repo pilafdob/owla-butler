@@ -1,17 +1,21 @@
 // Builds OWLA, and starts and stops a real Obsidian for it in a throwaway vault.
-// Everything lives under one folder: OWLA_LAB_DIR, else /opt/owla-lab where the cloud environment made it, else <tmp>/owla-lab.
+// Everything lives under one folder: OWLA_LAB_DIR, else /opt/owla-lab where the cloud environment made it, else
+// ~/.owla-lab/data in WSL, else <tmp>/owla-lab.
 // The lab only ever opens vaults it made there itself.
 import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {accessSync, chmodSync, closeSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {homedir, release as kernel, tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {writePassThrough} from './pass-through.mjs';
 import {writeVault} from './vault.mjs';
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-export const LAB = process.env.OWLA_LAB_DIR || (existsSync('/opt/owla-lab') ? '/opt/owla-lab' : join(tmpdir(), 'owla-lab'));
+export const LAB = process.env.OWLA_LAB_DIR || (existsSync('/opt/owla-lab') ? '/opt/owla-lab' : /microsoft/i.test(kernel()) ? join(homedir(), '.owla-lab/data') : join(tmpdir(), 'owla-lab'));
+/** Windows Subsystem for Linux. Its /tmp can be emptied at a restart, so the lab lives in the home folder there. */
+export const WSL = /microsoft/i.test(kernel());
 const PROVIDERS = ['codex', 'claude', 'agy', 'opencode', 'hermes'];
 const PLUGIN = ['main.js', 'manifest.json', 'styles.css'];
 const root = process.getuid?.() === 0;
@@ -34,7 +38,7 @@ export function own(path) {
 export function paths(name) {
   if (!/^[a-z0-9-]+$/.test(name)) throw Error('Use lower-case letters, digits and dashes for a lab name: ' + name);
   const dir = join(LAB, 'run', name);
-  return {name, dir, home: join(dir, 'home'), vault: join(dir, 'vault'), sim: join(dir, 'sim'), bin: join(dir, 'bin'),
+  return {name, dir, home: join(dir, 'home'), storage: join(dir, 'storage'), vault: join(dir, 'vault'), sim: join(dir, 'sim'), bin: join(dir, 'bin'),
     before: join(dir, 'vault-before'), shots: join(dir, 'shots'), log: join(dir, 'obsidian.log'), state: join(dir, 'state.json'),
     profile: join(dir, 'home/.config/obsidian'), plugin: join(dir, 'vault/.obsidian/plugins/owla-butler')};
 }
@@ -46,7 +50,8 @@ export function build(ref = '') {
   let source = REPO, commit = '';
   if (ref) {
     const find = name => execFileSync('git', ['rev-parse', '--verify', name + '^{commit}'], {cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim();
-    try { commit = find(ref); } catch {
+    const known = [ref, 'windows/' + ref, 'origin/' + ref].find(name => { try { return find(name); } catch { return ''; } });
+    if (known) commit = find(known); else {
       // Cloud checkouts do not have every tag and branch.
       try { execFileSync('git', ['fetch', '--quiet', 'origin', ref], {cwd: REPO, stdio: 'ignore'}); commit = find('FETCH_HEAD'); } catch { throw Error('Git knows no commit, tag or branch called ' + ref); }
     }
@@ -88,7 +93,7 @@ export function obsidianVersion() {
 
 /** Fetches the three files of a published OWLA release, by default the newest developer prerelease. */
 export function release(tag = '') {
-  const tags = tag ? [tag] : execFileSync('git', ['ls-remote', '--tags', '--refs', 'origin', '*-dev*'], {cwd: REPO, encoding: 'utf8'}).split('\n').map(line => line.split('refs/tags/')[1]).filter(Boolean)
+  const tags = tag ? [tag] : execFileSync('git', ['ls-remote', '--tags', '--refs', 'https://github.com/pilafdob/owla-butler', '*-dev*'], {cwd: REPO, encoding: 'utf8'}).split('\n').map(line => line.split('refs/tags/')[1]).filter(Boolean)
     .sort((a, b) => b.localeCompare(a, 'en', {numeric: true}));
   // A tag exists a while before its files are published, so the one before it is the fallback.
   for (const one of tags.slice(0, 2)) {
@@ -132,12 +137,19 @@ export function installPlugin(name, from) {
   own(at.plugin);
 }
 
-/** Makes a fresh vault, profile and set of provider commands. Replaces an earlier lab of the same name. */
-export async function create(name, {from, providers = process.env.OWLA_LAB_PROVIDERS || join(REPO, 'tools/simulator/bin'), vault = writeVault} = {}) {
-  if (!existsSync(providers)) throw Error('There are no stand-in providers in ' + providers);
+/**
+ * Makes a fresh vault, profile and set of provider commands. Replaces an earlier lab of the same name.
+ * `mode` says which programs OWLA talks to, and stays in the lab's state and in every report:
+ *  - `stand-ins`: tools/simulator.
+ *  - `live`: the real programs in this Linux, with the person's own home folder and sign-ins.
+ *  - `pass-through`: Codex and Claude Code of the Windows around this WSL. For debugging only.
+ */
+export async function create(name, {from, mode = 'stand-ins', providers = process.env.OWLA_LAB_PROVIDERS || join(REPO, 'tools/simulator/bin'), vault = writeVault} = {}) {
+  if (mode !== 'stand-ins' && root) throw Error('The real programs need a normal user and not root, because the sign-ins belong to that user.');
+  if (mode === 'stand-ins' && !existsSync(providers)) throw Error('There are no stand-in providers in ' + providers);
   await remove(name);
   const at = paths(name);
-  for (const dir of [at.vault, at.sim, at.bin, at.shots, at.profile, at.plugin]) mkdirSync(dir, {recursive: true});
+  for (const dir of [at.vault, at.storage, at.sim, at.bin, at.shots, at.profile, at.plugin]) mkdirSync(dir, {recursive: true});
   vault(at.vault);
   cpSync(at.vault, at.before, {recursive: true, preserveTimestamps: true});
   const config = join(at.vault, '.obsidian');
@@ -147,7 +159,8 @@ export async function create(name, {from, providers = process.env.OWLA_LAB_PROVI
   // The wrappers name the lab in the environment again, because OWLA filters what it hands to a provider,
   // and the leftover check finds every process, grandchildren included, by that name.
   // A provider without a stand-in gets a command that fails, so OWLA can never reach a real one.
-  for (const command of PROVIDERS) {
+  if (mode === 'pass-through') writePassThrough(at);
+  if (mode === 'stand-ins') for (const command of PROVIDERS) {
     const real = join(resolve(providers), command), file = join(at.bin, command);
     writeFileSync(file, '#!/bin/sh\n' + (existsSync(real)
       ? `export OWLA_LAB=${quote(name)} OWLA_SIM_DIR=${quote(at.sim)} PATH=${quote(dirname(process.execPath))}:"$PATH"\nexec ${quote(real)} "$@"\n`
@@ -155,42 +168,50 @@ export async function create(name, {from, providers = process.env.OWLA_LAB_PROVI
     chmodSync(file, 0o755);
   }
   installPlugin(name, from ?? build());
-  writeFileSync(at.state, JSON.stringify({name, plugin: from}));
+  // From its very first start OWLA keeps its own files in the lab, also when the home folder is the person's.
+  if (mode !== 'stand-ins') writeFileSync(join(at.plugin, 'data.json'), JSON.stringify({schemaVersion: 3, platforms: {linux: {storageRoot: at.storage}}}));
+  writeFileSync(at.state, JSON.stringify({name, mode, plugin: from}));
   own(at.dir);
   return at;
 }
-const quote = text => "'" + text.replaceAll("'", "'\\''") + "'";
+export const quote = text => "'" + text.replaceAll("'", "'\\''") + "'";
 
 export const alive = pid => { try { process.kill(pid, 0); return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
 
 /** Starts Obsidian on the lab's vault. Also brings it back when an idle container has lost it. */
-export async function launch(name, {version} = {}) {
+export async function launch(name, {version, window = readState(name)?.window ?? false, scale} = {}) {
   const at = paths(name), saved = readState(name);
   if (!saved) throw Error(`There is no lab called "${name}". Run: npm run lab start`);
   if (saved.pid && alive(saved.pid)) return saved;
   const use = version ?? saved.version ?? obsidianVersion(), binary = obsidian(use);
   await endDisplay(saved);
-  mkdirSync('/tmp/.X11-unix', {recursive: true});
-  if (root) chmodSync('/tmp/.X11-unix', 0o1777);
+  if (window && !process.env.DISPLAY) throw Error('There is no display for a window. Leave out --window, or in WSL check that Linux windows work: wsl --update');
+  if (!existsSync('/tmp/.X11-unix')) { mkdirSync('/tmp/.X11-unix'); chmodSync('/tmp/.X11-unix', 0o1777); }
   for (const file of readdirSync(at.profile)) if (/^Singleton|^DevToolsActivePort$/.test(file)) rmSync(join(at.profile, file), {force: true});
+  const live = saved.mode && saved.mode !== 'stand-ins';
   const env = {LANG: process.env.LANG || 'C.UTF-8', TZ: process.env.TZ || 'UTC', SHELL: '/bin/sh', TMPDIR: '/tmp',
-    PATH: '/usr/bin:/bin', HOME: at.home, XDG_CONFIG_HOME: join(at.home, '.config'),
-    OWLA_LAB: name, OWLA_SIM_DIR: at.sim};
+    PATH: '/usr/bin:/bin', OWLA_LAB: name,
+    // Real programs keep their sign-ins in the person's home folder. Obsidian's own profile is the lab's in every mode.
+    ...(live ? {HOME: homedir(), USER: process.env.USER ?? '', LOGNAME: process.env.LOGNAME ?? ''} : {HOME: at.home, XDG_CONFIG_HOME: join(at.home, '.config'), OWLA_SIM_DIR: at.sim}),
+    ...(process.env.WSL_DISTRO_NAME && live ? {WSL_DISTRO_NAME: process.env.WSL_DISTRO_NAME, WSL_INTEROP: process.env.WSL_INTEROP ?? ''} : {})};
   // The PATH is the short one that desktop apps get. Nothing else of this session, such as its sign-ins, reaches Obsidian.
   const log = openSync(at.log, 'a'), who = user() ?? {};
   // -noreset: without it the server starts over, with helper programs, whenever its last window closes.
+  // WSL mounts the folder for display sockets read-only, where Xvfb gives up unless it is told to use only its nameless socket.
+  let sockets = []; try { accessSync('/tmp/.X11-unix', constants.W_OK); } catch { sockets = ['-nolisten', 'unix']; }
   // -displayfd lets the server pick a free display, so labs can run side by side.
-  const server = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1600x1000x24', '-nolisten', 'tcp', '-noreset'], {detached: true, stdio: ['ignore', log, log, 'pipe'], env, cwd: at.dir, ...who});
-  const display = await new Promise((done, fail) => {
+  const server = window ? null : spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1600x1000x24', '-nolisten', 'tcp', ...sockets, '-noreset'], {detached: true, stdio: ['ignore', log, log, 'pipe'], env, cwd: at.dir, ...who});
+  const display = window ? process.env.DISPLAY : await new Promise((done, fail) => {
     let text = '';
     server.stdio[3].on('data', part => { text += part; if (text.includes('\n')) done(':' + text.trim()); });
-    server.on('error', () => fail(Error('Xvfb is missing. Install it with: apt-get install xvfb')));
+    server.on('error', () => fail(Error('Xvfb is missing. Install it with: sudo apt-get install xvfb')));
     server.on('exit', () => fail(Error('Xvfb did not start. See ' + at.log)));
   });
-  const child = spawn(binary, ['--no-sandbox', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--remote-debugging-port=0'], {detached: true, stdio: ['ignore', log, log], env: {...env, DISPLAY: display}, cwd: at.dir, ...who});
+  const child = spawn(binary, ['--no-sandbox', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--remote-debugging-port=0', '--user-data-dir=' + at.profile, ...(scale ? ['--force-device-scale-factor=' + scale] : [])], {detached: true, stdio: ['ignore', log, log], env: {...env, DISPLAY: display}, cwd: at.dir, ...who});
   closeSync(log);
-  server.unref(); server.stdio[3].destroy(); child.unref();
-  const state = {...saved, version: use, display, server: server.pid, pid: child.pid};
+  if (server) { server.unref(); server.stdio[3].destroy(); }
+  child.unref();
+  const state = {...saved, version: use, display, window, server: server?.pid, pid: child.pid};
   const portFile = join(at.profile, 'DevToolsActivePort');
   for (let i = 0; i < 300; i++) {
     if (!alive(child.pid)) throw Error('Obsidian ended while starting. See ' + at.log);
@@ -218,6 +239,19 @@ export function processes(name) {
   return found;
 }
 export const providerProcesses = name => processes(name).filter(entry => entry.kind === 'provider');
+
+/** Every process below Obsidian that is not Obsidian itself. Finds programs that dropped the lab's name, while Obsidian still runs. */
+export function startedPrograms(name) {
+  const parents = new Map(), stat = pid => { try { const text = readFileSync(`/proc/${pid}/stat`, 'utf8'); const rest = text.slice(text.lastIndexOf(')') + 2).split(' '); return {parent: Number(rest[1]), started: rest[19]}; } catch { return null; } };
+  for (const entry of readdirSync('/proc')) if (/^\d+$/.test(entry)) { const at = stat(entry); if (at) parents.set(Number(entry), at); }
+  const below = pid => { for (let up = parents.get(pid)?.parent, i = 0; up && i < 50; up = parents.get(up)?.parent, i++) if (up === readState(name).pid) return true; return false; };
+  return [...parents].filter(([pid]) => below(pid)).flatMap(([pid, {started}]) => {
+    try {
+      if (readlinkSync(`/proc/${pid}/exe`).includes('/opt/Obsidian/')) return [];
+      return [{pid, kind: 'provider', command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim(), runs: () => stat(pid)?.started === started && alive(pid)}];
+    } catch { return []; }
+  });
+}
 
 export async function until(check, ms, step = 50) {
   for (const end = Date.now() + ms; ;) {

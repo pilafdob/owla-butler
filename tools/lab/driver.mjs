@@ -4,12 +4,14 @@ import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {SourceMap} from 'node:module';
-import {alive, own, paths, readState, until} from './instance.mjs';
+import {LAB, alive, own, paths, readState, until} from './instance.mjs';
 
 let playwright;
 export function browser() {
   try { return playwright ??= createRequire(import.meta.url)('playwright').chromium; }
-  catch { throw Error('Playwright is missing. Cloud sessions have it; elsewhere run: npm install --global playwright, and set NODE_PATH to `npm root --global`.'); }
+  catch { /* The small package without a browser is enough for everything but the layout sheet. */ }
+  try { return playwright = createRequire(join(LAB, 'tools/x.js'))('playwright-core').chromium; }
+  catch { throw Error('Playwright is missing. Run: npm run lab doctor -- --fix'); }
 }
 export const PANE = '.workspace-leaf-content[data-type="owla-butler-chat"]';
 const OWLA = `app.plugins.plugins['owla-butler']`;
@@ -68,7 +70,7 @@ export async function connect(name) {
   pages().forEach(answer); client.contexts().forEach(context => context.on('page', answer));
   const map = mapper(state.plugin);
   const lab = {
-    name, at, page, client, pages, map,
+    name, at, mode: state.mode ?? 'stand-ins', page, client, pages, map,
     wait: sleep,
     /** Runs JavaScript in Obsidian. `owla` is the plugin and `view` its chat. */
     eval: async (code, argument) => {
@@ -90,6 +92,8 @@ export async function connect(name) {
       await lab.eval(`const file = app.vault.getAbstractFileByPath(argument); if (!file) throw Error('No such note: ' + argument); const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit); await leaf.openFile(file); app.workspace.setActiveLeaf(leaf, {focus: true}); return true;`, path);
       await lab.until('the note opens: ' + path, `app.workspace.getActiveFile()?.path === ${JSON.stringify(path)}`);
     },
+    /** The program OWLA really started, and the version it reported. */
+    program: provider => lab.eval(`(({executable, version}) => ({executable, version}))(owla[argument + 'Bridge'])`, provider),
     /** Saves a scenario for the stand-in providers and returns the text that picks it. */
     scenario: (id, steps) => { const file = join(at.sim, id + '.json'); writeFileSync(file, JSON.stringify(steps)); own(file); return `[[sim:${id}]]`; },
     /** The pretend accounts and faults of the stand-ins; see tools/simulator/README.md. */
@@ -112,11 +116,11 @@ export async function connect(name) {
     theme: async dark => { await lab.eval(`app.changeTheme(argument ? 'obsidian' : 'moonstone'); return true;`, dark); await sleep(150); },
     reload: async () => { await lab.eval(`await app.plugins.disablePlugin('owla-butler'); await app.plugins.enablePlugin('owla-butler'); return true;`); await lab.standIns(); await lab.chat(); },
     /** Points OWLA at the lab's own commands, so it never looks for a real program on this computer. */
-    standIns: () => lab.prefs(Object.fromEntries(['codex', 'claude', 'opencode', 'hermes', 'gemini'].map(id => [id + 'Executable', join(at.bin, id === 'gemini' ? 'agy' : id)]))),
+    standIns: async () => { if (state.mode === 'live') return; await lab.prefs(Object.fromEntries(['codex', 'claude', 'opencode', 'hermes', 'gemini'].map(id => [id + 'Executable', join(at.bin, id === 'gemini' ? 'agy' : id)]).filter(([, file]) => existsSync(file)))); },
     chat: async () => { await lab.command('open-chat'); await lab.composer.waitFor({state: 'visible'}); },
-    connectProvider: async (provider = 'codex') => {
+    connectProvider: async (provider = 'codex', ms = 15000) => {
       await lab.eval(`await owla.connect({explicit: true, provider: argument}); return true;`, provider);
-      await lab.until(provider + ' connects', `owla.isProviderConnected(${JSON.stringify(provider)})`, 15000);
+      await lab.until(provider + ' connects', `owla.isProviderConnected(${JSON.stringify(provider)})`, ms);
     },
     close: () => client.close(),
   };

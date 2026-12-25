@@ -11,7 +11,7 @@ The first start downloads Obsidian's Linux package (about 110 MB). Later starts 
 
 ## What a pass means
 
-The lab shows how OWLA itself behaves in Obsidian on Linux. It cannot show anything about macOS, Windows, Siri AI, text recognition in pictures, a real provider or a real sign-in.
+The lab shows how OWLA itself behaves in Obsidian on Linux. It cannot show anything about macOS, Windows, Siri AI, text recognition in pictures, a real provider or a real sign-in. The `live` command below is the exception for real providers.
 
 ## While you write code
 
@@ -64,6 +64,40 @@ test('declining an edit leaves the file as it was', async lab => {
 - For something that does not work yet, set `{knownLimit: 'why'}`. It is reported as known, and as a failure once it passes, so the note cannot go stale.
 - Console errors that a test causes on purpose go in `{errors: [/pattern/]}`.
 
+## Windows and WSL
+
+On Windows the same commands work in the normal checkout, from any terminal. They run in WSL 2, on the files as they are at that moment, including files Git does not know yet. `watch` follows the Windows files. Nothing on Windows opens a real vault, and Git's index and branches stay as they are.
+
+```bash
+npm run lab doctor -- --fix     # what is missing, and how to install it
+npm run lab start
+npm run lab test
+```
+
+It keeps its files in `%LOCALAPPDATA%\owla-lab` on Windows, where reports, pictures and records also arrive in `out`, and in `~/.owla-lab` in WSL. If WSL has no Node.js 22, the first command puts one there. Run one command at a time. `OWLA_LAB_DISTRO` picks a Linux system when there are several.
+
+### Live test with a real program
+
+```bash
+npm run lab live -- --provider codex
+```
+
+This works only in WSL, with the program installed and signed in there. In a throwaway vault it connects, asks a question, lets the provider edit a note, accepts and undoes the edit, presses Stop, reloads OWLA, and quits during a reply to see whether a program stays behind. That takes five short messages of the plan. OWLA's own files stay in the lab, but the program uses your real sign-in and its own settings. The result is a record with every version and step.
+
+- Without `--window` Obsidian runs on a virtual screen, so nothing takes the focus. `--window` shows it on the Windows desktop and can take the focus; `--scale 1.5` enlarges it.
+- `--open` starts it and leaves the rest to you.
+- `--release` tests the newest developer prerelease.
+- `--rehearse` runs the same steps with stand-ins, on any Linux.
+
+### Pass-through, for debugging only
+
+`--pass-through` lets OWLA in WSL use Codex or Claude Code that is signed in on Windows, so a fault can be looked at without a second sign-in. No sign-in is read or copied. It runs the Windows program, so **it is never a Linux live test**, and the record says so in its title. A `live` run that turns out to use a program from the Windows drive gets the same title.
+
+- Codex on Windows reads your own Codex settings, because the private folder OWLA makes for it is in WSL.
+- OpenCode is left out because its server on Windows cannot be reached from WSL by default. Gemini and Hermes are left out because OWLA could not clean up their conversations on Windows.
+
+The bridge and the pass-through were tried on Linux with stand-ins for WSL, Windows and the providers. They have not run on a Windows PC yet.
+
 ## Large vaults
 
 ```bash
@@ -74,6 +108,6 @@ Makes 5,000 notes, runs the actions that read the whole vault, and prints the lo
 
 ## Where things are
 
-Everything is in one folder: `OWLA_LAB_DIR`, else `/opt/owla-lab` if it exists, else `/tmp/owla-lab`. The cloud environment "owla-butler" fills `/opt/owla-lab` before a session starts; `owla-obsidian start` there opens the newest developer prerelease in a small test vault without this repository. `npm run lab clean` removes the lab's own vaults. The lab opens only vaults it made there, and gives Obsidian none of your environment variables or sign-ins. As root it runs Obsidian as the user `owla-lab`, because root ignores file permissions and hides faults.
+Everything is in one folder: `OWLA_LAB_DIR`, else `/opt/owla-lab` if it exists, else `~/.owla-lab/data` in WSL, else `/tmp/owla-lab`. The cloud environment "owla-butler" fills `/opt/owla-lab` before a session starts; `owla-obsidian start` there opens the newest developer prerelease in a small test vault without this repository. `npm run lab clean` removes the lab's own vaults. The lab opens only vaults it made there, and outside `live` it gives Obsidian none of your environment variables or sign-ins. As root it runs Obsidian as the user `owla-lab`, because root ignores file permissions and hides faults.
 
 `OWLA_LAB_OBSIDIAN=1.14.5` picks another Obsidian version, and `OWLA_LAB_PROVIDERS=<folder>` other stand-ins.

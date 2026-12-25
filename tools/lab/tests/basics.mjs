@@ -1,18 +1,11 @@
 import assert from 'node:assert/strict';
 import {mkdirSync, readdirSync, symlinkSync} from 'node:fs';
 import {join} from 'node:path';
-import {PANE} from '../driver.mjs';
 import {layout} from '../report.mjs';
 import {own} from '../instance.mjs';
-import {test} from '../run.mjs';
+import {test, undoEdit} from '../run.mjs';
 
 const edit = (path, oldText, newText) => [{call: 'read_note', args: {path}}, {call: 'propose_edit', args: {path, oldText, newText, reason: 'Lab test'}}, {say: 'The change is ready.'}];
-const undo = async lab => {
-  await lab.page.locator(PANE + ' [aria-label^="Undo the accepted"]').last().click();
-  const confirm = lab.page.locator('.modal button', {hasText: 'Undo'}).last();
-  await lab.wait(300);
-  if (await confirm.isVisible()) await confirm.click();
-};
 
 test('a question gets an answer', async lab => {
   await lab.open('Alpha.md');
@@ -29,7 +22,7 @@ for (const [path, from, to] of [['Alpha.md', 'The budget is 400 euros.', 'The bu
     await lab.button(/^Accept/).click();
     await lab.onDisk(path, text => text.includes(to));
     assert.equal(lab.file(path).replaceAll('\r', ''), before.replace(from, to).replaceAll('\r', ''));
-    await undo(lab);
+    await undoEdit(lab);
     await lab.onDisk(path, text => text.includes(from));
     assert.equal(lab.file(path).replaceAll('\r', ''), before.replaceAll('\r', ''));
   });

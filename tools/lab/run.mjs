@@ -5,8 +5,8 @@ import {availableParallelism} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {REPO, alive, build, create, launch, obsidian, processes, providerProcesses, readState, remove, until} from './instance.mjs';
-import {connect, plain, prepare} from './driver.mjs';
-import {bundle} from './report.mjs';
+import {PANE, connect, plain, prepare} from './driver.mjs';
+import {bundle, deliver} from './report.mjs';
 
 const all = [];
 /**
@@ -33,6 +33,13 @@ export async function quit(lab, {force = false, grace = 4000} = {}) {
   return providerProcesses(lab.name);
 }
 export const describe = list => list.map(entry => `${entry.pid} ${entry.command.slice(0, 140)}`).join('\n');
+
+export const undoEdit = async lab => {
+  await lab.page.locator(PANE + ' [aria-label^="Undo the accepted"]').last().click();
+  const confirm = lab.page.locator('.modal button', {hasText: 'Undo'}).last();
+  await lab.wait(300);
+  if (await confirm.isVisible()) await confirm.click();
+};
 
 let counter = 0;
 async function runOne(one, from) {
@@ -81,7 +88,7 @@ export async function runTests(words, {jobs = Math.max(1, Math.min(4, availableP
   const results = await pool(tasks, jobs, result => {
     if (quiet) return;
     console.log(`${verdict(result).padEnd(5)} ${result.seconds.toFixed(1).padStart(5)} s  ${result.name}${result.side ? `  (${against})` : ''}`);
-    if (verdict(result) === 'FAIL') console.log(String(result.error?.message).split('\n').slice(0, 14).map(line => '        ' + line).join('\n') + (result.report ? '\n        report: ' + result.report : ''));
+    if (verdict(result) === 'FAIL') console.log(String(result.error?.message).split('\n').slice(0, 14).map(line => '        ' + line).join('\n') + (result.report ? '\n        report: ' + deliver(result.report) : ''));
     if (verdict(result) === 'known') console.log('        ' + result.knownLimit);
     if (verdict(result) === 'FIXED') console.log('        This known limit now passes. Remove `knownLimit` from the test: ' + result.knownLimit);
   });

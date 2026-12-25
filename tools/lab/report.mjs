@@ -1,9 +1,17 @@
 // What to look at when something went wrong, gathered in one folder; and the layout check.
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
+import {basename, join} from 'node:path';
 import {LAB, processes} from './instance.mjs';
 import {PANE, browser, plain} from './driver.mjs';
+
+/** Under the bridge from Windows, copies a result to a Windows folder and returns the path there. */
+export function deliver(path) {
+  const share = process.env.OWLA_LAB_SHARE, windows = process.env.OWLA_LAB_SHARE_WINDOWS;
+  if (!share || !existsSync(path)) return path;
+  cpSync(path, join(share, 'out', basename(path)), {recursive: true});
+  return windows + '\\out\\' + basename(path);
+}
 
 export const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 export function vaultChanges(lab) {
@@ -26,7 +34,7 @@ export async function bundle(lab, title, {error, since = 0} = {}) {
   for (const [from, name] of [[join(lab.at.sim, 'log.jsonl'), 'provider-log.jsonl'], [lab.at.log, 'obsidian.log']]) if (existsSync(from)) { copyFileSync(from, join(dir, name)); files.push(name); }
   if (existsSync(lab.at.shots)) for (const name of readdirSync(lab.at.shots)) { copyFileSync(join(lab.at.shots, name), join(dir, name)); files.push(name); }
   const running = processes(lab.name).map(entry => `${entry.pid} ${entry.kind} ${entry.command.slice(0, 200)}`).join('\n');
-  writeFileSync(join(dir, 'summary.md'), `# ${title}\n\n${error ? '```\n' + plain(lab.map(error.stack ?? String(error))) + '\n```\n\n' : ''}State: \`${JSON.stringify(state)}\`\n\nNotices: ${JSON.stringify(await attempt(() => lab.notices()))}\n\nErrors:\n\n\`\`\`\n${Array.isArray(errors) ? errors.join('\n\n').slice(0, 4000) || 'none' : errors}\n\`\`\`\n\nProcesses:\n\n\`\`\`\n${running}\n\`\`\`\n\nFiles: ${files.join(', ')}\n`);
+  writeFileSync(join(dir, 'summary.md'), `# ${title}\n\n${lab.mode === 'pass-through' ? 'Pass-through to the programs on Windows: for debugging, not a Linux live test.\n\n' : ''}${error ? '```\n' + plain(lab.map(error.stack ?? String(error))) + '\n```\n\n' : ''}State: \`${JSON.stringify(state)}\`\n\nNotices: ${JSON.stringify(await attempt(() => lab.notices()))}\n\nErrors:\n\n\`\`\`\n${Array.isArray(errors) ? errors.join('\n\n').slice(0, 4000) || 'none' : errors}\n\`\`\`\n\nProcesses:\n\n\`\`\`\n${running}\n\`\`\`\n\nFiles: ${files.join(', ')}\n`);
   return dir;
 }
 
@@ -70,11 +78,17 @@ export async function layout(lab, title = 'layout') {
     }
   }
   await lab.theme(wasDark); await floor.evaluate(node => node.remove()); await lab.width(start);
-  const chrome = await browser().launch();
+  // Playwright's small package has no browser of its own. Then the pictures stay single files.
+  const chrome = await browser().launch().catch(() => null);
+  const problemsFound = [...seen].map(([text, where]) => `${text}  [${where.length === 8 ? 'every width and theme' : where.join(', ')}]`);
+  if (!chrome) {
+    for (const shot of shots) writeFileSync(join(lab.at.shots, slug(title + ' ' + shot.label) + '.png'), Buffer.from(shot.data, 'base64'));
+    return {file: lab.at.shots, problems: problemsFound};
+  }
   const sheet = await chrome.newPage({viewport: {width: 1560, height: 900}});
   await sheet.setContent(`<body style="margin:16px;background:#888;font:14px sans-serif;display:grid;grid-template-columns:repeat(4,max-content);gap:12px">${shots.map(shot => `<figure style="margin:0"><figcaption>${shot.label}</figcaption><img width="${shot.width}" src="data:image/png;base64,${shot.data}"></figure>`).join('')}</body>`);
   const file = join(lab.at.shots, slug(title) + '-sheet.png');
   await sheet.screenshot({path: file, fullPage: true});
   await chrome.close();
-  return {file, problems: [...seen].map(([text, where]) => `${text}  [${where.length === 8 ? 'every width and theme' : where.join(', ')}]`)};
+  return {file, problems: problemsFound};
 }
