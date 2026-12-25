@@ -74,6 +74,7 @@ OWLA is an independent project, unaffiliated with Obsidian, OpenAI, Google, Open
 - Chat with your open note, including unsaved text, selections and additional notes.
 - Paste screenshots and attach images, documents, whole PDFs or individual PDF pages.
 - Search allowed vault notes and the web, with source details.
+- Ask about notes by date: when they were last saved, when they were created, or the date in their name or properties. Syncing or restoring a vault can reset the first two.
 - Accept or decline provisional note edits in the chat, with an optional source diff.
 - Review file and folder moves or renames as one batch, including new folders and affected links.
 - Choose models and reasoning effort; see provider-reported usage limits.
@@ -323,6 +324,7 @@ See audits/1.0.0/CAPABILITY-CHECKLIST.md and TESTING.md for the eight requested 
 
 - “Compare my biology notes with Exam Plan; cite the exact paths and separate evidence from your suggested schedule.”
 - “What information is missing from this note? Don’t invent it.”
+- “Which project notes have I not touched since summer?”
 - “Improve this paragraph without changing its citation keys, links or meaning.”
 - Attach an equation: “Transcribe this faithfully and prepare an insertion below Worked example.”
 - Attach a PDF page: “Summarise this page with its filename and page reference.”
