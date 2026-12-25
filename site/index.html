@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OWLA Butler: AI assistant sidebar for Obsidian</title>
-<meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.">
+<meta name="description" content="An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit comes with a diff to Accept or Decline. Free, MIT licensed, no OWLA account.">
 <meta name="color-scheme" content="dark">
 <script>
 // Dark by default. Only a choice made with the theme button is stored, in this browser.
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OWLA Butler">
 <meta property="og:title" content="OWLA Butler: AI assistant sidebar for Obsidian">
-<meta property="og:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Review every edit before it lands.">
+<meta property="og:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Accept or decline every edit.">
 <meta property="og:url" content="https://pilafdob.github.io/owla-butler/">
 <meta property="og:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
 <meta property="og:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="OWLA Butler: AI assistant sidebar for Obsidian">
-<meta name="twitter:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Review every edit before it lands.">
+<meta name="twitter:description" content="Runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Accept or decline every edit.">
 <meta name="twitter:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta name="twitter:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 
@@ -110,7 +110,7 @@
     <div class="walk-intro" id="top">
       <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
       <div class="hero-side">
-        <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. Every change it proposes waits in your note as a diff until you press Accept or Decline.</p>
+        <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. You accept or decline every change it proposes. Ordinary edits show in your note as a diff while they wait, and Decline puts the old text back.</p>
         <p class="lede lede-more">New in 5.0: right-click any note for <a href="#quick-actions">Quick Actions</a>. Each one opens its own small window beside your text, up to three at once, and anything that would change the note waits there for Accept.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
@@ -474,7 +474,7 @@
           <li>While a reply runs, proposed Markdown edits show as a live preview in the editor (added and removed lines, up to 200,000 characters). When the reply ends, the edit is applied provisionally; Decline puts the old text back. New notes, images, moves, deletions and edits that add web content or plugin code wait for Accept.</li>
           <li>The diff sits in the card, word by word (up to 20,000 characters). Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
           <li>Once two or more edits are waiting, Accept all and Decline all appear above them. An edit that adds text the note would not show, such as a comment or invisible characters, says so and is accepted on its own.</li>
-          <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. Undo also works after a new chat or a restart, for edits still among the last 20 snapshots, and accepted moves have an Undo move button.</li>
+          <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. Undo also works after a new chat or a restart, for edits still among the last 20 snapshots, and accepted moves have an Undo move button until you start a new chat or close the sidebar.</li>
           <li>Pending cards flag out-of-date edits before you press Accept and follow renamed notes. Fixed rules warn on risky edits (at most four reasons per card): emptying the note, removing at least 400 characters and over 40%, removing or emptying frontmatter or properties, removing headings or links, or rewriting nearly the whole note (skipped for Excalidraw).</li>
         </ul>
       </div>
@@ -615,7 +615,7 @@
   <div class="wrap split">
     <div class="split-copy">
       <h2>Runs on the CLI you already have</h2>
-      <p class="section-lede">If the CLI works in your terminal, OWLA can use it. It reuses that login, its models and its plan limits. Pick a primary provider and an optional fallback for when one runs out of usage; OWLA switches back when the limit resets.</p>
+      <p class="section-lede">If the CLI works in your terminal, OWLA can usually use it; the exceptions are listed per provider below. It reuses that login, its models and its plan limits. Pick a primary provider and an optional fallback for when one runs out of usage; OWLA switches back when the limit resets.</p>
     </div>
     <div class="prov">
       <div class="seg" role="tablist" aria-label="Provider">
@@ -690,7 +690,7 @@
         <li><b>Classify.</b> How hard the request is, what kind of work it is, whether it needs vault tools, and how much effort it deserves.</li>
         <li><b>Weigh.</b> Every connected provider you switched on, by what its current models are good and bad at, context window, cost on your plans, past results and speed in this vault, and usage left. Providers out of usage are skipped.</li>
         <li><b>Send and show.</b> The choice and the reason appear under the reply. Click it to pick a model and effort for one message; typing <code>sonnet high</code> filters the list.</li>
-        <li><b>Recover.</b> If the chosen model fails before it answers or uses a vault tool, OWLA resends through the next choice, up to four more times, and notes which model failed and why.</li>
+        <li><b>Recover.</b> If the chosen model fails before it answers or uses a vault tool, OWLA resends through the next choice, up to four more times, and notes which model failed and why. The next choice can be another provider you switched on, which then gets the same message and context.</li>
       </ol>
     </div>
 
@@ -1243,7 +1243,7 @@
     <div>
       <h2>Install</h2>
       <ol class="steps">
-        <li><b>Install a provider CLI and sign in.</b> If it works in your terminal, OWLA can use it.</li>
+        <li><b>Install a provider CLI and sign in.</b> If it works in your terminal, OWLA can usually use it.</li>
         <li><b>In Obsidian, open Settings → Community plugins,</b> search for OWLA Butler, install and enable it.</li>
         <li><b>Open Settings → OWLA Butler</b> and choose your provider. For Codex, Gemini, Hermes Agent and Siri AI, choose Connect once per vault.</li>
         <li><b>Open the bird icon in the sidebar</b> and send a message.</li>
@@ -1285,7 +1285,7 @@
     <details><summary>How does Gemini work in OWLA?</summary><p>Through Google's own Antigravity CLI. OWLA starts <code>agy acp</code> with the sign-in from <code>agy login</code> and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity.</p></details>
     <details><summary>Is it allowed to use my subscription in OWLA?</summary><p>OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and does not share it with anyone else. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason.</p></details>
     <details><summary>Does it work offline or with local models?</summary><p>Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), Smart Assist uses that model by default, and OpenCode and Hermes Agent can route to local or connected providers you configure in them.</p></details>
-    <details><summary>Can it change my notes without asking?</summary><p>No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change.</p></details>
+    <details><summary>Can it change my notes without asking?</summary><p>It asks about every change, but an ordinary edit is written into the note before you answer, so you can see it in place. Decline restores the snapshot taken before the change. New notes, moves, renames, deletions and edits that add web content or plugin code are not made until you press Accept.</p></details>
     <details><summary>Is my whole vault sent to the AI?</summary><p>No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available.</p></details>
     <details><summary>Does it run in the background?</summary><p>Only while you type, while a reply is running, and for Smart Assist's short requests after a reply, an edit or opening a note in an empty chat. If you turn on Vault upkeep, it also checks the vault once a day, on your computer. Codex, OpenCode, Hermes Agent, Gemini and Siri AI stop 90 seconds after their last use. After a chat reply, Claude Code, Codex and Gemini can keep the session for up to five minutes so a follow-up can continue it.</p></details>
     <details><summary>Why not Linux or mobile?</summary><p>Neither is supported yet. The plugin is desktop-only and built for macOS and Windows.</p></details>
