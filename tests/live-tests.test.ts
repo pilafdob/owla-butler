@@ -21,7 +21,7 @@ test('live tests: no record, an empty template or a missing platform stops the r
  assert.match(problems(null)[0],/no readable live-tests\/5\.0\.0\.json/);
  assert.ok(problems(template('5.0.0',hashes)).length>=Object.keys(CHECKS as object).length*2);
  for(const platform of PLATFORMS as string[]){const record=complete();delete record.platforms[platform];assert.deepEqual(problems(record),[platform+': no live test'])}
- assert.deepEqual(problems(complete(),['macos','windows','linux']),['linux: no live test']);
+ assert.deepEqual(problems(complete(),[...PLATFORMS as string[],'another']),['another: no live test']);
 });
 test('live tests: another build, another version or one check that did not pass stops the release',()=>{
  const other=complete();other.files['main.js']='z';assert.deepEqual(problems(other),['main.js is not the file that was tested']);
