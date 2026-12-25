@@ -6,6 +6,27 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.7
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with the two rounds combined in #99 and #102 and the updates in #105 and #108. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.6" part of the 5.0.0 entry in `CHANGELOG.md`.
+
+- **Undo and Decline, please update:** they no longer change a line OWLA did not edit. In 5.0.0-dev.6, if you had typed in the edited line and the note held an identical passage elsewhere, that other passage could be changed back. OWLA now says that the edit can't be undone.
+- **Security: web pages the assistant opens.** Codex opens only pages that OpenAI's search index knows, Gemini only pages whose address you wrote in the chat, and Hermes searches without its page reader. **Visible change:** a very new page may not open in Codex, Hermes answers from search results alone, and Gemini may ask you to paste an address.
+- **Hidden text on edit cards:** a card says when an edit adds text the note would not show, such as a comment or invisible characters.
+- **Accept all** leaves edits with hidden text, web content or plugin code for you to accept one by one, and a notice names what still waits.
+- **Hermes key copy:** OWLA deletes its filtered copy of Hermes' `.env` file, which can contain API keys, when you disconnect Hermes or switch it off. Your own Hermes files are not changed.
+- **Keyboard and screen readers:** the message box keeps the focus when a reply brings edits, a finished reply is read once instead of word by word, Quick Actions work from the keyboard, and diffs mark changes with more than colour.
+- **Claude Code** keeps the first part of a reply, stays available when a limit does not concern the chosen model, and is tried again 15 minutes after a limit error without a reset time.
+- **Codex, Gemini and Hermes** reconnect by themselves on the next message when they stopped answering, and a crash names its reason where the provider gives one. After Stop, a late tool call from Gemini or Hermes can no longer act in the next reply.
+- **Automatic mode** no longer drops a model because of a missing command-line tool or a network's "403 Forbidden", and one used-up Codex model no longer takes all of Codex out of use.
+- **Setup:** OpenCode and Codex are found in the folders their own install scripts use, and OWLA says when you need to sign in to Claude Code.
+- **Vault search** gives the assistant the part of a note that fits the search best, instead of always its beginning.
+- **Canvas and bases:** edits to an open canvas with a line that OWLA drew are no longer refused, and the view of an existing base can be renamed.
+- **"Change…":** renaming the note while a new version is written no longer loses the edit, and a note that starts with an empty line no longer loses the first character.
+- **Fixes:** edits over several lines in notes with Windows line endings in reading view, greyed-out Smart Assist settings, capitals in chat titles, wide formulas that made the chat scroll sideways, and a "Start a new chat?" question that stayed open after sending.
+
+Not tested live: the changes since 5.0.0-dev.6 have not been tried in a running Obsidian on macOS or Windows, or with a real provider, except one web question to Codex on macOS. Real Gemini, Hermes and Claude Code were not tried, and neither were VoiceOver and NVDA. The changes were tried in Obsidian 1.16.2 on Linux with a stand-in for Codex. The automated tests passed on macOS and Linux for this build.
+
 ### 5.0.0-dev.6
 
 A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with pull request #84, the fixes combined in #92 (#85 to #90), and the next round combined in #93 (#85, #90 and #94). The Updates tab change is #91. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.5" part of the 5.0.0 entry in `CHANGELOG.md`.
