@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// Stand-in for `claude`. It never contacts a model. See ../README.md.
+import("../lib/claude.mjs");

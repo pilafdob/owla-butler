@@ -117,8 +117,8 @@ test('the default CLI directories cover every Windows per-user installer',()=>{
  const bare=defaultCliDirectories([],'win32',home,{});
  assert.ok(bare.includes(win32.join(home,'.bun','bin')));
  assert.ok(!bare.includes(win32.join(home,'AppData','Local','pnpm')));
- // POSIX behaviour is unchanged.
- assert.deepEqual(defaultCliDirectories([],'linux','/home/u',{}),['/usr/local/bin','/opt/homebrew/bin','/home/u/.local/bin']);
+ // macOS behaviour is unchanged; Linux has its own list (tests/linux.test.ts).
+ assert.deepEqual(defaultCliDirectories([],'darwin','/home/u',{}),['/usr/local/bin','/opt/homebrew/bin','/home/u/.local/bin']);
 });
 
 test('the version probe tolerates CRLF console output from a Windows shim',{timeout:20000},async()=>{

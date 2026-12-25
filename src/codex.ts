@@ -3,7 +3,7 @@ import {existsSync,linkSync,lstatSync,mkdirSync,readFileSync,readlinkSync,realpa
 import {homedir} from 'node:os';
 import {delimiter,dirname,isAbsolute,join,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {codexTokens,tokensSince,type ReplyTokens} from './reply-tokens';
 import {UsageSnapshot,decodeUsage,updateUsage} from './usage';
 import {codexExhaustion,codexModelExhaustion,LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
@@ -326,7 +326,7 @@ export class CodexBridge implements ProviderBridge{
   * on), or [] when connected.
   */
  private async launch(executable:string,cwd:string,extra:string[],web:boolean,retried:boolean):Promise<string[]|'catalog'>{const generation=this.generation;const startup=new AbortController();this.startupAbort=startup;this.lastFailure=null;try{this.setStatus('Connecting…');const env=this.env(),file=executable||findCodexExecutable(env.PATH??'');
- if(!file||!isCliExecutable(file))throw Error('Codex was not found. Install and sign in to Codex, or choose its executable in settings.');
+ if(!file||!isCliExecutable(file))throw Error('Codex was not found. Install and sign in to Codex, or choose its executable in settings.'+sandboxHint());
  this.version=(await command(file,['--version'],env,startup.signal)).trim();if(!supportedVersion(this.version))throw Error('Update Codex to version 0.162.1 or newer, then reconnect.');if(generation!==this.generation)throw Error('Codex connection cancelled.');this.executable=file;mkdirSync(cwd,{recursive:true,mode:0o700});
   // Codex project docs are also neutralized for OWLA sessions (project_doc_max_bytes=0);
   // instructions at or above $HOME (a personal ~/AGENTS.md) are never a reason to refuse.
