@@ -7,6 +7,7 @@
  * streamed answer, the same usage snapshot.
  */
 
+import {setTimeout,clearTimeout} from 'node:timers';
 import type { ReplyTokens } from './reply-tokens';
 import type { UsageSnapshot } from './usage';
 
