@@ -113,7 +113,7 @@ const og = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div><div class="brand"><span class="mark">${bird(32, '#ffffff')}</span>OWLA Butler</div>
   <div class="stage"><div class="meta"><span>About OWLA.md</span><span>1 change staged</span></div>
   <div class="line del"><span class="gut">&minus;</span><s>An AI plugin that rewrites your notes.</s></div>
-  <div class="line ins"><span class="gut">+</span><span>An AI assistant for Obsidian that asks before it writes</span></div></div>
+  <div class="line ins"><span class="gut">+</span><span>An AI assistant for Obsidian that lets you decline every edit</span></div></div>
   <p class="sub">Runs on the Codex, Claude Code, Gemini, OpenCode or Hermes Agent CLI you already have.</p></div>
   <div class="shotwrap"><img src="${asset('screenshots/02-review.png')}"></div>
 </div></body></html>`;

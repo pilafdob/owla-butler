@@ -1,6 +1,6 @@
 # Security policy
 
-OWLA Butler runs AI providers (Codex, Claude Code, Gemini through the Antigravity CLI, OpenCode, Hermes Agent) against your Obsidian vault. It confines them to OWLA's own tools (for Antigravity, by declining every edit, command and outside read it asks permission for), which check every path against the vault and your excluded folders, and every edit is a proposal you review before it is applied. A weakness in that confinement, or anything that lets data leave the vault unexpectedly, is a security issue.
+OWLA Butler runs AI providers (Codex, Claude Code, Gemini through the Antigravity CLI, OpenCode, Hermes Agent) against your Obsidian vault. It confines them to OWLA's own tools (for Antigravity, by declining every edit, command and outside read it asks permission for), which check every path against the vault and your excluded folders, and you accept or decline every edit. Ordinary note edits are written into the note provisionally, and Decline restores the old text; everything else is written only when you accept it. A weakness in that confinement, or anything that lets data leave the vault unexpectedly, is a security issue.
 
 ## Supported versions
 
