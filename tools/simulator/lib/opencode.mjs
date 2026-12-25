@@ -5,12 +5,13 @@ import {createServer} from 'node:http';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {choose,condition,logger,play,ProviderFailure,stopper} from './scenario.mjs';
+import {choose,condition,logger,mayIgnoreExit,play,ProviderFailure,stopper} from './scenario.mjs';
 
 const args=process.argv.slice(2),log=logger('opencode');
 const version=condition('opencode','version','2.2.7');
 if(args.includes('--version')){console.log('opencode v'+version);process.exit(0);}
 log('start',{args,dataHome:process.env.XDG_DATA_HOME});
+mayIgnoreExit('opencode');
 
 registerHooks({
  resolve:(name,context,next)=>name==='@opencode/plugin'?{url:'owla-sim:plugin',shortCircuit:true}:next(name,context),

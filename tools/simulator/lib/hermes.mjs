@@ -2,13 +2,14 @@
 // into the private Hermes home, so that file is read here as Hermes would.
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {condition,logger,mcpClient} from './scenario.mjs';
+import {condition,logger,mayIgnoreExit,mcpClient} from './scenario.mjs';
 import {serveAcp} from './acp.mjs';
 
 const args=process.argv.slice(2),log=logger('hermes');
 if(args[0]==='--version'){console.log(condition('hermes','version','Hermes Agent 0.23.3'));process.exit(0);}
 if(args[0]!=='acp'){log('command',{args});process.exit(0);}
 log('start',{args,home:process.env.HERMES_HOME});
+mayIgnoreExit('hermes');
 serveAcp({
  provider:'hermes',log,
  initialize:{protocolVersion:1,agentCapabilities:{promptCapabilities:{image:true}}},

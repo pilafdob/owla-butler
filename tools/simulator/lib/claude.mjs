@@ -1,5 +1,5 @@
 // Stand-in for `claude -p` with stream-json: OWLA is the "sdk" MCP server on the other end of the same pipe.
-import {choose,condition,jsonLines,logger,mcpResult,play,ProviderFailure,stopper} from './scenario.mjs';
+import {choose,condition,jsonLines,logger,mayIgnoreExit,mcpResult,play,ProviderFailure,stopper} from './scenario.mjs';
 
 const args=process.argv.slice(2),log=logger('claude');
 const flag=name=>{const index=args.indexOf(name);return index<0?undefined:args[index+1];};
@@ -11,6 +11,7 @@ if(args[0]==='auth'){
 }
 const config=JSON.parse(flag('--mcp-config')??'{"mcpServers":{}}'),server=Object.keys(config.mcpServers)[0];
 log('start',{args});
+mayIgnoreExit('claude');
 const efforts=['low','medium','high'];
 const models=[
  {value:'default',resolvedModel:'sim-sonnet',displayName:'Default'},

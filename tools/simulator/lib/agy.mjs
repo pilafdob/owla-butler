@@ -1,5 +1,5 @@
 // Stand-in for Google's Antigravity CLI (`agy`), which OWLA uses for Gemini.
-import {condition,logger,mcpClient} from './scenario.mjs';
+import {condition,logger,mayIgnoreExit,mcpClient} from './scenario.mjs';
 import {serveAcp} from './acp.mjs';
 
 const args=process.argv.slice(2),log=logger('gemini');
@@ -16,6 +16,7 @@ if(args[0]==='usage'){
  process.exit(0);
 }
 log('start',{args});
+mayIgnoreExit('gemini');
 serveAcp({
  provider:'gemini',log,
  initialize:{protocolVersion:1,agentCapabilities:{loadSession:true,promptCapabilities:{image:true},mcpCapabilities:{http:true}},agentInfo:{name:'Antigravity ACP Server',version:'1.5.30'},authMethods:[]},

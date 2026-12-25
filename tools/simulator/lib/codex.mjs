@@ -1,9 +1,10 @@
 // Stand-in for `codex app-server`: JSON lines on stdio, tools as item/tool/call requests to OWLA.
-import {choose,condition,jsonLines,logger,play,ProviderFailure,stopper} from './scenario.mjs';
+import {choose,condition,jsonLines,logger,mayIgnoreExit,play,ProviderFailure,stopper} from './scenario.mjs';
 
 const args=process.argv.slice(2),log=logger('codex');
 if(args[0]==='--version'){console.log(condition('codex','version','codex-cli 0.169.0'));process.exit(0);}
 log('start',{args});
+mayIgnoreExit('codex');
 const web=args.includes('web_search="indexed"')?'indexed':args.includes('web_search="live"')?'live':'disabled';
 const features={};
 for(const arg of args){const match=/^features\.([^=]+)=(true|false)$/.exec(arg);if(match)features[match[1]]=match[2]==='true';}

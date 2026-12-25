@@ -100,6 +100,15 @@ export async function play({name,steps},io,stop,log){
  return reply;
 }
 
+let stubborn=false;
+/** "ignoreExit": the program outlives SIGTERM and a closed stdin, to prove that a check for leftover processes can fail. */
+export function mayIgnoreExit(provider){
+ if(!condition(provider,'ignoreExit',false))return;
+ stubborn=true;
+ process.on('SIGTERM',()=>{});process.stdout.on('error',()=>{});
+ setInterval(()=>{},60000);
+}
+
 /** Newline-delimited JSON on stdin and stdout, as Codex, Claude Code and ACP use it. */
 export function jsonLines(handle,log){
  let buffer='';
@@ -111,7 +120,7 @@ export function jsonLines(handle,log){
    if(line.trim())handle(JSON.parse(line));
   }
  });
- process.stdin.on('end',()=>{log('end');process.exit(0);});
+ process.stdin.on('end',()=>{log('end');if(!stubborn)process.exit(0);});
  return message=>process.stdout.write(JSON.stringify(message)+'\n');
 }
 /** Reads an MCP tools/call result. */

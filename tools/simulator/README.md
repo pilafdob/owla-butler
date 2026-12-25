@@ -61,7 +61,7 @@ A scenario is a list of steps:
 ## Other files in `OWLA_SIM_DIR`
 
 - `next.json`: `{"scenario": "name", "match": "text"}` chooses the scenario when a test cannot write the message, as with Quick Actions. It applies to every request that contains `match` (optional) until you delete the file.
-- `conditions.json`: the pretend account, for example `{"claude": {"signedOut": true}, "codex": {"used": 100}}`. Keys: `signedOut` (`codex`, `claude`, `gemini`, `hermes`), `used` (percent of the plan; not `hermes`), `version`, `ignoreStop`, and `silent` (a list of requests that get no answer). It is read again at each use.
+- `conditions.json`: the pretend account, for example `{"claude": {"signedOut": true}, "codex": {"used": 100}}`. Keys: `signedOut` (`codex`, `claude`, `gemini`, `hermes`), `used` (percent of the plan; not `hermes`), `version`, `ignoreStop`, `ignoreExit` (keeps running after SIGTERM and a closed pipe), and `silent` (a list of requests that get no answer). It is read again at each use.
 - `log.jsonl`: one line per event, with `provider`, `pid` and `event`: `start`, `request`, `session`, `prompt`, `scenario`, `call`, `result`, `stop`, `broken` and others. `prompt` holds exactly what OWLA sent.
 
 Small requests that OWLA makes itself, such as chat titles, offer no tools. They get the `assist` scenario, so a directive quoted in them does nothing.
