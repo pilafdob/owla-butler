@@ -50,7 +50,13 @@ test('an assistant runs with the Node.js it was installed beside',{skip:process.
   assert.equal((await runCli(join(own,'codex'),[],{env,timeout:5000,maxBuffer:1000})).trim(),'own');
   assert.equal(env.PATH,old+':/usr/bin:/bin','the caller’s environment is not changed');
   assert.equal(withOwnNode(join(own,'codex'),env,'darwin'),env);
-  assert.equal(withOwnNode(join(root,'claude'),env,'linux'),env,'no Node.js beside it');
+  assert.equal(withOwnNode(join(root,'claude'),env,'linux',[]),env,'no Node.js beside it');
+  // A desktop PATH without any Node.js: the version manager's one is added, last.
+  const empty=join(root,'empty'),bare={PATH:empty};mkdirSync(empty);
+  assert.equal(withOwnNode(join(root,'opencode'),bare,'linux',[join(root,'none'),own]).PATH,empty+':'+own);
+  assert.equal(withOwnNode(join(root,'opencode'),bare,'linux',[]),bare);
+  program(join(empty,'node'));
+  assert.equal(withOwnNode(join(root,'opencode'),bare,'linux',[own]),bare,'the user’s own Node.js on the PATH wins');
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 

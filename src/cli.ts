@@ -315,12 +315,16 @@ const SHIM_CONTROL_CHARS=/[\u0000-\u0008\u000A-\u001F]/;
 /**
  * Assistants installed with npm start through `#!/usr/bin/env node`. On Linux
  * the first `node` on a desktop app's PATH is often the distribution's older
- * one, not the one the assistant was installed with, which sits beside it.
+ * one, not the one the assistant was installed with, which sits beside it. When
+ * the PATH has no `node` at all, the one from a version manager is added last.
  */
-export function withOwnNode(file:string,env:NodeJS.ProcessEnv,platform:NodeJS.Platform=process.platform):NodeJS.ProcessEnv{
+export function withOwnNode(file:string,env:NodeJS.ProcessEnv,platform:NodeJS.Platform=process.platform,directories?:string[]):NodeJS.ProcessEnv{
+ if(platform!=='linux'||!env.PATH)return env;
  const directory=dirname(file);
- if(platform!=='linux'||!env.PATH||!isCliExecutable(join(directory,'node')))return env;
- return {...env,PATH:directory+':'+env.PATH};
+ if(isCliExecutable(join(directory,'node')))return {...env,PATH:directory+':'+env.PATH};
+ if(findCliExecutable('node',env.PATH,[],platform))return env;
+ const node=findCliExecutable('node','',directories??linuxCliDirectories(),platform);
+ return node?{...env,PATH:env.PATH+':'+dirname(node)}:env;
 }
 
 export function spawnCli(file:string,args:string[],options:CliSpawnOptions={}):ChildProcessWithoutNullStreams{
