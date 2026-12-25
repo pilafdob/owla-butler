@@ -6,7 +6,7 @@ import {setTimeout,clearTimeout} from 'node:timers';
 import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
 import {codexTokens,tokensSince,type ReplyTokens} from './reply-tokens';
 import {UsageSnapshot,decodeUsage,updateUsage} from './usage';
-import {codexExhaustion,LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
+import {codexExhaustion,codexModelExhaustion,LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {RecordSplitter} from './stream';
 /** One JSON-RPC message per line, each at most 16 MiB. */
 const newProtocolLines=()=>new RecordSplitter('\n',16*1024*1024);
@@ -235,6 +235,10 @@ export class CodexBridge implements ProviderBridge{
  /** A limit error records exhaustion even when the meters read below 100%, so
   * fallback and automatic selection stop retrying a refused Codex (providers U1). */
  exhaustion:ProviderExhaustion|null=null;
+ /** A refusal that the model's own limit explains does not hold back the other models. */
+ private limitReached(model:string,message:string):ProviderExhaustion{
+  return codexExhaustion(this.usage,codexModelExhaustion(this.usage,model).exhausted?undefined:message);
+ }
  private finishSignIn:(()=>void)|undefined;
  /** The failure that ended the current connection, if any; a user disconnect leaves it null. */
  private lastFailure:Error|null=null;
@@ -457,7 +461,7 @@ export class CodexBridge implements ProviderBridge{
  private async isolateTurn(cwd:string){try{await this.assertIsolation(cwd);}catch(e){if(e instanceof CodexIsolationError)this.close(friendlyError(e));throw e;}}
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
   this.warm.cancel();
-  try{return await runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted);}
+  try{return await runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted||codexModelExhaustion(this.usage,options.model).exhausted);}
   catch(error){
    // Nothing was sent yet. Without a new process every retry would wait on the same silent one.
    if(this.child&&!this.active&&error instanceof Error&&/timed out during (?:account\/read|config\/read|hooks\/list|thread\/start)\b/.test(error.message))this.close('Codex stopped answering · retry to reconnect');
@@ -536,7 +540,7 @@ export class CodexBridge implements ProviderBridge{
   const message=record(turn.error).message;
   const detail=typeof message==='string'?message:'';
   if(turn.status==='completed')this.exhaustion=null;
-  else if(LIMIT_ERROR.test(detail))this.exhaustion=codexExhaustion(this.usage,detail);
+  else if(LIMIT_ERROR.test(detail))this.exhaustion=this.limitReached(options.model,detail);
   end(turn.status!=='completed'?Error(detail||'Codex '+(typeof turn.status==='string'?turn.status:'did not complete')+'.'):options.requireWeb&&!usedWeb?Error('Codex did not run live web search. No online answer was verified.'):undefined);
  }
  }};options.signal.addEventListener('abort',abort,{once:true});if(options.signal.aborted){end(Error('Stopped.'));return;}
@@ -547,7 +551,7 @@ export class CodexBridge implements ProviderBridge{
  },(error:unknown)=>{
   if(settled)return;
   const message=error instanceof Error?error.message:friendlyError(error);
-  if(LIMIT_ERROR.test(message))this.exhaustion=codexExhaustion(this.usage,message);
+  if(LIMIT_ERROR.test(message))this.exhaustion=this.limitReached(options.model,message);
   end(Error(options.signal.aborted?'Stopped.':message));
   if(message.includes('timed out during turn/start'))this.close('Codex startup timed out · retry to reconnect');
  });});

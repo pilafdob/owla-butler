@@ -36,7 +36,7 @@ OWLA Butler, a free Obsidian plugin. Link in bio.
 
 ## story-review-every-edit.png
 
-Sticker text: "AI that asks before it writes". Add a link sticker to https://pilafdob.github.io/owla-butler/.
+Sticker text: "AI that lets you decline every edit". Add a link sticker to https://pilafdob.github.io/owla-butler/.
 
 ## reel-demo.mp4 (20 s, no sound)
 

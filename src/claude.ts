@@ -327,10 +327,11 @@ export class ClaudeBridge implements ProviderBridge{
   this.setStatus('Connecting…');
   const env=this.env(),file=executable||findClaudeExecutable(env.PATH??'');
   if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.');
-  const run=(args:string[])=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000});};
+  const run=(args:string[],answerCode?:number)=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000,answerCode});};
   this.version=(await run(['--version'])).trim();
   if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version '+MINIMUM_CLAUDE_VERSION+' or newer (claude update), then reconnect.');
-  let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status']));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
+  // Signed out, the command prints its JSON and exits with code 1.
+  let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status'],1));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
   const auth=record(authStatus);
   if(generation!==this.generation)throw Error('Claude Code connection cancelled.');
   this.executable=file;

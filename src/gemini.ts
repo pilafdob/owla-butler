@@ -31,7 +31,7 @@ import {homedir} from 'node:os';
 import {dirname,isAbsolute,join,posix,resolve,win32} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
 import type {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ReasoningEffort,ToolSpec} from './provider';
-import {nextParagraph,TurnRefused,waitForTurn} from './provider';
+import {nextParagraph,STOP_WAIT_MS,StoppedPrompt,TurnRefused,waitForTurn} from './provider';
 import {countingTurn,LIVE_SESSION_MS,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
 import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import type {ProviderExhaustion} from './exhaustion';
@@ -632,9 +632,23 @@ export class GeminiBridge implements ProviderBridge{
   finally{this.scheduleRest();}
  }
 
+ private stopped:StoppedPrompt|null=null;
+ /** Changed only by tests. */
+ stopWaitMs=STOP_WAIT_MS;
+ /** Lets the stopped reply end before the next one offers its tools, and replaces a process that does not end it. */
+ private async endStopped(signal:AbortSignal):Promise<void>{
+  const stopped=this.stopped;
+  if(!stopped)return;
+  const ended=await stopped.end(signal,this.stopWaitMs);
+  if(this.stopped!==stopped)return;
+  this.stopped=null;
+  if(!ended)this.disconnect('Connected to Gemini · resting until needed');
+ }
+
  private async runTurn(requested:ProviderRunOptions,continued:()=>void):Promise<ProviderRunResult>{
   let options=requested;
   this.lastFailure=null;
+  await this.endStopped(options.signal);
   await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('Gemini is already responding.');
@@ -674,8 +688,9 @@ export class GeminiBridge implements ProviderBridge{
   };
   this.permissionCallback=decision=>{if(!decision.allow){declines.push(decision.reason);options.onActivity('Declined: '+decision.reason);}};
   let sessionId=this.sessionId;
+  let prompting:Promise<unknown>|undefined;
   const stop=()=>{
-   if(settled)return;settled=true;failure??=Error('Stopped.');
+   if(settled)return;settled=true;if(prompting)this.stopped=new StoppedPrompt(prompting);failure??=Error('Stopped.');
    this.write({method:'session/cancel',params:{sessionId}});
   };
   controller.signal.addEventListener('abort',stop,{once:true});
@@ -702,8 +717,9 @@ export class GeminiBridge implements ProviderBridge{
    const images=options.images.map(imageBlock).filter((image):image is {mediaType:string;data:string}=>!!image);
    const prompt=[{type:'text',text:kept?options.text:geminiPromptText(options.instructions,options.text,options.web)},...images.map(image=>({type:'image',data:image.data,mimeType:image.mediaType}))];
    if(controller.signal.aborted)throw Error('Stopped.');
+   prompting=this.sendRpc('session/prompt',{sessionId,prompt},null);
    const reply=await Promise.race([
-    this.sendRpc('session/prompt',{sessionId,prompt},null),
+    prompting,
     new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('Stopped.')),{once:true})),
    ]);
    settled=true;

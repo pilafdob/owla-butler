@@ -16,7 +16,7 @@ import {GeminiBridge,findAgyExecutable} from './gemini';
 import {ClaudeBridge,findClaudeExecutable} from './claude';
 import {FM_EXECUTABLE,SiriBridge,siriSupported} from './siri';
 import {ProviderBridge,ProviderId,PROVIDER_IDS,PROVIDER_NAMES,PROVIDER_TAB_ORDER,prefixToolNames,ProviderRunResult,ProviderModel,isStreamedFailure,waitForTurn} from './provider';
-import {claudeModelFull,codexExhaustion,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
+import {codexExhaustion,codexModelExhaustion,modelLimitFull,describeProviders,exhaustionLabel,ProviderExhaustion} from './exhaustion';
 import {providerOutageKind,RouteCooldowns} from './route-cooldowns';
 import {SmartAssist,chooseSmartAssistEngine,missingTags,features,eligible,boundedText,modelPieces,summarizeAll,editSummaryPrompt,acceptedEditSummary,noteSuggestionPrompt,noteSuggestionPrompts,quickActions,sectionAt,suggestion,type QuickAction,type Feature,type AssistTarget} from './smart-assist';
 import {scoreEntries,nearestEffort,autoEntries,autoFallbackRoute,sameModelRoute,clearRoutingCache,getRoutingDecisions,heuristicPerProviderRoute,heuristicTaskClass,offeredEntries,pickEscalationRoute,pickRoute,quickPerProviderRoute,reloadRoutingCalibration,renderRoutingDetails,routeAcrossProviders,shouldEscalateQuality,type AutoRoute,type ProviderOffer,type TaskClass} from './auto-route';
@@ -603,6 +603,8 @@ export default class Butler extends Plugin {
    // below 100%; prefer that record while it is live (providers audit U1).
    ?(this.codexBridge.exhaustion?.exhausted?this.codexBridge.exhaustion:codexExhaustion(this.codexBridge.usage))
    :(provider==='opencode'?this.opencodeBridge.exhaustion:provider==='hermes'?this.hermesBridge.exhaustion:provider==='gemini'?this.geminiBridge.exhaustion:provider==='siri'?this.siriBridge.exhaustion:this.claudeBridge.exhaustion)??fresh;
+  // With one chosen model, that model's own limit stops Codex too; Automatic selection uses another model.
+  if(provider==='codex'&&!state.exhausted&&!this.automaticModels)state=codexModelExhaustion(this.codexBridge.usage,this.prefs.models.codex.model);
   // A reported reset time lets any provider be tried again once it passes;
   // Codex's error-based record carries a bounded retry reset, and its meter
   // windows are already reset-filtered (providers audit P1/U1).
@@ -696,7 +698,7 @@ export default class Butler extends Plugin {
     if(live&&!manual)this.rememberOffer(provider,models);
     const prefs=this.prefs.models[provider];
     // A background usage refresh can have blocked an OpenCode pool since the catalogue was cached.
-    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&(provider!=='claude'||!claudeModelFull(bridge.usage,modelKey(provider,m)))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
+    const remaining=models.filter(m=>(!useCache||provider!=='opencode'||this.opencodeBridge.availability.available(m))&&!modelLimitFull(provider,bridge.usage,modelKey(provider,m))&&this.sessionAvailability.available(provider,modelKey(provider,m)));
     if(!remaining.length)throw Error('Every model is out of usage or unavailable on your plans.');
     // This turn uses the last known usage. A refresh can inform the next one.
     const usage=bridge.usage;
@@ -4181,14 +4183,14 @@ export class ButlerView extends ItemView {
   if(name==='propose_image'){
    if(!batches)throw Error('No active request permits edit proposals.');
    if(!p.imageSearch||!Platform.isDesktopApp)throw Error('Image search is off in OWLA settings.');
-   const {id,path,after,reason}=args;
-   if(typeof id!=='string'||typeof path!=='string'||typeof after!=='string'||typeof reason!=='string'||!reason.trim())throw Error('Provide id, path, after and reason as strings.');
+   const {id,path:asked,after,reason}=args;
+   if(typeof id!=='string'||typeof asked!=='string'||typeof after!=='string'||typeof reason!=='string'||!reason.trim())throw Error('Provide id, path, after and reason as strings.');
    const result=this.imageResults.get(id);
    if(!result)throw Error('Unknown image id. Use an id from the latest search_images results.');
-   const snapshot=this.snapshots.get(path);
-   if(!path.toLowerCase().endsWith('.md')||isExcalidrawPath(path)||(snapshot!==undefined&&isExcalidrawNote(snapshot)))throw Error('Images can only be added to Markdown notes.');
+   const snapshot=this.snapshots.get(asked);
+   if(!asked.toLowerCase().endsWith('.md')||isExcalidrawPath(asked)||(snapshot!==undefined&&isExcalidrawNote(snapshot)))throw Error('Images can only be added to Markdown notes.');
    if(snapshot===undefined)throw Error('Read this note before proposing an image.');
-   if(batches.get(path)?.edit.create)throw Error('Add images to a new note after it is created.');
+   if(batches.get(asked)?.edit.create)throw Error('Add images to a new note after it is created.');
    log.createDiv({text:'Downloading image…',cls:'owla-activity'});
    // Openverse answers 406 to an image-only Accept for some thumbnails, so allow any type at low priority; validateDownload checks the bytes.
    let download;
@@ -4196,7 +4198,9 @@ export class ButlerView extends ItemView {
    catch(error){if(this.controller?.signal.aborted)throw error;throw Error('The download of this image failed ('+(error instanceof Error?error.message:String(error))+'). Try another result from search_images.');}
    const image=validateDownload(download.bytes,download.contentType);
    if(epoch!==this.attachmentEpoch||this.controller?.signal.aborted)throw Error('Stopped.');
-   const target=await this.butler.imageDestination(result.title,image.ext,path);
+   // The note can be renamed or moved during the download.
+   const current=()=>String(this.followToolPath(name,{path:asked}).path);
+   const target=await this.butler.imageDestination(result.title,image.ext,current()),path=current();
    const block=embedMarkdown(target)+'\n'+attributionLine(result);
    const change=after?{oldText:after,newText:after+'\n\n'+block+'\n'}:{oldText:'',newText:block+'\n'};
    const pending=stageProposal(snapshot,{path,...change,reason},batches.get(path),p.excludedFolders);
@@ -4758,16 +4762,24 @@ export class ButlerView extends ItemView {
   };
   if(this.revisionDrafts.has(batch))show(false);
  }
+ /** Why an edit is accepted on its own card and not with Accept all; empty for an ordinary edit. */
+ private acceptedAlone(batch:EditBatch):string{
+  const waits=!!batch.deferred||!!batch.edit.create;
+  return [...(hiddenAdditions(batch.edit).length?['hidden text']:[]),
+   ...(waits&&this.butler.addsActiveContent(batch.edit)?['web content or plugin code']:[])].join(', ');
+ }
  /** Accept or decline every pending note edit in order, stopping at the first one that fails. */
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
   this.decidingAll = true;
-  let done = 0, hidden = 0;
+  let done = 0;
+  const alone:string[] = [];
   try {
    for (const batch of [...this.butler.pendingEdits]) {
     if (!this.butler.pendingEdits.includes(batch) || this.butler.resolvingEdits.has(batch)) continue;
-    // Text the note would not show is accepted one card at a time.
-    if (keep && hiddenAdditions(batch.edit).length) { hidden++; continue; }
+    // Text the note would not show, and content that loads or runs once it is in a note, are accepted one card at a time.
+    const why = keep ? this.acceptedAlone(batch) : '';
+    if (why) { alone.push(batch.edit.path.slice(batch.edit.path.lastIndexOf('/') + 1) + ' (' + why + ')'); continue; }
     if (!await this.decideEdit(batch, keep)) break;
     done++;
    }
@@ -4777,7 +4789,7 @@ export class ButlerView extends ItemView {
    this.renderPendingEdits();
   }
   const left = this.butler.pendingEdits.length;
-  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (hidden ? ' Edits that add hidden text are accepted one by one.' : '');
+  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (alone.length ? ' Accept these one by one: ' + alone.slice(0,3).join(', ') + (alone.length > 3 ? ' and ' + (alone.length - 3) + ' more' : '') + '.' : '');
   new Notice(outcome);
   this.announcer?.say(outcome);
  }
@@ -4850,6 +4862,8 @@ export class ButlerView extends ItemView {
   const waiting = this.awaitingReview || this.converting>0;
   // Read-only, not disabled: a disabled field drops the keyboard focus.
   this.composer.readOnly = waiting;
+  // Read-only keeps the focus, so an open list would still take Enter.
+  if(waiting){this.closeSlash();this.closeMention();}
   this.contentEl?.toggleClass?.('owla-composer-locked', waiting);
   this.updatePlaceholder(waiting);
   this.renderQueued();
@@ -4958,7 +4972,7 @@ export class ButlerView extends ItemView {
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    this.bulkButtons = [acceptAll, declineAll];
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy() || this.butler.resolvingEdits.size>0;
-   if(pendingEdits.some(missingImage)||pendingEdits.every(batch=>hiddenAdditions(batch.edit).length)){acceptAll.disabled=true;}
+   if(pendingEdits.some(missingImage)||pendingEdits.every(batch=>this.acceptedAlone(batch))){acceptAll.disabled=true;}
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -4979,7 +4993,7 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
-   if(batch.deferred&&!edit.create&&this.butler.addsActiveContent(edit))card.createEl('p',{text:'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
+   if((batch.deferred||edit.create)&&this.butler.addsActiveContent(edit))card.createEl('p',{text:edit.create?'This new note has web content or plugin code, which could load or run when you open it.':'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
    const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
@@ -4992,8 +5006,9 @@ export class ButlerView extends ItemView {
     for (const button of this.bulkButtons) button.disabled = true;
     try { await this.decideEdit(batch, keep); }
     finally {
-     if (!this.decidingAll && !this.isBusy() && !this.butler.resolvingEdits.size) for (const button of this.bulkButtons) button.disabled = false;
-     this.restoreReviewFocus();
+     // Rebuilt, because the decision can change whether anything is left that "Accept all" may accept. The rebuild restores the focus.
+     if (this.bulkButtons.length && !this.decidingAll && !this.isBusy() && !this.butler.resolvingEdits.size) { this.pendingSignature = ''; this.renderPendingEdits(); }
+     else this.restoreReviewFocus();
     }
    };
    accept.onclick = () => void decide(true);
@@ -5817,7 +5832,7 @@ const settleReply=async(markdown:string)=>{
   this.automaticLabel.setText('Selecting model and reasoning effort…');
   this.status.setText('Selecting locally…');
   let needsImg=!!(inputImages.length||this.pdfAttachments.size||visual.needsImage||pdfSelectionImages.length);
-  const available=bridge.selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m)));
+  const available=bridge.selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m))&&!modelLimitFull(provider,bridge.usage,modelKey(provider,m)));
   // When every model Automatic may use was refused this session, it tries them again instead of moving to one that costs extra.
   const selectable=currentModels(provider,available).length?available:bridge.selectableModels;
   let candidates=routingModels(currentModels(provider,selectable,undefined,routingContext.estimatedTokens),needsImg,routingContext.estimatedTokens);
@@ -6282,7 +6297,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   // blocked OpenCode pool or plan leaves only its other models selectable.
   const offers=opts.offers.map(offer=>{
    const baseModels=offer.provider==='opencode'&&this.butler.bridgeFor(offer.provider).running?this.butler.bridgeFor(offer.provider).selectableModels:offer.models;
-   return {...offer,models:baseModels.filter(m=>this.butler.sessionAvailability.available(offer.provider,modelKey(offer.provider,m)))};
+   return {...offer,models:baseModels.filter(m=>this.butler.sessionAvailability.available(offer.provider,modelKey(offer.provider,m))&&!modelLimitFull(offer.provider,this.butler.bridgeFor(offer.provider).usage,modelKey(offer.provider,m)))};
   });
   if(task===UPKEEP_TASK){
    const context=opts.context&&{...opts.context,needsImage,estimatedTokens:opts.estimatedTokens};
@@ -6304,7 +6319,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
   if(!state.exhausted){
    // The full selectable list, not only the curated six, so a run of refusals
    // can still reach a model that works, except one that can cost extra.
-   const current=this.butler.bridgeFor(provider).selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m))&&!mayUsePaidCredits(provider,modelKey(provider,m)));
+   const current=this.butler.bridgeFor(provider).selectableModels.filter(m=>this.butler.sessionAvailability.available(provider,modelKey(provider,m))&&!modelLimitFull(provider,this.butler.bridgeFor(provider).usage,modelKey(provider,m))&&!mayUsePaidCredits(provider,modelKey(provider,m)));
    const pool=routingModels(current,needsImage,opts.estimatedTokens);
    const filtered=pool.filter((model,index)=>!failedKey(provider,modelKey(provider,model))&&pool.findIndex(other=>other.id===model.id)===index);
    if(!filtered.length)return null;

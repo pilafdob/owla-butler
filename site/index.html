@@ -108,7 +108,7 @@
 <section class="walk" id="try" aria-labelledby="walk-title">
   <div class="wrap walk-grid">
     <div class="walk-intro" id="top">
-      <h1 class="display">An AI assistant in your Obsidian sidebar that asks before it writes</h1>
+      <h1 class="display">An AI assistant in your Obsidian sidebar that lets you decline every edit</h1>
       <div class="hero-side">
         <p class="lede">OWLA Butler runs on the Codex, Claude Code, Antigravity (Gemini), OpenCode or Hermes Agent CLI you already have signed in, or on Siri AI on macOS 27. No extra API key, no OWLA account. You accept or decline every change it proposes. Ordinary edits show in your note as a diff while they wait, and Decline puts the old text back.</p>
         <p class="lede lede-more">New in 5.0: right-click any note for <a href="#quick-actions">Quick Actions</a>. Each one opens its own small window beside your text, up to three at once, and anything that would change the note waits there for Accept.</p>
@@ -474,7 +474,7 @@
           <li>While a reply runs, proposed Markdown edits show as a live preview in the editor (added and removed lines, up to 200,000 characters). When the reply ends, the edit is applied provisionally; Decline puts the old text back. New notes, images, moves, deletions and edits that add web content or plugin code wait for Accept.</li>
           <li>The diff sits in the card, word by word (up to 20,000 characters). Long unchanged stretches fold into “… 12 unchanged lines …”, which opens with a click.</li>
           <li>Change… on a waiting Markdown edit or note draft takes a request such as “shorter, keep the table”. OWLA puts the original text back and asks for a new version. If none comes, the earlier edit returns to review.</li>
-          <li>Once two or more edits are waiting, Accept all and Decline all appear above them. An edit that adds text the note would not show, such as a comment or invisible characters, says so and is accepted on its own.</li>
+          <li>Once two or more edits are waiting, Accept all and Decline all appear above them. An edit that adds web content, plugin code or text the note would not show, such as a comment or invisible characters, says so and is accepted on its own.</li>
           <li>Every accepted edit keeps an Undo icon inside its card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. Undo also works after a new chat or a restart, for edits still among the last 20 snapshots, and accepted moves have an Undo move button until you start a new chat or close the sidebar.</li>
           <li>Pending cards flag out-of-date edits before you press Accept and follow renamed notes. Fixed rules warn on risky edits (at most four reasons per card): emptying the note, removing at least 400 characters and over 40%, removing or emptying frontmatter or properties, removing headings or links, or rewriting nearly the whole note (skipped for Excalidraw).</li>
         </ul>

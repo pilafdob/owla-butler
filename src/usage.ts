@@ -97,6 +97,22 @@ export function claudeModelUsage(usage:UsageSnapshot|null,model:string):UsageSna
   return !family||model.toLowerCase().includes(family);
  }))};
 }
+const plainName=(text:string)=>text.toLowerCase().replace(/[^a-z0-9]/g,'');
+/**
+ * Codex buckets that cover one model, such as GPT-5.3-Codex-Spark's, by id with that model's plain name.
+ * Without the shared `codex` bucket or a name, nothing says that a bucket covers one model only.
+ */
+export function codexModelBuckets(usage:UsageSnapshot|null):Map<string,string>{
+ const buckets=usage?.rateLimitsByLimitId;
+ if(!buckets?.codex)return new Map();
+ return new Map(Object.entries(buckets).flatMap(([id,bucket])=>id!=='codex'&&bucket.limitName?[[id,plainName(bucket.limitName)]]:[]));
+}
+/** The meters one Codex model draws on: the shared ones and its own. */
+export function codexModelUsage(usage:UsageSnapshot|null,model:string):UsageSnapshot|null{
+ const own=codexModelBuckets(usage);
+ if(!usage?.rateLimitsByLimitId||!own.size)return usage;
+ return {...usage,rateLimitsByLimitId:Object.fromEntries(Object.entries(usage.rateLimitsByLimitId).filter(([id])=>!own.has(id)||own.get(id)===plainName(model)))};
+}
 function claudeWindow(name:string,value:unknown):LimitWindow|null{
  const data=record(value);
  const utilization=typeof data.utilization==='number'&&Number.isFinite(data.utilization)?data.utilization:null;
