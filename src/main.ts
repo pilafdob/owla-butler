@@ -1509,7 +1509,7 @@ export default class Butler extends Plugin {
   const card=editHeader(container,batch,this.prefs.smartAssist&&this.prefs.riskyEditWarning);
   const diff=editWordDiff(edit);
   if(diff)renderWordDiff(card,diff);
-  const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this,batch).open());
+  const {row,accept,decline}=reviewButtons(card,batch,()=>new EditDiff(this.app,this,batch).open());
   const problem=card.createDiv('owla-card-problem');
   const fail=(error:unknown)=>{const message=friendlyError(error);problem.setText(message);panel.say(message);};
   const ready=()=>{
@@ -1963,14 +1963,25 @@ class TurnRouteModal extends FuzzySuggestModal<RouteChoice>{
 }
 /** The text shown in a diff: an Excalidraw drawing as one line per element instead of its JSON block. */
 function reviewText(path:string,text:string){const body=isExcalidrawPath(path)||isExcalidrawText(text)?readableExcalidraw(text,excalidrawDecoder()):text;return noteText(body);}
-function renderSourceDiff(container:HTMLElement,batch:EditBatch) {
+const HELD_NOTE='Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.';
+const isHeld=(batch:EditBatch,butler:Butler)=>!!batch.deferred&&!batch.edit.create&&butler.addsActiveContent(batch.edit);
+const hiddenTextNote=(hidden:string[])=>'Adds hidden text: '+hidden.join(', ')+'.';
+function renderSourceDiff(container:HTMLElement,batch:EditBatch,butler:Butler) {
  const {edit,reasons}=batch;
  container.empty();
  container.createEl('p',{text:edit.path,cls:'owla-review-path'});
  const list=container.createEl('ul');
  for(const reason of reasons)list.createEl('li',{text:reason});
  for(const warning of editWarnings(edit.before,edit.after))container.createEl('p',{text:warning,cls:'owla-review-warning'});
- const diff=container.createDiv('owla-diff');
+ // The card's own warnings, because the edit can be accepted from here too.
+ const hidden=hiddenAdditions(edit);
+ if(hidden.length)container.createEl('p',{text:hiddenTextNote(hidden),cls:'owla-review-warning'});
+ if(isHeld(batch,butler))container.createEl('p',{text:HELD_NOTE,cls:'owla-review-warning'});
+ if(butler.prefs.smartAssist&&butler.prefs.riskyEditWarning){
+  const risks=riskyEditReasons(edit.before,edit.after,edit.path);
+  if(risks.length)container.createEl('p',{text:'This edit may be destructive: '+risks.join('. ')+'.',cls:'owla-review-warning'});
+ }
+ const diff=container.createDiv({cls:'owla-diff',attr:{tabindex:'0'}});
  let firstChange:HTMLElement|undefined;
  for(const part of diffLines(reviewText(edit.path,edit.before),reviewText(edit.path,edit.after))){
   if(!part.added&&!part.removed){diff.createEl('pre',{text:part.value,cls:'owla-unchanged'});continue;}
@@ -2084,7 +2095,7 @@ function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
    if(slash>0)card.createDiv({text:edit.path.slice(0,slash),cls:'owla-edit-path'});
    card.createEl('p',{text:reasons.length > 1 ? reasons.length+' changes' : edit.reason});
    const hidden=hiddenAdditions(edit);
-   if(hidden.length)card.createEl('p',{text:'Adds hidden text: '+hidden.join(', ')+'.',cls:'owla-card-hidden',attr:{role:'note'}});
+   if(hidden.length)card.createEl('p',{text:hiddenTextNote(hidden),cls:'owla-card-hidden',attr:{role:'note'}});
    if(warn){
     const warnings=riskyEditReasons(edit.before,edit.after,edit.path);
     if(warnings.length){
@@ -2099,15 +2110,18 @@ function editHeader(parent:HTMLElement,batch:EditBatch,warn:boolean){
    }
  return card;
 }
-function reviewButtons(card:HTMLElement,review:()=>void){
+/** The buttons on each waiting edit's card. View diff decides through them, so both places follow the same rules. */
+const reviewControls=new WeakMap<EditBatch,{accept:HTMLButtonElement;decline:HTMLButtonElement}>();
+function reviewButtons(card:HTMLElement,batch:EditBatch,review:()=>void){
    const row = card.createDiv('owla-message-actions');
    const accept = row.createEl('button',{text:'Accept',cls:'mod-cta'});
    const decline = row.createEl('button',{text:'Decline'});
    row.createEl('button',{text:'View diff'}).onclick = review;
+   reviewControls.set(batch,{accept,decline});
  return {row,accept,decline};
 }
 class EditDiff extends Modal {
- constructor(app:App, butler:Butler, private batch:EditBatch) {
+ constructor(app:App, private butler:Butler, private batch:EditBatch) {
   super(app);
   butler.ownModal(this);
  }
@@ -2115,7 +2129,36 @@ class EditDiff extends Modal {
  onOpen() {
   this.modalEl.addClass('owla-review');
   this.setTitle('Suggested changes');
-  renderSourceDiff(this.contentEl,this.batch);
+  this.render();
+ }
+
+ private render() {
+  const {batch}=this,{before,after}=batch.edit;
+  renderSourceDiff(this.contentEl,batch,this.butler);
+  const row=this.contentEl.createDiv('owla-review-actions');
+  const button=(name:'accept'|'decline',text:string,cls:string)=>{
+   const control=row.createEl('button',{text,cls,attr:{type:'button'}});
+   control.disabled=!this.control(name);
+   control.onclick=()=>{
+    // Never decide on text that is not the text shown here.
+    if(batch.edit.before!==before||batch.edit.after!==after){
+     this.render();
+     new Notice('This edit changed while you were reading. Check it again.');
+     return;
+    }
+    const card=this.control(name);
+    this.close();
+    if(card)card.click();
+    else new Notice('This edit can no longer be decided here. Check its card.');
+   };
+  };
+  button('decline','Decline','');
+  button('accept','Accept','mod-cta');
+ }
+
+ private control(name:'accept'|'decline') {
+  const control=reviewControls.get(this.batch)?.[name];
+  return control?.isConnected&&!control.disabled?control:undefined;
  }
 
  onClose() { this.contentEl.empty(); }
@@ -4951,8 +4994,10 @@ export class ButlerView extends ItemView {
   const missingImage=(batch:EditBatch)=>batch.images?.some(image=>!this.butler.stagedImages.has(image.path))??false;
   const missingReason='The downloaded image is gone after a restart. Decline and ask for it again.';
   if (pendingEdits.length > 1) {
-   const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-label':'All pending edits'}});
-   bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count'});
+   // Named by its own text. Obsidian shows an aria-label as a tooltip, which covered the first card.
+   const countId='owla-pending-'+randomUUID();
+   const bar = this.pendingArea.createDiv({cls:'owla-bulk-bar',attr:{role:'group','aria-labelledby':countId}});
+   bar.createSpan({text:pendingEdits.length+' edits pending',cls:'owla-bulk-count',attr:{id:countId}});
    const both = bar.createDiv('owla-bulk-actions');
    const acceptAll = both.createEl('button',{text:'Accept all',cls:'mod-cta',attr:{type:'button'}});
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
@@ -4979,10 +5024,10 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
-   if(batch.deferred&&!edit.create&&this.butler.addsActiveContent(edit))card.createEl('p',{text:'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
+   if(isHeld(batch,this.butler))card.createEl('p',{text:HELD_NOTE,cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
-   const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
+   const {row,accept,decline}=reviewButtons(card,batch,()=>new EditDiff(this.app,this.butler,batch).open());
    // Drawings, canvases, bases and downloaded images cannot be described to the assistant as text.
    if(diff&&!batch.images?.length)this.revisionControls(card,row,batch);
    this.summarizeEdit(card,batch,diff);
@@ -6236,7 +6281,7 @@ if(this.history.length>12&&!this.historyShortened){this.historyShortened=true;ne
  // What was typed under "Change…" returns to that field with the edit.
  if(revision)this.status.setText(signal.aborted||explained?'':message);
  else if(this.canRestoreDraft()){restoreTurn();
- this.status.setText(signal.aborted||explained?'':'Draft restored · '+message);}
+ this.status.setText(signal.aborted||explained?'':'Draft restored');}
  else{this.status.setText(signal.aborted||explained?'':message);const restore=actions.createEl('button',{text:'Restore draft'});restore.onclick=()=>{if(this.controller||!this.canRestoreDraft()){new Notice('Send or clear the current draft before restoring this one.');return;}restoreTurn();restore.remove();this.composer.focus();this.status.setText('Draft restored');};}}
  finally{{const kept=new Set(this.butler.pendingEdits.flatMap(batch=>(batch.images??[]).map(image=>image.path)));for(const path of [...this.butler.stagedImages.keys()])if(!kept.has(path))this.butler.stagedImages.delete(path);}this.cancelActiveQuestionCard(false);this.previews.clear();this.offeredToolNames=null;this.keepScroll(content,this.followLatest,()=>{heading.removeClass('is-working');summary.setText('Sources & activity');disclosure.open=false;cancelReveal();clearNodeInterval(streamStatusTimer);streamStatus.remove();statusPanel.remove();});await releaseReply();this.releaseReply=undefined;this.controller=null;this.setSendBusy(false);if(this.status.getText()==='Stopping previous turn…'){this.status.setText('');this.noteSuggestionIdentity='';this.scheduleNoteSuggestions();}this.refreshMessageActions();this.updateScrollLatest();if(override)this.applyOverrideLabel();this.refreshModel();this.renderConnection();this.renderAttachments();this.butler.view?.renderPendingEdits();}
  }
