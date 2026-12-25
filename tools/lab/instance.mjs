@@ -174,9 +174,9 @@ export async function launch(name, {version} = {}) {
   if (root) chmodSync('/tmp/.X11-unix', 0o1777);
   for (const file of readdirSync(at.profile)) if (/^Singleton|^DevToolsActivePort$/.test(file)) rmSync(join(at.profile, file), {force: true});
   const env = {LANG: process.env.LANG || 'C.UTF-8', TZ: process.env.TZ || 'UTC', SHELL: '/bin/sh', TMPDIR: '/tmp',
-    PATH: at.bin + ':/usr/local/bin:/usr/bin:/bin', HOME: at.home, XDG_CONFIG_HOME: join(at.home, '.config'),
+    PATH: '/usr/bin:/bin', HOME: at.home, XDG_CONFIG_HOME: join(at.home, '.config'),
     OWLA_LAB: name, OWLA_SIM_DIR: at.sim};
-  // Nothing else of this session, such as its sign-ins, reaches Obsidian.
+  // The PATH is the short one that desktop apps get. Nothing else of this session, such as its sign-ins, reaches Obsidian.
   const log = openSync(at.log, 'a'), who = user() ?? {};
   // -noreset: without it the server starts over, with helper programs, whenever its last window closes.
   // -displayfd lets the server pick a free display, so labs can run side by side.

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import {mkdirSync, readdirSync, symlinkSync} from 'node:fs';
+import {join} from 'node:path';
 import {PANE} from '../driver.mjs';
 import {layout} from '../report.mjs';
+import {own} from '../instance.mjs';
 import {test} from '../run.mjs';
 
 const edit = (path, oldText, newText) => [{call: 'read_note', args: {path}}, {call: 'propose_edit', args: {path, oldText, newText, reason: 'Lab test'}}, {say: 'The change is ready.'}];
@@ -72,4 +75,16 @@ test('the chat fits at every width in light and dark', async lab => {
   await lab.ask('Change it', [{say: 'A table first.\n\n| Item | Value |\n| --- | --- |\n| One | 1 |\n\n'}, ...edit('Alpha.md', 'The budget is 400 euros.', 'The budget is 450 euros.')]);
   const result = await layout(lab, 'pending edit');
   assert.deepEqual(result.problems, []);
+});
+
+test('OWLA finds every provider in ~/.local/bin by itself', {provider: ''}, async lab => {
+  const folder = join(lab.at.home, '.local/bin');
+  mkdirSync(folder, {recursive: true});
+  for (const command of readdirSync(lab.at.bin)) symlinkSync(join(lab.at.bin, command), join(folder, command));
+  own(lab.at.home);
+  for (const provider of ['codex', 'claude', 'gemini', 'opencode', 'hermes']) {
+    await lab.prefs({provider, [provider + 'Executable']: ''});
+    await lab.connectProvider(provider);
+    assert.ok(lab.sent().some(entry => entry.provider === provider), provider + ' did not reach its stand-in');
+  }
 });

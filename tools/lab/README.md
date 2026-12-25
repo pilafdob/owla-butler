@@ -35,7 +35,7 @@ Errors name the file and line in `src/`, although Obsidian runs the same minifie
 ## Tests
 
 ```bash
-npm run lab test                                   # all, about 45 seconds
+npm run lab test                                   # all, about 30 seconds
 npm run lab test undo                              # tests with "undo" in the name
 npm run lab test undo -- --repeat 10               # is it flaky?
 npm run lab test undo -- --against 5.0.0-dev.7     # did my change break it, or was it broken before?
@@ -74,6 +74,6 @@ Makes 5,000 notes, runs the actions that read the whole vault, and prints the lo
 
 ## Where things are
 
-Everything is in one folder: `OWLA_LAB_DIR`, else `/opt/owla-lab` if it exists, else `/tmp/owla-lab`. `npm run lab clean` removes the vaults. The lab opens only vaults it made there, and gives Obsidian none of your environment variables or sign-ins. As root it runs Obsidian as the user `owla-lab`, because root ignores file permissions and hides faults.
+Everything is in one folder: `OWLA_LAB_DIR`, else `/opt/owla-lab` if it exists, else `/tmp/owla-lab`. The cloud environment "owla-butler" fills `/opt/owla-lab` before a session starts; `owla-obsidian start` there opens the newest developer prerelease in a small test vault without this repository. `npm run lab clean` removes the lab's own vaults. The lab opens only vaults it made there, and gives Obsidian none of your environment variables or sign-ins. As root it runs Obsidian as the user `owla-lab`, because root ignores file permissions and hides faults.
 
 `OWLA_LAB_OBSIDIAN=1.14.5` picks another Obsidian version, and `OWLA_LAB_PROVIDERS=<folder>` other stand-ins.
