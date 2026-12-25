@@ -12,6 +12,8 @@ Only the latest stable release receives security fixes. Dev builds (`<version>-d
 | Older stable releases | No — update first |
 | Dev prereleases | No |
 
+**Hermes Agent is a legacy provider.** After OWLA 5.0, OWLA's connection to Hermes Agent gets no more updates, and that includes security fixes. Security holes found in it later will stay open, so using Hermes through OWLA becomes riskier over time. Hermes Agent itself is still developed by its own makers.
+
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for a security problem.
@@ -34,6 +36,7 @@ You can expect an acknowledgement within a week. Fixes are released as a patch v
 
 ## Out of scope
 
+- Vulnerabilities only in OWLA's Hermes Agent connection that are reported after the 5.0 release.
 - Vulnerabilities in Obsidian, Codex, Claude Code, Antigravity, OpenCode, Hermes Agent or the model services themselves. Report those to their maintainers.
 - Issues that need an attacker who already controls your computer or your user account.
 - Content a model produces that is wrong but stays inside a reviewed proposal.
