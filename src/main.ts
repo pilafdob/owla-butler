@@ -4758,16 +4758,24 @@ export class ButlerView extends ItemView {
   };
   if(this.revisionDrafts.has(batch))show(false);
  }
+ /** Why an edit is accepted on its own card and not with Accept all; empty for an ordinary edit. */
+ private acceptedAlone(batch:EditBatch):string{
+  const waits=!!batch.deferred||!!batch.edit.create;
+  return [...(hiddenAdditions(batch.edit).length?['hidden text']:[]),
+   ...(waits&&this.butler.addsActiveContent(batch.edit)?['web content or plugin code']:[])].join(', ');
+ }
  /** Accept or decline every pending note edit in order, stopping at the first one that fails. */
  private async decideAllEdits(keep:boolean){
   if (this.decidingAll) return;
   this.decidingAll = true;
-  let done = 0, hidden = 0;
+  let done = 0;
+  const alone:string[] = [];
   try {
    for (const batch of [...this.butler.pendingEdits]) {
     if (!this.butler.pendingEdits.includes(batch) || this.butler.resolvingEdits.has(batch)) continue;
-    // Text the note would not show is accepted one card at a time.
-    if (keep && hiddenAdditions(batch.edit).length) { hidden++; continue; }
+    // Text the note would not show, and content that loads or runs once it is in a note, are accepted one card at a time.
+    const why = keep ? this.acceptedAlone(batch) : '';
+    if (why) { alone.push(batch.edit.path.slice(batch.edit.path.lastIndexOf('/') + 1) + ' (' + why + ')'); continue; }
     if (!await this.decideEdit(batch, keep)) break;
     done++;
    }
@@ -4777,7 +4785,7 @@ export class ButlerView extends ItemView {
    this.renderPendingEdits();
   }
   const left = this.butler.pendingEdits.length;
-  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (hidden ? ' Edits that add hidden text are accepted one by one.' : '');
+  const outcome = (keep ? 'Accepted ' : 'Declined ') + done + ' edit' + (done === 1 ? '' : 's') + (left ? '. ' + left + ' still pending.' : '.') + (alone.length ? ' Accept these one by one: ' + alone.slice(0,3).join(', ') + (alone.length > 3 ? ' and ' + (alone.length - 3) + ' more' : '') + '.' : '');
   new Notice(outcome);
   this.announcer?.say(outcome);
  }
@@ -4958,7 +4966,7 @@ export class ButlerView extends ItemView {
    const declineAll = both.createEl('button',{text:'Decline all',attr:{type:'button'}});
    this.bulkButtons = [acceptAll, declineAll];
    acceptAll.disabled = declineAll.disabled = this.decidingAll || this.isBusy() || this.butler.resolvingEdits.size>0;
-   if(pendingEdits.some(missingImage)||pendingEdits.every(batch=>hiddenAdditions(batch.edit).length)){acceptAll.disabled=true;}
+   if(pendingEdits.some(missingImage)||pendingEdits.every(batch=>this.acceptedAlone(batch))){acceptAll.disabled=true;}
    acceptAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(true); };
    declineAll.onclick = () => { acceptAll.disabled = declineAll.disabled = true; void this.decideAllEdits(false); };
   }
@@ -4979,7 +4987,7 @@ export class ButlerView extends ItemView {
     caption.createSpan({text:image.path});
     if(/^https:\/\//.test(image.source))caption.createEl('a',{text:'Source',href:image.source,attr:{target:'_blank',rel:'noopener'}});
    }
-   if(batch.deferred&&!edit.create&&this.butler.addsActiveContent(edit))card.createEl('p',{text:'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
+   if((batch.deferred||edit.create)&&this.butler.addsActiveContent(edit))card.createEl('p',{text:edit.create?'This new note has web content or plugin code, which could load or run when you open it.':'Not in the note yet. This edit adds web content or plugin code, which could load or run right away. Accept writes it.',cls:'owla-card-held'});
    const diff = editWordDiff(edit);
    if (diff) renderWordDiff(card, diff);
    const {row,accept,decline}=reviewButtons(card,()=>new EditDiff(this.app,this.butler,batch).open());
