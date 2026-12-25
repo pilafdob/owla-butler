@@ -1,5 +1,20 @@
 # OWLA Butler verification
 
+## 5.0 RC — macOS `npm test` for 5.0.0-dev.5, dev.6 and dev.7 (2026-12-23 to 2026-12-25, macOS 27.4)
+
+| Build | Commit (`Developer-Prerelease`) | 5.0.0-RC | Tests | Pass | Fail | Skipped | Todo |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5.0.0-dev.5 | `63635dc` | `a61b45e` | 1,541 | 1,535 | 0 | 6 | 0 |
+| 5.0.0-dev.6 | `d662ad0` | `41d1828` | 1,639 | 1,632 | 0 | 7 | 0 |
+| 5.0.0-dev.7 | `8b55f94` | `855f4c8` | 1,725 | 1,716 | 0 | 8 | 1 |
+
+- **Tree:** these are the developer builds: 5.0.0-RC plus the developer-only features. The dev.6 run used an earlier commit with the same git tree as the tagged one. 5.0.0-RC itself was not run separately on this Mac.
+- **Setup:** Node 24.15.0, normal user, not root, in a temporary worktree. For dev.7, `npm ci`, `build`, `check`, `lint` (0 errors, 6 warnings), `guard:test` and `check:release` also pass.
+- **Skipped for dev.7:** seven Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery, access rights of the Hermes key copy) and one that needs a Mac without `/usr/bin/fm`.
+- **Todo:** "Undo restores Windows line breaks when the edit left none" is a known limit and still fails.
+- **Live on macOS, one try each:** in a separate Obsidian 1.16.2 with a disposable vault, **Change…** on a waiting edit and Decline worked with real Codex in dev.6. A Codex web question with the code of PR #97, run outside Obsidian, was answered with two sources.
+- **Not verified here:** no other live check of these builds in Obsidian on macOS, none of the changes in dev.7 in a running Obsidian on macOS, and no Windows run of these trees by hand.
+
 ## 5.0 RC — macOS live check of /upkeep, the question card and the highlight rule (2026-12-22, macOS 27.4)
 
 - **Tree:** branch `claude/upkeep-live-fixes`, cut from 5.0.0-RC at `60ca588` (PR #69 merged). The checks started on `60ca588` and went on with each fix installed; the last code commit is `8ee1024` (`main.js` 1,484,029 bytes, SHA-256 `83c08daa…`).
