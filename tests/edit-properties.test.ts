@@ -121,10 +121,8 @@ function vault(text:string){
  return {note,start};
 }
 
-// Left out: a Windows note that the edit leaves without any line break. See the todo test below.
 rule('an accepted edit and its Undo leave a closed note exactly as it was, also after a restart',
  fc.asyncProperty(edits(fc.constant<Ending>('\n')),ending,fc.boolean(),fc.boolean(),async({before,after},eol,restart,typed)=>{
-  fc.pre(eol==='\n'||!before.includes('\n')||after.includes('\n'));
   const onDisk=(text:string)=>text.replace(/\n/g,eol),v=vault(onDisk(before)),butler=v.start();
   // The assistant reads and proposes with \n; the file keeps its own line breaks.
   assert.equal(await butler.currentText('A.md'),before);
@@ -146,15 +144,18 @@ rule('an accepted edit and its Undo leave a closed note exactly as it was, also 
   assert.equal(v.note.text,onDisk(before)+later);
  }),{runs:DISK_RUNS});
 
-// Bugs the rules above found, each as the smallest note that shows it. "todo" marks a known limit: it runs and is
-// counted without failing the suite. If it is ever fixed, remove the mark and what the rule above leaves out.
+// Bugs the rules above found, each as the smallest note that shows it.
 test('"Change…" keeps the first character of an edit above an empty first line',()=>{
  assert.deepEqual(changedPassage({before:'\n',after:'!\n'}),{before:'',after:'!'});
 });
-test('Undo restores Windows line breaks when the edit left none',{todo:'known limit'},async()=>{
+for(const restart of [false,true])test('Undo restores Windows line breaks when the edit left none'+(restart?' after a restart':''),async()=>{
  const v=vault('one\r\ntwo'),butler=v.start(),batch={edit:{path:'A.md',before:'one\ntwo',after:'one',reason:'r'},reasons:['r']};
  await butler.applyProvisional(batch);await butler.resolveEdit(batch,true);
- await butler.restoreEdit(batch.edit);
+ assert.equal(v.note.text,'one');
+ if(restart){
+  const next=v.start();
+  await next.restoreStoredEdit(next.storedEdit(butler.undoRecord(batch.edit)));
+ }else await butler.restoreEdit(batch.edit);
  assert.equal(v.note.text,'one\r\ntwo');
 });
 test('Undo never changes an identical passage elsewhere after typing in the edited one',()=>{
