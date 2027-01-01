@@ -149,7 +149,7 @@ export default class Butler extends Plugin {
  /** SHA-256 of each image file OWLA wrote on Accept, so Undo trashes only files it wrote and that are unchanged. */
  private readonly writtenImages=new Map<string,string>();
  /** The recovery backup written for each edit, and the undo record that replaces it on Accept. */
- private readonly editBackups=new WeakMap<Proposal,string>();
+ private readonly editBackups=new WeakMap<Proposal,{id:string;original?:string}>();
  private readonly undoRecords=new WeakMap<Proposal,string>();
  /** Edits accepted in this session that can still be undone. */
  private readonly acceptedBatches=new Set<EditBatch>();
@@ -1440,7 +1440,11 @@ export default class Butler extends Plugin {
   const plain=canonical.toLowerCase().endsWith('.md')&&!isExcalidrawPath(canonical)&&!isExcalidrawNote(edit.before);
   const prepare = (current:string) => {
    if(!sameFileContent(canonical,current,edit.before))assertFresh(plain?noteText(current):current,plain?noteText(edit.before):edit.before);
-   this.editBackups.set(edit,backupEdit(this.vaultStorage(),edit));
+   // When the last break disappears, Undo cannot infer CRLF from the edited file.
+   // Keep the disk text in the backup without changing the LF proposal used for review.
+   const original=plain&&current.includes('\r\n')&&!edit.after.includes('\n')?current:undefined;
+   const id=backupEdit(this.vaultStorage(),original?{...edit,before:original}:edit);
+   this.editBackups.set(edit,{id,original});
    beforeWrite?.();
   };
   if (view) {
@@ -1809,7 +1813,8 @@ export default class Butler extends Plugin {
   const {edit}=batch;
   // Only images OWLA wrote for this edit have a hash; others are never trashed.
   const images=(batch.images??[]).flatMap(({path})=>{const hash=this.writtenImages.get(path);return hash?[{path,hash}]:[];});
-  const id=recordAcceptedEdit(this.vaultStorage(),edit,images,this.editBackups.get(edit));
+  const backup=this.editBackups.get(edit);
+  const id=recordAcceptedEdit(this.vaultStorage(),backup?.original?{...edit,before:backup.original}:edit,images,backup?.id);
   if(id){this.undoRecords.set(edit,id);this.recordedPaths?.paths.set(id,edit.path);}
   this.acceptedBatches.add(batch);
  }
@@ -1856,7 +1861,7 @@ export default class Butler extends Plugin {
  }
  /** The text that undoes an edit: the original, except for drawings, which need a version-aware revert. */
  private restoredText(edit:Proposal){
-  if(!isExcalidrawPath(edit.path)&&!isExcalidrawNote(edit.before)&&!isExcalidrawNote(edit.after))return edit.before;
+  if(!isExcalidrawPath(edit.path)&&!isExcalidrawNote(edit.before)&&!isExcalidrawNote(edit.after))return this.editBackups.get(edit)?.original??edit.before;
   if(!isExcalidrawText(edit.before)||!isExcalidrawText(edit.after))return edit.before;
   try{return revertExcalidraw(edit.before,edit.after,excalidrawDecoder());}catch{return edit.before;}
  }
