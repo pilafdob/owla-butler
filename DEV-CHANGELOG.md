@@ -6,6 +6,14 @@ This file exists only on `Developer-Prerelease`. Dev build entries go here, neve
 
 ## Dev builds
 
+### 5.0.0-dev.10
+
+A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with #121. `main` stays at 4.0.0. The plugin has one change since 5.0.0-dev.9.
+
+- **Undo keeps Windows line breaks.** If a note with Windows line breaks was not open and an accepted edit left it without any line break, Undo brought the text back with Unix line breaks. It now restores the note as it was. A note that is open is still saved with Unix line breaks by Obsidian's editor.
+
+Not tested live: this exact case (an edit that removes every line break, then Undo) has not been tried in a running Obsidian on macOS, Windows or Linux. Nothing in this build was tried in Obsidian on Windows, or with a real provider on Linux.
+
 ### 5.0.0-dev.9
 
 A further dev prerelease of OWLA Butler 5.0.0 from `5.0.0-RC`, with #117 (Linux) and #118 (testing tools). It is the first build published by the `Publish dev build` workflow instead of from a Mac. `main` stays at 4.0.0. The full list is the "Since 5.0.0-dev.8" part of the 5.0.0 entry in `CHANGELOG.md`.
