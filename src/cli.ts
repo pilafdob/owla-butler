@@ -402,17 +402,20 @@ export function terminateProcessTree(child:ChildProcessWithoutNullStreams,signal
 }
 
 /**
- * Servers that listen on a socket do not notice that Obsidian closed: unlike the
- * assistants that read their stdin, they keep running. Obsidian does not unload
- * plugins when it quits, so the quit event stops every server listed here.
+ * Programs that do not end by themselves when Obsidian closes: servers that listen
+ * on a socket, and Claude Code, which finishes its reply after its stdin closed.
+ * Obsidian does not unload plugins when it quits, so the quit event stops every
+ * program listed here.
  */
 const servers=new Set<ChildProcessWithoutNullStreams>();
-export function trackServer(child:ChildProcessWithoutNullStreams):void{
+/** Returns a function that takes the program off the list again. */
+export function trackServer(child:ChildProcessWithoutNullStreams):()=>void{
  servers.add(child);
  const forget=()=>{servers.delete(child);};
  child.once('exit',forget);
  // A program that could not be started never reports an exit.
  child.once('error',()=>{if(!child.pid)forget();});
+ return forget;
 }
 export const serversRunning=():boolean=>servers.size>0;
 /** Asks every tracked server to stop, before the first await, and ends those still there after the grace time. */
