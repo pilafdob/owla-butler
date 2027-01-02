@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ClaudeBridge} from '../src/claude';
+import {serversRunning} from '../src/cli';
 import {CodexBridge} from '../src/codex';
 import {GeminiBridge} from '../src/gemini';
 import {LIVE_SESSION_CHARS,LIVE_SESSION_LIMIT,LiveSessions} from '../src/live-session';
@@ -60,6 +61,7 @@ test('Claude: the next turn continues the same process; everything else starts a
   const first=await run(turn('one'));
   assert.deepEqual(first.seen,['HISTORY one']);
   assert.ok(bridge.running,'the process waits for the follow-up');
+  assert.equal(serversRunning(),false,'a waiting process does not hold up quitting');
   const second=await run(turn('two',first.session));
   assert.equal(second.pid,first.pid);
   assert.deepEqual(second.seen,['HISTORY one','two'],'no replay on a kept session');
