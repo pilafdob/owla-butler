@@ -7,21 +7,24 @@
   },
   "platforms": {
     "macos": {
-      "date": "",
-      "system": "",
-      "obsidian": "",
-      "tester": "",
-      "providers": [],
-      "evidence": "",
+      "date": "2027-01-02",
+      "system": "macOS 27.4, Apple silicon (Mac14,2)",
+      "obsidian": "1.16.2",
+      "tester": "Claude Code, on the maintainer’s Mac",
+      "providers": [
+        "Codex",
+        "Gemini (Antigravity)"
+      ],
+      "evidence": "5.0.0 — macOS release check (2027-01-02, macOS 27.4)",
       "checks": {
-        "install": "not run",
-        "update": "not run",
-        "provider": "not run",
-        "edits": "not run",
-        "changedNote": "not run",
-        "excluded": "not run",
-        "restart": "not run",
-        "layout": "not run",
+        "install": "pass",
+        "update": "pass",
+        "provider": "pass",
+        "edits": "pass",
+        "changedNote": "pass",
+        "excluded": "pass",
+        "restart": "pass",
+        "layout": "pass",
         "shutdown": "not run"
       }
     },

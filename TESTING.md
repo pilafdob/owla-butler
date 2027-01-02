@@ -37,6 +37,21 @@
 - **Stand-ins in Obsidian** (`lab test`): 24 of 25 passed. In the other one OpenCode's stand-in did not start in time; it did not happen again in more than 90 further starts with these files. In repeats under load, "a force quit of Obsidian ends the provider: opencode" found the server still running after the 7 s the test allows in 6 of 30 runs, and equally often without PR #125. In 16 measured force quits the server always ended within 5 s, so the cause is not known.
 - **Not verified:** Codex, Gemini, OpenCode and Hermes with a real account on Linux, PDF, Canvas and web search in this run, a Linux desktop session, Wayland, ARM, Flatpak, Snap and AppImage.
 
+## 5.0.0 — macOS release check (2027-01-02, macOS 27.4)
+
+- **Files:** the same three files as in the Windows and Linux checks, built on this Mac from 5.0.0-RC at `06fa237`: `main.js` `e0dee329…65e08fcf`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. The build has no Updates tab.
+- **Gates** (macOS 27.4, Apple silicon, Node 24.15.0, normal user): `npm test` **1,776 tests / 1,767 pass / 0 fail / 9 skipped / 0 todo**: seven Windows-only, one Linux-only, one that needs a Mac without `/usr/bin/fm`. `npm ci`, `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** a separate background-only copy of Obsidian 1.16.2 with its own app ID and profile, re-signed and patched only to stay in the background, and disposable vaults of invented notes, driven over the DevTools protocol. It never came to the front. One try per check unless stated. No console errors.
+- **Update from 4.0.0** (the public release files, real Codex): the settings that were changed, a saved chat and a waiting edit were kept. The waiting edit was accepted in 5.0.0 and undone with the Undo command; after the update the chat shows no Undo button for it. The saved chat reopened and continued. An edit already accepted in 4.0.0 cannot be undone ("No accepted edit to undo"); by the maintainer's decision this counts as a pass, as on Windows.
+- **Codex** (codex-cli 0.180.0, `gpt-6-luna`, low) and **Gemini** (Antigravity 1.6.7, `gemini-4-hydrogen`, low): connect, a vault tool turn with Accept and Undo, Stop during a reply, the next answer, turning OWLA off and on, reconnect and another answer all work. A first Codex run did not count for Stop and shutdown, because the reply ended before the test acted; it was repeated with a longer reply.
+- **Edits** (Codex): Accept and Undo on a closed CRLF note and on a note with an empty first line restore every byte; Decline leaves a CRLF note as it was. An open CRLF note is saved with LF by Obsidian's editor, and its text is restored.
+- **Note changed or renamed while an edit waits:** text added elsewhere was kept and the edit applied. When the same passage had changed, the card said "Out of date", Accept wrote nothing and OWLA said so. After a rename the edit went to the renamed note.
+- **Excluded folder:** Codex and Gemini were refused `Private/Secret.md`, and a search by Codex did not find its text.
+- **Restart:** the saved chat was listed and reopened, Undo of an accepted edit worked after the restart, and no dialog opened.
+- **Layout:** with a table and a waiting edit on screen, no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark. At 240 px the table scrolls sideways inside its own box, as intended for wide tables.
+- **Shutdown, incomplete:** turning OWLA off and quitting Obsidian, each during a reply, left no process of Codex or Gemini. **The same with Claude Code was not done**, because Claude Code is not signed in on this Mac, so the `shutdown` check stays "not run".
+- **Not verified:** Claude Code in any check, OpenCode and Hermes, Siri AI, PDF, Canvas, web search, attachments, VoiceOver, an Intel Mac.
+
 ## 5.0 RC — Linux, simulated providers in Obsidian (2026-12-25, Ubuntu 24.04 cloud container, Obsidian 1.16.2)
 
 - **What answered:** the stand-ins in `tools/simulator`, not real assistants. This shows OWLA's side of each connection and nothing about real answers, sign-in or account limits.
