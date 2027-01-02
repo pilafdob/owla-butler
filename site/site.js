@@ -1245,7 +1245,7 @@
   var ruler = document.querySelector('[data-ruler]');
   var eras = Array.prototype.slice.call(document.querySelectorAll('.era'));
   if (ruler && eras.length) {
-    var DAY = 86400000, start = Date.UTC(2026, 10, 4), span = 41;
+    var DAY = 86400000, start = Date.UTC(2026, 10, 4), span = 61;
     var daysEl = ruler.querySelector('[data-ruler-days]');
     var nameEl = ruler.querySelector('[data-ruler-name]'), datesEl = ruler.querySelector('[data-ruler-dates]');
     var cols = [];

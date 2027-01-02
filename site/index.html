@@ -44,8 +44,8 @@
       "description": "An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.",
       "applicationCategory": "ProductivityApplication",
       "applicationSubCategory": "Obsidian Plugin",
-      "operatingSystem": "macOS, Windows",
-      "softwareVersion": "4.0.0",
+      "operatingSystem": "macOS, Windows, Linux",
+      "softwareVersion": "5.0.0",
       "license": "https://opensource.org/licenses/MIT",
       "isAccessibleForFree": true,
       "offers": {
@@ -136,10 +136,10 @@
         },
         {
           "@type": "Question",
-          "name": "Why not Linux or mobile?",
+          "name": "Does it run on Linux or mobile?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Neither is supported yet. The plugin is desktop-only and built for macOS and Windows."
+            "text": "Linux yes, from 5.0 on. Siri AI and the features that use Apple's on-device model need a Mac. Mobile is not supported: OWLA starts command line programs, which Obsidian on a phone or tablet cannot do."
           }
         },
         {
@@ -1199,7 +1199,7 @@
     <div class="ruler" data-ruler hidden aria-hidden="true">
       <div class="ruler-now"><b data-ruler-name></b> <span data-ruler-dates></span></div>
       <div class="ruler-days" data-ruler-days></div>
-      <div class="ruler-scale"><span>4 Nov</span><span>14 Nov</span><span>24 Nov</span><span>4 Dec</span><span>14 Dec</span></div>
+      <div class="ruler-scale"><span>4 Nov</span><span>19 Nov</span><span>4 Dec</span><span>19 Dec</span><span>3 Jan</span></div>
     </div>
 
     <ol class="eras">
@@ -1313,8 +1313,8 @@
           <p>Gemini arrives through Google's Antigravity CLI, in its ask-first Default mode, with OWLA's tools on a local server guarded by a fresh token for each connection. After each session OWLA deletes its own Antigravity conversation. A review of each provider's terms leads OWLA to refuse Hermes's Anthropic provider and to link every provider's terms in settings.</p>
         </div>
       </li>
-      <li class="era era-next" id="v5" data-name="5.0" data-releases="">
-        <div class="era-head"><span class="era-v">5.0</span><span class="era-d">In testing as 5.0.0-dev</span></div>
+      <li class="era" id="v5" data-name="5.0" data-releases="5.0.0:2027-01-02">
+        <div class="era-head"><span class="era-v">5.0</span><span class="era-d"><time datetime="2027-01-02">2 Jan</time></span></div>
         <div class="era-body">
           <h3>Quick Actions in mini windows, rebuilt sidebar and Smart Assist</h3>
           <p>See <a href="#quick-actions">Quick Actions</a> and <a href="#new">New in 5.0</a>.</p>
@@ -1376,8 +1376,6 @@
         <a class="btn btn-primary" href="https://obsidian.md/plugins?id=owla-butler">Install in Obsidian</a>
         <a class="btn btn-ghost" href="https://github.com/pilafdob/owla-butler/releases/latest">Latest release</a>
       </div>
-      <!-- Remove at the stable 5.0.0 release: until then Community plugins and "latest" serve 4.0. -->
-      <p class="fine dev-note">5.0 is in testing as a dev build and is not in Community plugins yet. To try it, download <code>main.js</code>, <code>manifest.json</code> and <code>styles.css</code> from the newest <a href="https://github.com/pilafdob/owla-butler/releases">release marked Pre-release</a> and copy them over your installed copy, in a test or backed-up vault. Keep <code>data.json</code>.</p>
     </div>
     <div class="install-side">
       <h3>You need</h3>
