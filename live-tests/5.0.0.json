@@ -37,7 +37,7 @@
       "evidence": "5.0.0 — Windows release check at `694c285` (2027-01-02, Windows 11)",
       "checks": {
         "install": "pass",
-        "update": "partial",
+        "update": "pass",
         "provider": "pass",
         "edits": "pass",
         "changedNote": "pass",
