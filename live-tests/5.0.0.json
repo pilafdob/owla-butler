@@ -13,7 +13,8 @@
       "tester": "Claude Code, on the maintainer’s Mac",
       "providers": [
         "Codex",
-        "Gemini (Antigravity)"
+        "Gemini (Antigravity)",
+        "Claude Code"
       ],
       "evidence": "5.0.0 — macOS release check (2027-01-02, macOS 27.4)",
       "checks": {
@@ -25,7 +26,7 @@
         "excluded": "pass",
         "restart": "pass",
         "layout": "pass",
-        "shutdown": "not run"
+        "shutdown": "pass"
       }
     },
     "windows": {
