@@ -40,6 +40,25 @@ function readJson(path) {
 // offered when the user allowed it.
 if (process.env.OWLA_WEB_SEARCH !== "1") REMOVED.push("websearch")
 
+// Obsidian can crash or be killed without stopping this server. End it once the
+// Obsidian process that started it is gone.
+const owner = Number(process.env.OWLA_OWNER_PID)
+function ownerGone() {
+  try {
+    process.kill(owner, 0)
+    return false
+  } catch (error) {
+    // EPERM means that the process exists.
+    return Boolean(error) && error.code === "ESRCH"
+  }
+}
+if (Number.isInteger(owner) && owner > 1 && !globalThis.owlaOwnerWatch) {
+  globalThis.owlaOwnerWatch = setInterval(() => {
+    if (ownerGone()) process.exit(0)
+  }, 5000)
+  globalThis.owlaOwnerWatch.unref?.()
+}
+
 export default Plugin.define({
   id: "owla.butler",
   async setup(ctx) {
@@ -61,6 +80,8 @@ export default Plugin.define({
               method: "POST",
               headers: { "content-type": "application/json", authorization: "Bearer " + token },
               body: JSON.stringify({ tool: tool.name, args: args || {} }),
+              // Disable Bun's default 300 s idle timeout because ask_user_questions waits for the user (ignored by Node).
+              timeout: false,
               signal: context && context.signal ? context.signal : undefined,
             })
             if (!response.ok) throw new Error("OWLA rejected the tool call with status " + response.status)

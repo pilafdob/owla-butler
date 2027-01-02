@@ -1,6 +1,6 @@
 {
   "name": "owla-butler",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "private": true,
   "keywords": ["obsidian-plugin","obsidian","ai","ai-assistant","ai-chat","chatbot","sidebar","copilot","llm","agent","codex","opencode","claude-code","gemini","antigravity","hermes-agent","writing-assistant"],
   "description": "Obsidian sidebar assistant for Codex, Claude Code, Gemini (Antigravity), OpenCode and Hermes Agent: current note context, attachments, vault search and reviewed edits",
@@ -10,6 +10,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "lint": "eslint src",
     "check:release": "node scripts/check-release.mjs",
+    "check:live": "node scripts/live-tests.mjs",
+    "lab": "node tools/lab/lab.mjs",
     "guard": "node scripts/vault-guard.mjs",
     "guard:test": "node scripts/vault-guard.test.mjs"
   },
@@ -21,7 +23,8 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
-    "obsidian": "1.14.4",
+    "fast-check": "^5.0.1",
+    "obsidian": "1.16.0",
     "tsx": "^4.0.0",
     "typescript": "~6.0.0",
     "typescript-eslint": "^8.73.0"

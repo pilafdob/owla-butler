@@ -248,7 +248,14 @@ test('task-fit notes follow model families, so new versions keep their guidance'
  const m=(id:string,displayName:string,efforts:string[]=['medium']):CodexModel=>({id,model:id,displayName,isDefault:false,defaultReasoningEffort:efforts[0],supportedReasoningEfforts:efforts.map(reasoningEffort=>({reasoningEffort,description:''}))} as CodexModel);
  assert.match(codexTaskFit(m('gpt-6.2-sol','GPT-6.2-Sol'))??'',/Balanced cost/);
  assert.match(codexTaskFit(m('gpt-6-astra','GPT-6-Astra'))??'',/Most capable/);
+ assert.match(geminiTaskFit(m('gemini-helium','Gemini Helium',['low','medium','high','xhigh'])),/coding.*Reasoning effort options: low, medium, high, xhigh\./);
  assert.match(geminiTaskFit(m('gemini-4-hydrogen','Gemini 4 Hydrogen',['default','low','medium','high','xhigh'])),/everyday.*Reasoning effort options: low, medium, high, xhigh\./);
  assert.match(geminiTaskFit(m('gemini-4-carbon','Gemini 4 Carbon')),/Deepest/);
  assert.match(geminiTaskFit(m('claude-sonnet-5-5','Claude Sonnet 5.5 (thinking)')),/Balanced cost and capability.*separate quota/);
+});
+
+test('upkeep report characters count even when the active note fills its estimate cap',()=>{
+ const input={prompt:'/upkeep',activeNoteText:'a'.repeat(24000),attachments:[],selections:[],recentMessages:[],previousImages:0,previousPdfs:0,webSearch:false};
+ const before=buildRoutingContext(input),after=buildRoutingContext({...input,additionalContextChars:3500});
+ assert.equal(after.estimatedTokens,(before.estimatedTokens??0)+1000);
 });

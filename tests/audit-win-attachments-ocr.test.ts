@@ -54,3 +54,12 @@ for(const platform of ['darwin','win32','linux'] as const){
   });
  }
 }
+test('all vaults share one OCR helper, and a helper an earlier version built for a vault is used on',async()=>{
+ const shared=join(scratch,'shared'),vault=join(scratch,'old-vault');
+ const place=(dir:string)=>{mkdirSync(join(dir,'ocr'),{recursive:true});const path=join(dir,'ocr','owla-ocr-'+version);writeFileSync(path,'');return path;};
+ const old=place(vault);
+ assert.equal(await ensureOcrBinary(shared,'darwin',vault),old);
+ const helper=place(shared);
+ assert.equal(await ensureOcrBinary(shared,'darwin',vault),helper);
+ assert.equal(await ensureOcrBinary(shared,'darwin',join(scratch,'new-vault')),helper);
+});

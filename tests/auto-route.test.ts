@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {autoEntries,autoFallbackRoute,calibrateTask,classifyInstructions,decodeTaskClass,nearestEffort,offeredEntries,pickRoute,remainingUsage,scoreEntries,type ProviderOffer,type TaskClass} from '../src/auto-route';
+import {autoEntries,autoFallbackRoute,canonicalModelKey,calibrateTask,classifyInstructions,decodeTaskClass,nearestEffort,offeredEntries,pickRoute,remainingUsage,scoreEntries,type ProviderOffer,type TaskClass} from '../src/auto-route';
 import {currentModels,modelProfile} from '../src/model-profiles';
 import {migrateSettings} from '../src/core';
 import type {ProviderModel} from '../src/provider';
@@ -22,7 +22,7 @@ const route=(t:TaskClass,list=offers())=>pickRoute(autoEntries(list,false),list,
 test('older generations are not offered to automatic selection',()=>{
  const [codex,,claude]=offers();
  assert.deepEqual(currentModels('codex',codex.models).map(m=>m.id),['gpt-6.1-sol','gpt-6-astra','gpt-6.1-terra','gpt-6-luna']);
- assert.deepEqual(currentModels('claude',claude.models).map(m=>m.id),['opus','sonnet','fable','haiku']);
+ assert.deepEqual(currentModels('claude',claude.models).map(m=>m.id),['opus','sonnet','haiku'],'Fable can bill paid credits, so Automatic never offers it');
  // Free first, then the most capable: the capable family ranks ahead of light variants.
  assert.equal(currentModels('opencode',offers()[1].models)[0].id,'opencode/nemotron-3.5-super-vl-free');
  assert.equal(autoEntries(offers(),true).some(entry=>entry.key==='opencode/big-pickle'),false);
@@ -36,6 +36,7 @@ test('the manual override lists every model automatic selection curates away',()
  // The hand-picked override shows the previous generation and the pinned version.
  assert.equal(offeredEntries(list,false).some(entry=>entry.key==='gpt-6-sol'),true);
  assert.equal(offeredEntries(list,false).some(entry=>entry.key==='claude-opus-4-6'),true);
+ assert.equal(offeredEntries(list,false).some(entry=>entry.key==='fable'),true,'Fable stays a choice by hand');
  // No shortlist limit either: every OpenCode model is listed.
  const wide:ProviderOffer={provider:'opencode',plan:'',usage:null,
   models:Array.from({length:8},(_,index)=>free('opencode/model-'+index,'Model '+index))};
@@ -93,7 +94,7 @@ test('simple questions use a free model; tool work avoids unproven models',()=>{
 
 test('harder work needs a capable model and avoids weak spots',()=>{
  assert.ok(['sonnet','gpt-6.1-sol'].includes(route(task(4,'synthesis',true)).model));
- assert.ok(['opus','fable','gpt-6-astra'].includes(route(task(5,'reasoning',false,'high')).model));
+ assert.ok(['opus','gpt-6-astra'].includes(route(task(5,'reasoning',false,'high')).model));
  // Terra is weak at synthesis even though it is capable enough for difficulty 3.
  assert.notEqual(route(task(3,'synthesis',true)).model,'gpt-6.1-terra');
 });
@@ -269,7 +270,7 @@ test('heuristic fallback varies selection by task when Foundation Models CLI is 
   assert.equal(simple.provider,'opencode');
   assert.notEqual(editNote.provider,'opencode');
   assert.notEqual(simple.model,editNote.model);
-  assert.ok(['opus','fable','gpt-6-astra','sonnet','gpt-6.1-sol'].includes(proof.model));
+  assert.ok(['opus','gpt-6-astra','sonnet','gpt-6.1-sol'].includes(proof.model));
  }finally{
   setFoundationModelsCLIOverrideForTests(null);
   clearRoutingCache();
@@ -565,7 +566,8 @@ test('note-changing work avoids models with unproven OWLA tools unless the paid 
 });
 
 test('privacy mode still gives Apple’s model the request, and distinct requests are not served one cached route',async()=>{
- const {routeAcrossProviders,clearRoutingCache}=await import('../src/auto-route');
+ const {routeAcrossProviders,clearRoutingCache,setDistilledRouterDisabledForTests}=await import('../src/auto-route');
+ setDistilledRouterDisabledForTests(true);
  const {setAskFoundationModelsForTests,setFoundationModelsCLIOverrideForTests,buildRoutingContext}=await import('../src/routing');
  const seen:string[]=[];
  setFoundationModelsCLIOverrideForTests(true);
@@ -584,6 +586,35 @@ test('privacy mode still gives Apple’s model the request, and distinct request
   await routeAcrossProviders(first,list,entries,'codex',new AbortController().signal,ctx(first));
   await routeAcrossProviders(second,list,entries,'codex',new AbortController().signal,ctx(second));
   assert.deepEqual(seen,[first,second]);
+ }finally{
+  setDistilledRouterDisabledForTests(false);
+  setAskFoundationModelsForTests(null);
+  setFoundationModelsCLIOverrideForTests(null);
+  clearRoutingCache();
+ }
+});
+
+test('the distilled router settles confident requests without Apple’s model and does not trust its tool guess',async()=>{
+ const {routeAcrossProviders,clearRoutingCache,distilledTaskClass,DISTILLED_MIN_CONFIDENCE}=await import('../src/auto-route');
+ const {setAskFoundationModelsForTests,setFoundationModelsCLIOverrideForTests}=await import('../src/routing');
+ let asked=0;
+ setFoundationModelsCLIOverrideForTests(true);
+ setAskFoundationModelsForTests(async()=>{asked++;return '{"difficulty":3,"kind":"synthesis","tools":true,"effort":"medium"}';});
+ clearRoutingCache();
+ try{
+  const ctx={attachments:[],activeNote:true,selections:0,recentMessages:0,previousImages:0,previousPdfs:0,webSearch:false};
+  // A German edit command the regex fast path used to call a lookup.
+  const edit=distilledTaskClass('mach aus der Liste eine Tabelle',ctx as any);
+  assert.ok(edit.confidence>=DISTILLED_MIN_CONFIDENCE);
+  assert.equal(edit.task.kind,'edit');
+  assert.equal(edit.task.tools,true);
+  // A standalone question keeps tools off even though the router guesses yes.
+  const question=distilledTaskClass('What is the capital of Austria?',{...ctx,activeNote:false} as any);
+  assert.equal(question.task.tools,false);
+  const list=offers(80,80);
+  const route=await routeAcrossProviders('mach aus der Liste eine Tabelle',list,autoEntries(list,false),'codex',new AbortController().signal,ctx as any);
+  assert.equal(route.task.kind,'edit');
+  assert.equal(asked,0);
  }finally{
   setAskFoundationModelsForTests(null);
   setFoundationModelsCLIOverrideForTests(null);
@@ -702,6 +733,27 @@ test('Gemini through Antigravity: family profiles, no Orchestrator, Claude model
  assert.notDeepEqual(modelProfile('gemini',model('gemini-x-sol','Solstice')),modelProfile('codex',model('gpt-6.1-sol','GPT-6.1-Sol')));
 });
 
+test('Automatic never falls back to Claude Fable, even when nothing else is left',()=>{
+ const fable=model('fable','Fable 5.2'),pinned=model('claude-fable-5-2','Fable 5.2'),opus=model('claude-opus-5-6','Opus 5.6');
+ assert.deepEqual(currentModels('claude',[fable,pinned]),[]);
+ // Without aliases the pinned versions are used, still without Fable.
+ assert.deepEqual(currentModels('claude',[fable,pinned,opus]).map(m=>m.id),['claude-opus-5-6']);
+ // Other providers bill Fable through their own plan or prices, which their ratings already weigh.
+ assert.equal(currentModels('gemini',[model('claude-fable-5-2','Claude Fable 5.2')]).length,1);
+});
+
+test('Gemini Helium: rated with the everyday models, chosen for coding and organisation, not for hard reasoning',()=>{
+ const levels='low/medium/high/xhigh';
+ const hydrogen=model('gemini-4-hydrogen','Gemini 4 Hydrogen',levels),helium=model('gemini-helium','Gemini Helium',levels),neon=model('gemini-4-neon','Gemini 4 Neon',levels);
+ const pick=(models:ProviderModel[],t:TaskClass)=>{const only:ProviderOffer[]=[{provider:'gemini',plan:'',usage:usage(80),models}];return pickRoute(autoEntries(only,false),only,t,'gemini',now).model;};
+ // The free plan lists only the two everyday models.
+ assert.equal(pick([hydrogen,helium],task(3,'coding')),'gemini-helium');
+ assert.equal(pick([hydrogen,helium],task(3,'organisation',true)),'gemini-helium');
+ assert.equal(pick([hydrogen,helium],task(2,'writing')),'gemini-4-hydrogen');
+ assert.equal(pick([helium,hydrogen],task(2,'vision')),'gemini-4-hydrogen');
+ assert.equal(pick([hydrogen,helium,neon],task(4,'reasoning')),'gemini-4-neon');
+});
+
 test('automatic selection keeps only the newest generation of each Codex family',()=>{
  const models=[model('gpt-6-luna','GPT-6-Luna'),model('gpt-5.6-luna','GPT-5.6-Luna'),model('gpt-6.1-sol','GPT-6.1-Sol'),model('gpt-5.6-sol','GPT-5.6-Sol'),model('gpt-6-astra','GPT-6-Astra'),model('codex-auto','Codex Auto')];
  assert.deepEqual(currentModels('codex',models).map(m=>m.id),['gpt-6-luna','gpt-6.1-sol','gpt-6-astra','codex-auto']);
@@ -734,4 +786,69 @@ test('an unsupported effort never rounds up to max',()=>{
  assert.equal(nearestEffort(model('a','A','medium/max',{defaultReasoningEffort:'max'}),'max'),'max');
  // A model that offers only max still runs at max.
  assert.equal(nearestEffort(model('a','A','max',{defaultReasoningEffort:'max'}),'high'),'max');
+});
+
+test('rule 11 leaves short English and German imperative edit commands to the on-device model when a target note is open',async()=>{
+ const {heuristicTaskClass}=await import('../src/auto-route');
+ const openNote={attachments:[],activeNote:true,selections:0,recentMessages:0,previousImages:0,previousPdfs:0,webSearch:true};
+ const noNote={...openNote,activeNote:false};
+ const editCommands=[
+  'lösch den letzten Absatz',
+  'Löschen bitte den letzten Absatz',
+  'mach aus der Liste eine Tabelle',
+  'delete the duplicate paragraph at the bottom',
+  'remove the second bullet',
+  'rewrite the intro concisely',
+  'turn the list into a table',
+  'make these bullets into a checklist',
+  'format the references cleanly',
+  'fix the broken date',
+  'correct the dates above',
+  'bold the key definitions',
+  'put a summary at the top',
+  'add a short takeaway',
+  'insert a callout box',
+  'replace foo with bar',
+  'shorten the first section',
+  'translate the opening paragraph',
+  'entfern die doppelte Zeile',
+  'entfernen der leeren Zeilen',
+  'schreib den Abschnitt um',
+  'füg eine Überschrift ein',
+  'füge ein Beispiel hinzu',
+  'formatier das als Tabelle',
+  'korrigier die Rechtschreibung',
+  'setz die Begriffe fett',
+  'ersetz A durch B',
+  'kürz die Einleitung',
+  'übersetz das ins Englische',
+  'Übersetzen ins Deutsche',
+ ];
+ for(const prompt of editCommands){
+  assert.equal(heuristicTaskClass(prompt,openNote,false),null,`expected fast-path null for "${prompt}" with an active note`);
+ }
+ // Also triggers when context has target-note signals other than activeNote (e.g. activeNoteOutline).
+ assert.equal(heuristicTaskClass('lösch den letzten Absatz',{...noNote,activeNoteOutline:'# Heading'},false),null);
+ // Ordinary short questions still fast-path to lookup even with an open note.
+ assert.equal(heuristicTaskClass('What is 2+2?',openNote,false)?.kind,'lookup');
+ assert.equal(heuristicTaskClass('Wer hat Faust geschrieben?',openNote,false)?.kind,'lookup');
+ // Without an open/target note, rule 11 still runs as before.
+ assert.equal(heuristicTaskClass('lösch den letzten Absatz',noNote,false)?.kind,'lookup');
+ // allowFallback=true still returns a TaskClass rather than null.
+ assert.ok(heuristicTaskClass('lösch den letzten Absatz',openNote,true));
+});
+
+test('a nearly used plan does not send a simple question to its dearest model',()=>{
+ const [codex]=offers(5);
+ const simple=route(task(1,'lookup',false,'low'),[codex]);
+ assert.equal(simple?.model,route(task(1,'lookup',false,'low'),[offers(60)[0]])?.model);
+ assert.notEqual(simple?.model,'gpt-6-astra');
+});
+
+test('a colon inside a model name is a variant, not a source',()=>{
+ const list=['openrouter/qwen/qwen3-coder:free','openrouter/deepseek/deepseek-v4:free','openrouter/z-ai/glm-5:free'].map(id=>({...free(id,id),providerID:'openrouter'}));
+ assert.equal(currentModels('opencode',list).length,3);
+ const keys=['openrouter/qwen/qwen3-coder:free','openrouter/deepseek/deepseek-v4:free','ollama/llama4:8b','ollama/gemma4:8b'];
+ assert.equal(new Set(keys.map(canonicalModelKey)).size,4);
+ assert.equal(canonicalModelKey('openrouter/qwen/qwen3-coder:free'),canonicalModelKey('nous:qwen/qwen3-coder'));
 });

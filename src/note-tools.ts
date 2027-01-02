@@ -3,7 +3,8 @@
  * link checks. Pure functions; Obsidian's YAML and link resolution are passed in.
  */
 
-const FRONTMATTER=/^---\r?\n([\s\S]*?)\r?\n?---(?:\r?\n|$)/;
+/** The closing fence stands on its own line: a value such as `title: draft ---` does not end the block. */
+export const FRONTMATTER=/^---\r?\n(?:([\s\S]*?)\r?\n)??---(?:\r?\n|$)/;
 
 export type Yaml={parse:(text:string)=>unknown;stringify:(value:unknown)=>string};
 
@@ -110,7 +111,7 @@ export type PropertyChange={before:string;after:string;text:string;notes:string[
  */
 export function updateProperties(text:string,set:Record<string,unknown>,remove:string[],yaml:Yaml,rename:Record<string,string>={}):PropertyChange{
  const block=frontmatterBlock(text);
- const raw=block?text.match(FRONTMATTER)![1]:'';
+ const raw=block?text.match(FRONTMATTER)![1]??'':'';
  let props:Record<string,unknown>={};
  if(block&&raw.trim()){
   let parsed:unknown;
@@ -197,7 +198,12 @@ export function linkTargets(text:string):{link:string;path:string;subpath:string
  };
  const code=text.replace(/```[\s\S]*?```|`[^`\n]*`/g,'');
  for(const match of code.matchAll(/!?\[\[([^\]\n]+)\]\]/g))add(match[1]);
- for(const match of code.matchAll(/\[[^\]\n]*\]\(([^)\s]+\.md(?:#[^)\s]*)?)\)/gi))add(decodeURIComponent(match[1]));
+ for(const match of code.matchAll(/\[[^\]\n]*\]\(([^)\s]+\.md(?:#[^)\s]*)?)\)/gi)){
+  // A stray percent sign (`100%.md`) is not an escape; the link then stands as written.
+  let link=match[1];
+  try{link=decodeURIComponent(link);}catch{/* Keep it as written. */}
+  add(link);
+ }
  return found;
 }
 
@@ -220,13 +226,21 @@ export function linkWarning(links:string[]){
  return links.length?' Warning: these links will not resolve in Obsidian: '+links.slice(0,20).map(link=>'[['+link+']]').join(', ')+'. Fix them with another propose_edit unless the user wants new, unresolved links.':'';
 }
 
-/** Whether Markdown text contains a heading or block ID; nested heading links use their last part. */
-export function textHasSubpath(text:string,subpath:string){
- const block=subpath.match(/^#\^([\w-]+)$/);
- if(block)return new RegExp('(?:^|\\s)\\^'+block[1]+'\\s*$','m').test(text);
- const wanted=subpath.replace(/^#/,'').split('#').pop()!.trim().toLowerCase();
- return [...text.matchAll(/^#{1,6}[ \t]+(.+?)[ \t#]*$/gm)].some(match=>match[1].trim().toLowerCase()===wanted);
+/** A heading as a link names it: Obsidian drops punctuation, so `# Plan: A | B` is linked as `[[Note#Plan A B]]`. */
+const linkHeading=(value:string)=>value.replace(/[!"#$%&()*+,.:;<=>?@^`{|}~/[\]\\]/g,' ').trim().replace(/\s+/g,' ').normalize('NFC').toLowerCase();
+/** Tells which heading and block links resolve in Markdown text; nested heading links use their last part. */
+function subpathsOf(text:string){
+ let titles:Set<string>|undefined;
+ return (subpath:string)=>{
+  const block=subpath.match(/^#\^([\w-]+)$/);
+  if(block)return new RegExp('(?:^|\\s)\\^'+block[1]+'\\s*$','m').test(text);
+  titles??=new Set(noteHeadings(text).map(item=>linkHeading(item.title)).filter(Boolean));
+  const last=subpath.split('#').map(linkHeading).filter(Boolean).pop();
+  return !!last&&(titles.has(last)||titles.has(linkHeading(subpath)));
+ };
 }
+/** Whether Markdown text contains the heading or block ID a link names. */
+export function textHasSubpath(text:string,subpath:string){return subpathsOf(text)(subpath);}
 
 /** A Markdown heading found in note text, with the character range of its section. */
 export type NoteHeading={level:number;title:string;start:number;end:number};
@@ -270,18 +284,7 @@ const normalizeHeading=(value:string)=>value.replace(/^#+\s*/,'').trim().replace
  * `Vokabel#Vokabeln (Units 1–17)` as Obsidian links write it. Matching ignores
  * case and repeated spaces. Returns null when no heading matches.
  */
-export function findSection(text:string,reference:string):NoteHeading|null{
- const parts=reference.split('#').map(normalizeHeading).filter(Boolean);
- if(!parts.length)return null;
- const headings=noteHeadings(text);
- let range:{start:number;end:number}={start:0,end:text.length},found:NoteHeading|null=null;
- for(const part of parts){
-  found=headings.find(item=>item.start>=range.start&&item.start<range.end&&normalizeHeading(item.title)===part)??null;
-  if(!found)return null;
-  range=found;
- }
- return found;
-}
+export function findSection(text:string,reference:string):NoteHeading|null{return matchHeadings(text,reference)[0]??null;}
 
 /** The paragraph that carries a block ID (`^id`), or null. */
 export function findBlock(text:string,id:string):{start:number;end:number}|null{
@@ -311,12 +314,12 @@ export const NOTE_CHUNK=12_000;
  * One window of a note or section, with a continuation the model can follow.
  * `continueWith` names the exact arguments for the next read.
  */
-export function noteChunk(text:string,offset:number,continueWith:(next:number)=>Record<string,unknown>,size=NOTE_CHUNK):string{
+export function noteChunk(text:string,offset:number,continueWith:(next:number)=>Record<string,unknown>,size=NOTE_CHUNK,tool='read_note'):string{
  if(!Number.isSafeInteger(offset)||offset<0)throw Error('Provide a nonnegative integer offset.');
  if(offset>0&&offset>=text.length)throw Error('The offset is past the end ('+text.length+' characters).');
  const end=Math.min(text.length,offset+size);
  const range=offset>0||end<text.length?'[Characters '+offset+'–'+end+' of '+text.length+'.]\n':'';
- return range+text.slice(offset,end)+(end<text.length?'\n[Continue with read_note '+JSON.stringify(continueWith(end))+']':'');
+ return range+text.slice(offset,end)+(end<text.length?'\n[Continue with '+tool+' '+JSON.stringify(continueWith(end))+']':'');
 }
 
 /** Every heading as an indented outline, capped so a huge note still fits. */
@@ -386,7 +389,7 @@ export function matchHeadings(text:string,reference:string):NoteHeading[]{
  const exact=headings.filter(item=>normalizeHeading(item.title)===whole);
  if(exact.length)return exact;
  const parts=reference.split('#').map(normalizeHeading).filter(Boolean);
- if(parts.length<2)return [];
+ if(!parts.length)return [];
  let matches:NoteHeading[]=headings.filter(item=>normalizeHeading(item.title)===parts[0]);
  for(const part of parts.slice(1))matches=headings.filter(item=>normalizeHeading(item.title)===part&&matches.some(parent=>item.start>parent.start&&item.start<parent.end));
  return matches;
@@ -551,11 +554,12 @@ export function lostHeadings(before:string,after:string):string[]{
  * Each link names the note that contains it.
  */
 export function headingLinkBreaks(before:string,after:string,links:{source:string;link:string}[]):{source:string;link:string}[]{
+ const had=subpathsOf(before),has=subpathsOf(after);
  return links.filter(({link})=>{
   const hash=link.indexOf('#');
   if(hash<0||link[hash+1]==='^')return false;
   const subpath=link.slice(hash);
-  return textHasSubpath(before,subpath)&&!textHasSubpath(after,subpath);
+  return had(subpath)&&!has(subpath);
  });
 }
 

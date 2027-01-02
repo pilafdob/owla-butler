@@ -1,5 +1,120 @@
 # OWLA Butler verification
 
+## Tests in a real Obsidian on Linux
+
+`npm run lab test` runs OWLA in a real Obsidian with stand-in providers, a fresh vault per test and a normal user. [tools/lab/README.md](tools/lab/README.md) lists the commands. It shows OWLA's own behaviour on Linux only. It says nothing about macOS, Windows, a real provider or a real sign-in, so it replaces none of the release checks below.
+
+## 5.0.0 — Windows release check (2027-01-02, Windows 11)
+
+- **Files:** 5.0.0-RC at `694c285` plus the edit card fix of PR #124 and the Claude Code quit fix of PR #125, built on Windows from a checkout with LF line endings. SHA-256: `main.js` `e0dee329…65e08fcf`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. A build in Ubuntu 24.04 gives the same bytes. All checks below were repeated in a fresh vault with these files; two earlier rounds, before each of the fixes, had the same results; Claude Code was only tested in this last one. A checkout with `core.autocrlf=true` builds different bytes; do not use one for the record. The build has no Updates tab ("Developer updates" is not in `main.js`).
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm test` **1,733 tests / 1,703 pass / 0 fail / 30 skipped / 0 todo**, run as three shards. `check`, `lint`, `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass. `scripts/package.mjs` wrote the optional ZIP (53 files) before the last fix; it was not repeated.
+- **Live setup:** Obsidian 1.15.1 (installer 1.12.7) in an isolated profile with one disposable vault of invented notes, driven over the DevTools protocol. One try per check unless stated. No console errors in any run.
+- **Update from 4.0.0** (the public release files): every saved setting, an edit still waiting for review and a 4.0.0 saved chat were kept. The waiting edit was accepted and undone in 5.0.0, and the saved chat reopened and continued. **Undo of an edit that was already accepted in 4.0.0 is not offered in 5.0.0** ("No accepted edit to undo"). 4.0.0 kept Undo only in memory, so it did not survive a reload there either. The maintainer decided on 2027-01-02 that this counts as a pass.
+- **Codex** (codex-cli 0.171.0 through the npm `codex.cmd`, `gpt-6.3-astra`, low), **Gemini** (Antigravity 1.6.7, `gemini-helium`, high) and **Claude Code** (2.1.332, native `claude.exe`, `sonnet`, low): connect, a vault tool turn, Stop during a reply, the next answer, disconnect, reconnect and another answer all work.
+- **Edits** (Codex): Accept and Undo on a closed CRLF note keep the CRLF line endings byte for byte; Decline too. With the note open, Obsidian's editor saves it with LF, as for any edit. Accept and Undo work on a note with an empty first line. Undo works after a full restart of Obsidian.
+- **Note changed or renamed while an edit waits:** the text typed meanwhile was kept and OWLA said why the edit was not applied. After a rename the edit went to the renamed note.
+- **Excluded folder:** reading `Private/Secret.md` was denied and a search did not find it.
+- **Canvas** (Plugin Interconnectivity on): Accept and Undo changed only the requested card, also on a board that links to an excluded note. With the setting off, as by default, the assistant has no Canvas tools and changed nothing.
+- **PDF:** a 12-page PDF was read with page links; after the file changed on disk the new text was read; a password-protected PDF was refused with the reason; Stop during a PDF turn, then a new message, works.
+- **Web search** with a source link works. **Automatic** stays off on Windows when the setting is forced on.
+- **Restart:** all saved chats were there after Obsidian was restarted, and the welcome dialog did not open again.
+- **Layout:** no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark, with a table and a waiting edit on screen.
+- **Shutdown:** turning the plugin off and quitting Obsidian during a reply each left no provider process, once with Claude Code replying and once with Codex replying and Gemini connected.
+- **Not verified:** the npm shim of Claude Code (`claude.cmd`) in Obsidian; edits with Gemini or Claude Code on Windows; OpenCode 2.2.7 connects, but its server reported the free usage limit, so no turn ran (`opencode run` in a terminal still answered); Hermes is not installed; Obsidian 1.16.
+
+## 5.0.0 — Linux release check (2027-01-02, Ubuntu 24.04 in WSL 2)
+
+- **Files:** the same three files as in the Windows check; the build in Ubuntu gives identical bytes (`main.js` `e0dee329…65e08fcf`).
+- **System:** Ubuntu 24.04.5 in WSL 2 on the maintainer's Windows PC, x64, normal user, X11 (Xvfb). This is a real Linux Obsidian 1.16.2, but not a Linux desktop.
+- **Tests** (Node 22.24.0, not root): `npm test` **1,776 tests / 1,764 pass / 0 fail / 12 skipped / 0 todo**, run as three shards.
+- **Live, real Claude Code** 2.1.358 in disposable vaults of invented notes, no console errors. `lab live --provider claude` passed: connect, an answer, a tool turn with edit, Accept and Undo, Stop and the next answer, reload and reconnect, quit during a reply.
+- **Update from 4.0.0** (the public release files): no saved setting changed, the waiting edit was accepted and undone in 5.0.0, and the saved chat reopened. Undo of an edit already accepted in 4.0.0 was not tried here; the Windows check explains why it is not offered.
+- **Edits:** Accept and Undo on a closed CRLF note and on a note with an empty first line restore every byte; Decline too. Undo and the saved chats survive a full restart of Obsidian.
+- **Note changed or renamed while an edit waits:** the text typed meanwhile was kept; after a rename the edit went to the renamed note.
+- **Excluded folder:** reading `Private/Secret.md` was refused and a search did not find it.
+- **Layout:** no problem found at 240, 280, 360 and 600 px, light and dark, with a real edit on screen.
+- **Shutdown:** turning the plugin off or quitting Obsidian during a reply leaves no `claude` process. Before PR #125, Claude Code went on for 15.7 s after Obsidian had closed and finished its reply; now both end within a second (measured twice).
+- **Stand-ins in Obsidian** (`lab test`): 24 of 25 passed. In the other one OpenCode's stand-in did not start in time; it did not happen again in more than 90 further starts with these files. In repeats under load, "a force quit of Obsidian ends the provider: opencode" found the server still running after the 7 s the test allows in 6 of 30 runs, and equally often without PR #125. In 16 measured force quits the server always ended within 5 s, so the cause is not known.
+- **Not verified:** Codex, Gemini, OpenCode and Hermes with a real account on Linux, PDF, Canvas and web search in this run, a Linux desktop session, Wayland, ARM, Flatpak, Snap and AppImage.
+
+## 5.0.0 — macOS release check (2027-01-02, macOS 27.4)
+
+- **Files:** the same three files as in the Windows and Linux checks, built on this Mac from 5.0.0-RC at `06fa237`: `main.js` `e0dee329…65e08fcf`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. The build has no Updates tab.
+- **Gates** (macOS 27.4, Apple silicon, Node 24.15.0, normal user): `npm test` **1,776 tests / 1,767 pass / 0 fail / 9 skipped / 0 todo**: seven Windows-only, one Linux-only, one that needs a Mac without `/usr/bin/fm`. `npm ci`, `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** a separate background-only copy of Obsidian 1.16.2 with its own app ID and profile, re-signed and patched only to stay in the background, and disposable vaults of invented notes, driven over the DevTools protocol. It never came to the front. One try per check unless stated. No console errors.
+- **Update from 4.0.0** (the public release files, real Codex): the settings that were changed, a saved chat and a waiting edit were kept. The waiting edit was accepted in 5.0.0 and undone with the Undo command; after the update the chat shows no Undo button for it. The saved chat reopened and continued. An edit already accepted in 4.0.0 cannot be undone ("No accepted edit to undo"); by the maintainer's decision this counts as a pass, as on Windows.
+- **Codex** (codex-cli 0.180.0, `gpt-6-luna`, low), **Gemini** (Antigravity 1.6.7, `gemini-4-hydrogen`, low) and **Claude Code** (2.1.358, `sonnet`, low): connect, a vault tool turn with Accept and Undo, Stop during a reply, the next answer, turning OWLA off and on, reconnect and another answer all work. A first Codex run did not count for Stop and shutdown, because the reply ended before the test acted; it was repeated with a longer reply.
+- **Edits** (Codex): Accept and Undo on a closed CRLF note and on a note with an empty first line restore every byte; Decline leaves a CRLF note as it was. An open CRLF note is saved with LF by Obsidian's editor, and its text is restored.
+- **Note changed or renamed while an edit waits:** text added elsewhere was kept and the edit applied. When the same passage had changed, the card said "Out of date", Accept wrote nothing and OWLA said so. After a rename the edit went to the renamed note.
+- **Excluded folder:** Codex, Gemini and Claude Code were refused `Private/Secret.md`, and a search by Codex did not find its text.
+- **Restart:** the saved chat was listed and reopened, Undo of an accepted edit worked after the restart, and no dialog opened.
+- **Layout:** with a table and a waiting edit on screen, no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark. At 240 px the table scrolls sideways inside its own box, as intended for wide tables.
+- **Shutdown:** turning OWLA off and quitting Obsidian, each during a reply, left no process of Codex, Gemini or Claude Code. The `claude` process had ended 0.8 s after turning OWLA off and 1.3 s after starting to quit Obsidian.
+- **Not verified:** the update, changed-note, restart and layout checks with Gemini or Claude Code, OpenCode and Hermes, Siri AI, PDF, Canvas, web search, attachments, VoiceOver, an Intel Mac.
+
+## 5.0 RC — Linux, simulated providers in Obsidian (2026-12-25, Ubuntu 24.04 cloud container, Obsidian 1.16.2)
+
+- **What answered:** the stand-ins in `tools/simulator`, not real assistants. This shows OWLA's side of each connection and nothing about real answers, sign-in or account limits.
+- **Setup:** normal user, disposable vault, x64, X11 (Xvfb), `PATH=/usr/bin:/bin` as a desktop app gets it. The stand-ins were linked where a user would have them: `~/.npm-global/bin` (Codex, Claude Code), `~/.local/bin` (Antigravity, Hermes) and `~/.opencode/bin` (OpenCode), with Node.js only in nvm's folder.
+- **Passed for each of the five providers, one run:** OWLA found and started the program; `read_note` and `propose_edit` went through the provider's own channel; the reply appeared; Accept wrote the note to disk; Undo restored it; Stop ended the turn; a crash showed the program's last error. A reply with maths, a Mermaid diagram and tasks rendered. No console errors.
+- **Found and fixed by this run:** OpenCode did not start when Node.js was only in a version manager's folder.
+- **Tests:** `npm test` as root: 1,755 tests, 1,741 pass, 0 fail, 13 skipped, 1 todo (the known limit of Undo with Windows line breaks). `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `check:release` pass.
+- **Real programs, no account, outside Obsidian:** Codex 0.180.0, Claude Code 2.1.358, Antigravity 1.6.4 and OpenCode 2.6.7 were found and started. The first three asked for a sign-in. OpenCode connected and listed 10 models, but its free models refused the one test message because their shared limit was reached.
+- **Not verified:** a real answer or a signed-in account on Linux, a real Hermes, Obsidian as Flatpak, Snap or AppImage, ARM, Wayland, other distributions.
+
+## 5.0 RC — macOS `npm test` for 5.0.0-dev.5 to dev.8 (2026-12-23 to 2026-12-25, macOS 27.4)
+
+| Build | Commit (`Developer-Prerelease`) | 5.0.0-RC | Tests | Pass | Fail | Skipped | Todo |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5.0.0-dev.5 | `63635dc` | `a61b45e` | 1,541 | 1,535 | 0 | 6 | 0 |
+| 5.0.0-dev.6 | `d662ad0` | `41d1828` | 1,639 | 1,632 | 0 | 7 | 0 |
+| 5.0.0-dev.7 | `8b55f94` | `855f4c8` | 1,725 | 1,716 | 0 | 8 | 1 |
+| 5.0.0-dev.8 | `4016bf6` | `04dcdf4` | 1,778 | 1,769 | 0 | 8 | 1 |
+
+- **Tree:** these are the developer builds: 5.0.0-RC plus the developer-only features. The dev.6 run used an earlier commit with the same git tree as the tagged one. 5.0.0-RC itself was not run separately on this Mac.
+- **Setup:** Node 24.15.0, normal user, not root, in a temporary worktree. For dev.7 and dev.8, `npm ci`, `build`, `check`, `lint` (0 errors), `guard:test` and `check:release` also pass.
+- **Skipped for dev.7 and dev.8:** seven Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery, access rights of the Hermes key copy) and one that needs a Mac without `/usr/bin/fm`.
+- **Todo:** "Undo restores Windows line breaks when the edit left none" is a known limit and still fails.
+- **Live on macOS, one try each:** in a separate Obsidian 1.16.2 with a disposable vault, **Change…** on a waiting edit and Decline worked with real Codex in dev.6. A Codex web question with the code of PR #97, run outside Obsidian, was answered with two sources.
+- **Not verified here:** the changes in dev.8 in a running Obsidian on macOS, and any Windows run of these trees by hand. dev.7 had a separate live check in Obsidian on macOS on 2026-12-25; its results are not in this section.
+
+## 5.0 RC — macOS live check of /upkeep, the question card and the highlight rule (2026-12-22, macOS 27.4)
+
+- **Tree:** branch `claude/upkeep-live-fixes`, cut from 5.0.0-RC at `60ca588` (PR #69 merged). The checks started on `60ca588` and went on with each fix installed; the last code commit is `8ee1024` (`main.js` 1,484,029 bytes, SHA-256 `83c08daa…`).
+- **Gates** (Node 24.15.0, normal user uid 501, not root): `npm test` **1,392 tests / 1,386 pass / 0 fail / 6 skipped**, `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** a separate copy of Obsidian 1.15.1 with its own profile and only a disposable vault of 22 invented notes, driven over the DevTools protocol with real key and mouse events. It ran in the background and never came to the front. No owner vault was opened.
+- **Vault upkeep section:** broken links, orphans and all ten scans reported exactly the seeded defects. With 4,022 notes, **Check now** took 0.5 s and blocked the app for at most 0.1 s. Folding is saved and survives a reload, and focus stays on the button. **Run /upkeep** starts and sends. No overflow at 240, 280, 360 and 600 px, light and dark. Straight after the first "trust this vault" dialog the summary notice did not appear; after a reload it did every time. The cause was not found.
+- **Settings:** switching off **Stale tasks** removes its row on the next check and switching it on brings it back. With Vault upkeep off, the section and scan switches disappear, `/upkeep` is greyed out with the reason, and sending it by hand is refused with the draft kept.
+- **Codex** (`gpt-6.2-sol`, medium): card after 39 s. Number keys, Back, a changed answer, the free-text row, review, Confirm (three answers in one result) and Esc work. Accept, Decline, an accepted move and Undo work. `continue` kept the same model and did not repeat skipped questions. `/upkeep only …` stayed in scope. An empty folder was moved to the vault's trash.
+- **Claude Code** (`sonnet`, medium): card after 16 s, still live after 109 s without an answer. Edits, a declined fix, a move, a deletion and Undo work.
+- **Gemini** (`gemini-4-carbon`, medium): card after 220 s; answers arrived and a second card followed. **Stop** on that card ended the turn in 54 ms, showed "Not answered", and no late tool call came. Proposals, Accept and Undo of a Gemini /upkeep turn were not reached.
+- **Siri AI** refuses `/upkeep` with a clear message and keeps the draft.
+- **Hermes: not verified.** It connects, but its Nous sign-in on this Mac has expired, so it refused every model. With automatic provider selection on, that turn went on with Codex.
+- **Closing the chat with a card open** cancels the question and the turn. As with every stopped turn, that turn is not in the chat history, so its earlier answers are lost.
+- **Highlighting** a German note with a table ("highlight most important words and structures", with Claude Code "Markiere die wichtigsten Wörter und Strukturen"): Codex, Claude Code and Gemini put `==…==` around 9 to 10 existing terms and changed nothing else; Undo restored the note byte for byte.
+- **Found and fixed here:** declining an unrelated fix blocked a deletion the user had chosen; every repaired link was flagged "This edit may be destructive"; the playbook did not say that an empty folder can be deleted; the card showed raw `[[…]]` and code ticks; "(Recommended)" was split at 240 px; the Hermes model error did not say what to check.
+- **Not run:** OpenCode, Windows, the automatic daily run, a multi-select question, and the card with a screen reader.
+
+## 5.0 RC — macOS `npm test` at `c679363` (2026-12-19, macOS 27.4)
+
+- **Tree:** 5.0.0-RC at `e5f0d28` (everything in 5.0.0-dev, plus PRs 58 to 61) with PR #63 (`c679363`: chat-title check, Smart Assist instruction length, OpenCode test cleanup), in a temporary worktree.
+- **Gates** (macOS 27.4 build 26D5036g, Node 24.15.0, npm 11.12.1, normal user uid 501, not root): `npm ci` (0 vulnerabilities), `npm test` **1,269 tests / 1,263 pass / 0 fail / 6 skipped** (run twice, same totals), `check`, `lint` (0 errors, 5 existing warnings in `src/main.ts`), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Skipped on macOS:** the six Windows-only tests (npm-shim multi-line prompt, `node.cmd` lookup outside the session folder, foreign `SystemRoot` trust, NTFS case-fold private home, NTFS case-fold saved-chat duplication, Windows launcher and `PATH` discovery).
+- **Not verified here:** no live checks in Obsidian or with real providers, and no Windows `npm test` on this tree. The Windows run on record (2026-12-17) predates PRs 58 to 61 and #63.
+
+## 5.0 RC — Windows bug screen and live check at `40cd7d8` plus PR #57 (2026-12-17, Windows 11)
+
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm ci`, `npm test` (**1,260 tests / 1,252 pass / 0 fail / 8 skipped**, after the chat-retention symlink fix; before it, that test failed with EPERM because file symlinks need Developer Mode), `check`, `lint` (0 errors), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** Obsidian 1.15.1 in an isolated profile with only the new disposable vault `Documents/Coding/OWLA-Release-Test-5.0.0`, driven over the DevTools protocol. The welcome dialog opened on first install with five pages at one height; on Windows its Smart Assist page shows "Not set".
+- **Claude Code** (native `claude.exe` 2.1.332): a two-line question with quotes about the open note was answered correctly (3.3 s). An edit to a CRLF note staged one card; Accept applied it and Undo restored the text (the open note is saved with LF by Obsidian's editor, as for any edit). Stop after 3 s during a streaming reply left no child process of Obsidian, and the next turn answered correctly (3.9 s). New chat during a streaming reply, then a new turn, worked.
+- **Gemini via Antigravity:** a vault tool turn found `Bakery Order.md` and answered BK-7731 and cardamom (11.9 s).
+- **OpenCode 2.2.7:** connect passed (3.5 s), but OpenCode's server answered "Free usage limit reached" for the free models, so no turn ran; OWLA showed the limit with its reset time and offered Claude Code. `opencode run` from the terminal still answered, so this is OpenCode's own limit for the served session.
+- **Not run:** Codex (OWLA's private Codex home needs its own sign-in from settings) and Hermes (not installed).
+- **Quick Actions:** without a Smart Assist provider every action shows "(needs a model)" and is disabled. With Claude Code as the provider, Fix spelling & grammar on a selection opened its mini window next to the selection with a word-diff card; Accept applied it.
+- **Image search:** Claude Code found a CC BY Openverse photo; Accept saved `cardamom-pods.webp` (154 KB) with the attribution line; Undo removed the embed and trashed the file.
+- **Chat history:** chats are saved under `%LOCALAPPDATA%\OWLA Butler\vaults\<id>\saved-chats`; the history panel listed them by date and reopened a saved chat with its edit card. Rule titles ended on "and the" ("What is the budget and the"), fixed in PR #57.
+- **Screenshots:** the seven README and site screenshots were retaken in this vault (light theme, 1200×800 at 2×) with real Claude Code replies.
+
 ## 4.0 (unreleased) — macOS checks at 8879446 (2026-12-12, macOS 27.3)
 
 - **Gates:** `npm test` **970 tests / 964 pass / 0 fail / 6 skipped** (normal user, Node 24.15.0), `check`, `lint` (0 errors, 4 warnings), `build`, `guard:test` and `check:release` pass. PR CI (check, macos-latest, windows-latest) is green.

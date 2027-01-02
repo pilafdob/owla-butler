@@ -6,7 +6,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,chmodSync,rmSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,win32} from 'node:path';
-import {isolatedOpencodeEnv,findOpencodeExecutable,supportedOpencodeVersion} from '../src/opencode';
+import {isolatedOpencodeEnv,findOpencodeExecutable,opencodeBinDirectories,supportedOpencodeVersion} from '../src/opencode';
 import {defaultCliDirectories,runCli,sanitizedEnv} from '../src/cli';
 
 test('Windows env casing cannot bypass the OPENCODE_* behaviour strip',()=>{
@@ -99,6 +99,10 @@ test('OpenCode discovery covers the Windows install shapes',()=>{
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
+test('OpenCode is looked for where its install script puts it',()=>{
+ for(const platform of ['darwin','linux','win32'] as const)assert.ok(opencodeBinDirectories(platform,'/home/u').includes(join('/home/u','.opencode','bin')),platform);
+});
+
 test('the default CLI directories cover every Windows per-user installer',()=>{
  const home='C:\\Users\\First Last';
  const env={APPDATA:win32.join(home,'AppData','Roaming'),LOCALAPPDATA:win32.join(home,'AppData','Local')};
@@ -106,15 +110,15 @@ test('the default CLI directories cover every Windows per-user installer',()=>{
  for(const dir of [
   win32.join(home,'.local','bin'),win32.join(home,'.claude','local'),
   win32.join(env.APPDATA,'npm'),
-  win32.join(env.LOCALAPPDATA,'Programs','OpenCode'),win32.join(env.LOCALAPPDATA,'pnpm'),
+  win32.join(env.LOCALAPPDATA,'Programs','OpenCode'),win32.join(env.LOCALAPPDATA,'pnpm'),win32.join(env.LOCALAPPDATA,'Programs','OpenAI','Codex','bin'),
   win32.join(home,'scoop','shims'),win32.join(home,'.volta','bin'),win32.join(home,'.bun','bin'),
  ])assert.ok(dirs.includes(dir),dir);
  // Without the environment variables the per-user installers are still covered.
  const bare=defaultCliDirectories([],'win32',home,{});
  assert.ok(bare.includes(win32.join(home,'.bun','bin')));
  assert.ok(!bare.includes(win32.join(home,'AppData','Local','pnpm')));
- // POSIX behaviour is unchanged.
- assert.deepEqual(defaultCliDirectories([],'linux','/home/u',{}),['/usr/local/bin','/opt/homebrew/bin','/home/u/.local/bin']);
+ // macOS behaviour is unchanged; Linux has its own list (tests/linux.test.ts).
+ assert.deepEqual(defaultCliDirectories([],'darwin','/home/u',{}),['/usr/local/bin','/opt/homebrew/bin','/home/u/.local/bin']);
 });
 
 test('the version probe tolerates CRLF console output from a Windows shim',{timeout:20000},async()=>{

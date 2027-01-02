@@ -1,8 +1,8 @@
 import {ChildProcessWithoutNullStreams, spawn as nativeSpawn} from 'node:child_process';
-import {accessSync,constants,existsSync,statSync} from 'node:fs';
+import {accessSync,constants,existsSync,readdirSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {basename,delimiter,extname,isAbsolute,join,posix,win32} from 'node:path';
-import {clearTimeout as cancelTimeout,setTimeout as scheduleTimeout} from 'node:timers';
+import {basename,delimiter,dirname,extname,isAbsolute,join,posix,win32} from 'node:path';
+import {clearTimeout as cancelTimeout,setImmediate as scheduleImmediate,setTimeout as scheduleTimeout} from 'node:timers';
 import spawn from 'cross-spawn';
 
 const windowsExtensions=['.com','.exe','.bat','.cmd'];
@@ -23,7 +23,10 @@ export function findCliExecutable(name:string,path:string,directories:string[]=[
  // platform is a parameter so the Windows rules can be tested from any host.
  const separator=platform==='win32'?';':delimiter;
  const absolute=(value:string)=>platform==='win32'?win32.isAbsolute(value):isAbsolute(value);
- const paths=[...new Set([...directories,...path.split(separator).map(value=>value.trim().replace(/^"(.*)"$/,'$1'))])]
+ // Linux: a program in a version manager's folder is used only when neither the
+ // usual folders nor the PATH has it, so the user's own order wins.
+ const late=platform==='linux'?new Set(linuxCliDirectories()):new Set<string>();
+ const paths=[...new Set([...directories.filter(value=>!late.has(value)),...path.split(separator).map(value=>value.trim().replace(/^"(.*)"$/,'$1')),...directories.filter(value=>late.has(value))])]
   .filter(absolute);
  const extensions=platform==='win32'
   ?(extname(name)?['']:windowsExtensions)
@@ -38,6 +41,35 @@ export function findCliExecutable(name:string,path:string,directories:string[]=[
  return '';
 }
 
+/** Node.js versions installed with nvm, newest first. */
+function nvmDirectories(home:string,env:NodeJS.ProcessEnv):string[]{
+ const root=posix.join(env.NVM_DIR||posix.join(home,'.nvm'),'versions','node');
+ let names:string[];try{names=readdirSync(root);}catch{return [];}
+ const version=(name:string)=>(/^v(\d+)\.(\d+)\.(\d+)$/.exec(name)??[]).slice(1).map(Number);
+ return names.filter(name=>version(name).length===3)
+  .sort((a,b)=>{const x=version(a),y=version(b);return y[0]-x[0]||y[1]-x[1]||y[2]-x[2];})
+  .map(name=>posix.join(root,name,'bin'));
+}
+/**
+ * Where Linux package and version managers put command line programs. They add
+ * these folders to the PATH in a shell profile (often only ~/.bashrc), which an
+ * app started from the desktop does not read.
+ */
+export function linuxCliDirectories(home=homedir(),env:NodeJS.ProcessEnv=process.env):string[]{
+ const data=posix.join(home,'.local','share');
+ return [
+  ...(env.PNPM_HOME?[env.PNPM_HOME]:[]),
+  // npm's documented prefix for global installs without sudo.
+  posix.join(home,'.npm-global','bin'),
+  posix.join(data,'pnpm'),posix.join(data,'pnpm','bin'),
+  posix.join(home,'.volta','bin'),posix.join(home,'.bun','bin'),
+  posix.join(data,'mise','shims'),posix.join(home,'.asdf','shims'),
+  posix.join(data,'fnm','aliases','default','bin'),
+  ...nvmDirectories(home,env),
+  '/home/linuxbrew/.linuxbrew/bin','/snap/bin',
+ ];
+}
+
 export function defaultCliDirectories(extra:string[]=[],platform:NodeJS.Platform=process.platform,home=homedir(),env:NodeJS.ProcessEnv=process.env):string[]{
  if(platform==='win32'){
   // npm's global shims, the Claude Code native installer and the per-user
@@ -48,10 +80,13 @@ export function defaultCliDirectories(extra:string[]=[],platform:NodeJS.Platform
   if(env.LOCALAPPDATA){
    dirs.push(win32.join(env.LOCALAPPDATA,'Programs','OpenCode'));
    dirs.push(win32.join(env.LOCALAPPDATA,'pnpm'));
+   // OpenAI's install.ps1. An Obsidian that was already open does not see the PATH it adds.
+   dirs.push(win32.join(env.LOCALAPPDATA,'Programs','OpenAI','Codex','bin'));
   }
   dirs.push(win32.join(home,'scoop','shims'),win32.join(home,'.volta','bin'),win32.join(home,'.bun','bin'));
   return [...dirs,...extra];
  }
+ if(platform==='linux')return ['/usr/local/bin',posix.join(home,'.local','bin'),...extra,...linuxCliDirectories(home,env)];
  return ['/usr/local/bin','/opt/homebrew/bin',posix.join(home,'.local','bin'),...extra];
 }
 
@@ -210,6 +245,26 @@ export function shimInterpreterTrusted(platform:NodeJS.Platform=process.platform
  return normalize(comspec)===normalize(trustedComSpecPath(env));
 }
 
+/**
+ * Obsidian from Flathub runs in a Flatpak sandbox that points the XDG folders at
+ * its own private copies. An assistant started from there would not find the
+ * sign-in and settings the user made in a terminal, so it gets the user's real
+ * folders back: Flatpak passes them on as HOST_XDG_*, and leaves those unset
+ * when the user has the defaults.
+ */
+function restoreHostFolders(env:NodeJS.ProcessEnv):void{
+ if(!env.FLATPAK_ID)return;
+ for(const key of ['XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_CACHE_HOME','XDG_STATE_HOME']){
+  const host=env['HOST_'+key];
+  if(host)env[key]=host;else delete env[key];
+ }
+}
+/** Appended to "… was not found" when Obsidian's sandbox can be the reason. */
+export function sandboxHint(platform:NodeJS.Platform=process.platform,env:NodeJS.ProcessEnv=process.env):string{
+ if(platform!=='linux'||!env.FLATPAK_ID)return '';
+ return ' Obsidian runs as a Flatpak here, so OWLA can only start programs installed in your home folder, such as ~/.local/bin, and not those in /usr.';
+}
+
 /** The environment of a spawned assistant, without the variables above. */
 export function sanitizedEnv(env:NodeJS.ProcessEnv=process.env,{keepCredentials=false,platform=process.platform}:{keepCredentials?:boolean;platform?:NodeJS.Platform}={}):NodeJS.ProcessEnv{
  const result:NodeJS.ProcessEnv={...env};
@@ -229,6 +284,7 @@ export function sanitizedEnv(env:NodeJS.ProcessEnv=process.env,{keepCredentials=
   // ComSpec; it is pinned to the validated system cmd.exe rather than inherited.
   result.ComSpec=trustedComSpecPath(result);
  }
+ if(platform==='linux')restoreHostFolders(result);
  return result;
 }
 
@@ -256,6 +312,21 @@ export function withPinnedShimInterpreter<T>(run:()=>T):T{
 // eslint-disable-next-line no-control-regex -- control characters must be detected in a shim command line so it can be refused
 const SHIM_CONTROL_CHARS=/[\u0000-\u0008\u000A-\u001F]/;
 
+/**
+ * Assistants installed with npm start through `#!/usr/bin/env node`. On Linux
+ * the first `node` on a desktop app's PATH is often the distribution's older
+ * one, not the one the assistant was installed with, which sits beside it. When
+ * the PATH has no `node` at all, the one from a version manager is added last.
+ */
+export function withOwnNode(file:string,env:NodeJS.ProcessEnv,platform:NodeJS.Platform=process.platform,directories?:string[]):NodeJS.ProcessEnv{
+ if(platform!=='linux'||!env.PATH)return env;
+ const directory=dirname(file);
+ if(isCliExecutable(join(directory,'node')))return {...env,PATH:directory+':'+env.PATH};
+ if(findCliExecutable('node',env.PATH,[],platform))return env;
+ const node=findCliExecutable('node','',directories??linuxCliDirectories(),platform);
+ return node?{...env,PATH:env.PATH+':'+dirname(node)}:env;
+}
+
 export function spawnCli(file:string,args:string[],options:CliSpawnOptions={}):ChildProcessWithoutNullStreams{
  // A Windows command shim is interpreted by the program ComSpec names in this
  // process's environment; OWLA refuses a shim unless that is the system's own
@@ -267,7 +338,7 @@ export function spawnCli(file:string,args:string[],options:CliSpawnOptions={}):C
   if(SHIM_CONTROL_CHARS.test(file)||args.some(arg=>SHIM_CONTROL_CHARS.test(arg)))
    throw Error('OWLA cannot run this Windows command shim: the command or an argument contains a control character the Command Prompt would misread. Choose the program’s executable file in settings.');
  }
- const spawnChild=()=>spawn(file,args,{...options,shell:false,windowsHide:true,stdio:'pipe'}) as ChildProcessWithoutNullStreams;
+ const spawnChild=()=>spawn(file,args,{...options,...(options.env?{env:withOwnNode(file,options.env)}:{}),shell:false,windowsHide:true,stdio:'pipe'}) as ChildProcessWithoutNullStreams;
  const child=shim?withPinnedShimInterpreter(spawnChild):spawnChild();
  // A pipe error (EPIPE when the child dies mid-write, ERR_STREAM_DESTROYED on
  // end after exit) is emitted asynchronously; with no listener it becomes an
@@ -278,6 +349,21 @@ export function spawnCli(file:string,args:string[],options:CliSpawnOptions={}):C
  child.stdout.on('error',()=>{});
  child.stderr.on('error',()=>{});
  return child;
+}
+
+/**
+ * Runs `done` once the child's remaining output has been read. Call it when a
+ * child exits or its stdin breaks: the last stderr, which names the cause, can
+ * still be unread then, and only 'close' promises that it is not. The wait is
+ * bounded because a process the child started can hold the pipes open.
+ */
+export function afterOutput(child:ChildProcessWithoutNullStreams,done:()=>void,grace=500):void{
+ let called=false;
+ const run=()=>{if(called)return;called=true;cancelTimeout(timer);child.off('close',run);done();};
+ // After a blocked event loop the timer is due before output that is already
+ // waiting is read; one more turn of the loop reads it first.
+ const timer=scheduleTimeout(()=>scheduleImmediate(run),grace);
+ child.once('close',run);
 }
 
 export function terminateProcessTree(child:ChildProcessWithoutNullStreams,signal:NodeJS.Signals,platform:NodeJS.Platform=process.platform):void{
@@ -315,14 +401,42 @@ export function terminateProcessTree(child:ChildProcessWithoutNullStreams,signal
  }
 }
 
+/**
+ * Programs that do not end by themselves when Obsidian closes: servers that listen
+ * on a socket, and Claude Code, which finishes its reply after its stdin closed.
+ * Obsidian does not unload plugins when it quits, so the quit event stops every
+ * program listed here.
+ */
+const servers=new Set<ChildProcessWithoutNullStreams>();
+/** Returns a function that takes the program off the list again. */
+export function trackServer(child:ChildProcessWithoutNullStreams):()=>void{
+ servers.add(child);
+ const forget=()=>{servers.delete(child);};
+ child.once('exit',forget);
+ // A program that could not be started never reports an exit.
+ child.once('error',()=>{if(!child.pid)forget();});
+ return forget;
+}
+export const serversRunning=():boolean=>servers.size>0;
+/** Asks every tracked server to stop, before the first await, and ends those still there after the grace time. */
+export async function stopServers(grace=1500):Promise<void>{
+ await Promise.all([...servers].map(child=>new Promise<void>(resolve=>{
+  const force=scheduleTimeout(()=>{terminateProcessTree(child,'SIGKILL');resolve();},grace);
+  child.once('exit',()=>{cancelTimeout(force);resolve();});
+  terminateProcessTree(child,'SIGTERM');
+ })));
+}
+
 export async function runCli(file:string,args:string[],options:CliSpawnOptions&{
- signal?:AbortSignal;timeout:number;maxBuffer:number
+ signal?:AbortSignal;timeout:number;maxBuffer:number;
+ /** For commands that report an ordinary answer with this exit code besides 0. */
+ answerCode?:number;
 }):Promise<string>{
  // Async so an already-aborted signal rejects instead of throwing synchronously
  // at callers that chain .catch() on the returned promise.
  options.signal?.throwIfAborted();
  return new Promise((resolve,reject)=>{
-  const {signal,timeout,maxBuffer,...spawnOptions}=options;
+  const {signal,timeout,maxBuffer,answerCode,...spawnOptions}=options;
   const child=spawnCli(file,args,spawnOptions);
   // No runCli caller writes to the child; closing stdin at once lets a command
   // that reads its input to EOF finish instead of hanging until the timeout.
@@ -354,11 +468,13 @@ export async function runCli(file:string,args:string[],options:CliSpawnOptions&{
    }
    return next;
   };
+  // Decoded as a stream: a character can be split between two chunks.
+  child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
   child.stdout.on('data',(chunk:Buffer|string)=>{stdout=collect(stdout,chunk);});
   child.stderr.on('data',(chunk:Buffer|string)=>{stderr=collect(stderr,chunk);});
   child.on('error',error=>finish(Error('Could not start '+name+': '+error.message)));
   child.on('close',(code,signal)=>{
-   if(code===0)finish();
+   if(code===0||(answerCode!==undefined&&code===answerCode))finish();
    else finish(Error(stderr.trim()||'The command '+name+' exited '+(signal?'after '+signal:'with code '+String(code))+'.'));
   });
   if(signal?.aborted)abort();

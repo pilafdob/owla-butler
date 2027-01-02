@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// Stand-in for `opencode`. It never contacts a model. See ../README.md.
+import("../lib/opencode.mjs");

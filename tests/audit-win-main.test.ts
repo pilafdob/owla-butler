@@ -13,7 +13,7 @@ import {tmpdir,homedir} from 'node:os';
 import {loadMain} from './helpers/load-main';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-let Butler:any,ButlerView:any,obsidian:any;
+let Butler:any,ButlerView:any,ChatHistoryPanel:any,obsidian:any;
 let scratch:string,vault:string;
 const notices:string[]=[];
 const raw:Record<string,string>={
@@ -25,7 +25,7 @@ const raw:Record<string,string>={
 };
 
 before(async()=>{
- ({Butler,ButlerView,obsidian}=await loadMain());
+ ({Butler,ButlerView,ChatHistoryPanel,obsidian}=await loadMain());
  // Notice stand-in records its text so redaction can be asserted.
  const OriginalNotice=obsidian.Notice;
  class SpyNotice extends OriginalNotice{constructor(...args:unknown[]){super(...args);notices.push(String(args[0]));}}
@@ -190,6 +190,38 @@ test('writeEdit with an open editor keeps POSIX behaviour',async()=>{
  assert.equal(raw['Notes/LF.md'],'alpha\nbeta\n','the editor branch does not touch the disk');
 });
 
+test('writeEdit changes the file of a note that is only open in reading view',async()=>{
+ const file=new obsidian.TFile('Notes/LF.md'),saves:string[]=[];
+ const open=(mode:string)=>{
+  const view=new obsidian.MarkdownView({}),calls:string[]=[];
+  // Obsidian shows a change to the file in the reading view a moment later.
+  const shown=()=>{const text=raw['Notes/LF.md'];setTimeout(()=>{data=text;},30);return data;};let data='alpha\nbeta\n';
+  Object.assign(view,{file,getMode:()=>mode,getViewData:shown,save:async()=>{saves.push(mode);},editor:{getValue:()=>'alpha\nbeta\n',replaceRange:(text:string)=>calls.push(text),offsetToPos:(ch:number)=>({line:0,ch})}});
+  return {view,calls};
+ };
+ const edit={path:'Notes/LF.md',before:'alpha\nbeta\n',after:'alpha\nBETA\n',reason:'r'};
+ const reading=open('preview'),source=open('source');
+ await makeButler(makeApp([reading,source])).apply({...edit});
+ assert.deepEqual([reading.calls,source.calls,saves,raw['Notes/LF.md']],[[],['BETA'],[],'alpha\nbeta\n'],'an editor in another tab is used');
+ await makeButler(makeApp([reading])).apply({...edit});
+ assert.deepEqual([reading.calls,saves,raw['Notes/LF.md']],[[],['preview'],'alpha\nBETA\n']);
+ assert.equal(reading.view.getViewData(),'alpha\nBETA\n','the reading view shows the new text before the edit counts as written');
+ raw['Notes/LF.md']=edit.before;
+});
+
+test('a note with Windows line endings reads the same in reading view as in the editor',async()=>{
+ const file=new obsidian.TFile('Notes/CRLF.md'),view=new obsidian.MarkdownView({}),crlf=raw['Notes/CRLF.md'];
+ const plain=crlf.replace(/\r\n/g,'\n');
+ assert.notEqual(plain,crlf);
+ // Checked in Obsidian 1.16.2: the reading view returns the file's own line endings, the editor never does.
+ Object.assign(view,{file,getMode:()=>'preview',getViewData:()=>raw['Notes/CRLF.md'],editor:{getValue:()=>plain,posToOffset:()=>3,getCursor:()=>({})}});
+ const butler=makeButler(makeApp([{view}]));
+ assert.equal(await butler.currentText('Notes/CRLF.md'),plain);
+ await butler.apply({path:'Notes/CRLF.md',before:plain,after:plain+'more\n',reason:'r'});
+ assert.equal(raw['Notes/CRLF.md'],crlf+'more\r\n','the file keeps its line endings');
+ raw['Notes/CRLF.md']=crlf;
+});
+
 test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
  const butler=makeButler();
  const text='{"nodes":[]}\r\n';
@@ -197,14 +229,27 @@ test('writeEdit keeps canvas bytes exact through the freshness check',async()=>{
  assert.equal(raw['Notes/D.canvas'],text);
 });
 
+test('an edit prepared from an open canvas applies to the same canvas saved with other spacing',async()=>{
+ const butler=makeButler(),{path,text}={path:'Notes/D.canvas',text:raw['Notes/D.canvas']};
+ raw[path]='{"nodes":[],"edges":[]}';
+ const after='{\n\t"nodes":[],\n\t"edges":[],\n\t"x":1\n}';
+ await butler.apply({path,before:'{\n\t"nodes":[],\n\t"edges":[]\n}',after,reason:'r'});
+ assert.equal(raw[path],after);
+ await assert.rejects(butler.apply({path,before:'{"nodes":[],"edges":[]}',after:'{}',reason:'r'}),/changed since this proposal/);
+ raw[path]=text;
+});
+
 // ---------------------------------------------------------------- error redaction
 
-test('openSavedChat redacts bearer tokens and home paths in storage errors',()=>{
+test('Chat history redacts bearer tokens and home paths in storage errors',()=>{
  const butler=makeButler();
  const view=new ButlerView({app:butler.app},butler);
+ const host={createDiv:()=>({addClass(){},removeClass(){}})};
+ const trigger={focus(){}};
+ (view as any).historyPanel=new ChatHistoryPanel(view.app,view.butler,view,host,trigger);
  const secret='Bearer '+'abc123def';
  (view as any).chatStore=()=>({list:()=>{throw Error(secret+' failed at '+join(homedir(),'secret'));}});
- view.openSavedChat();
+ view.openChatHistory();
  const message=notices.at(-1)!;
  assert.ok(message.includes('[redacted]'),'the token is redacted');
  assert.ok(!message.includes('abc123def'));

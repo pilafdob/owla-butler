@@ -4,7 +4,7 @@ export function pdfLink(value:string):{path:string;page?:number} {
  const link=value.trim().replace(/^\[\[|\]\]$/g,'').split('|')[0];
  const [path,fragment]=link.split('#');
  if(!path.toLowerCase().endsWith('.pdf'))throw Error('Choose a PDF file.');
- const match=fragment?.match(/^page=(\d+)$/);
+ const match=fragment?.match(/^page=(\d+)(?:&.*)?$/);
  if(fragment&&!match)throw Error('Use #page= followed by a page number.');
  const page=match?Number(match[1]):undefined;
  if(page!==undefined&&(!Number.isSafeInteger(page)||page<1))throw Error('Choose a positive page number.');

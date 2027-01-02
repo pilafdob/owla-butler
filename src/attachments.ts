@@ -26,6 +26,13 @@ export async function archiveParts(data:Uint8Array):Promise<Record<string,Uint8A
   else resolve(parts);
  }));
 }
+/** Empty columns written out before a cell; a stray cell further right names its own column instead. */
+const MAX_COLUMN_GAP = 50;
+/** Zero-based column of a cell reference such as C2, or -1 without one. */
+function columnIndex(reference:string):number {
+ const letters = /^[A-Z]+/.exec(reference)?.[0]??'';
+ return Array.from(letters).reduce((sum,letter)=>sum*26+letter.charCodeAt(0)-64,0)-1;
+}
 export function officeText(parts:Record<string,Uint8Array>,parse:(xml:string)=>Document):string {
  const names = Object.keys(parts).filter(name=>name.endsWith('.xml')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  const shared:string[] = [];
@@ -39,10 +46,20 @@ export function officeText(parts:Record<string,Uint8Array>,parse:(xml:string)=>D
   if (doc.querySelector('parsererror')) throw Error('The document contains invalid XML.');
   const paragraphs = Array.from(doc.getElementsByTagName('*')).filter(el=>['p','row'].includes(el.localName));
   const lines = paragraphs.map(p=>{
-   if (p.localName==='row') return Array.from(p.children).map(cell=>{
-    const value = cell.getElementsByTagName('v')[0]?.textContent??cell.textContent??'';
-    return cell.getAttribute('t')==='s' ? shared[Number(value)]??value : value;
-   }).join('\t');
+   if (p.localName==='row') {
+    const cells:string[] = [];
+    for (const cell of Array.from(p.children)) {
+     const raw = cell.getElementsByTagName('v')[0]?.textContent??cell.textContent??'';
+     const value = cell.getAttribute('t')==='s' ? shared[Number(raw)]??raw : raw;
+     // Excel leaves empty cells out of the file; the reference says which column this one is in.
+     const reference = cell.getAttribute('r')??'';
+     const gap = columnIndex(reference)-cells.length;
+     if (gap>MAX_COLUMN_GAP) {cells.push(reference+': '+value);continue;}
+     for (let i=0;i<gap;i++) cells.push('');
+     cells.push(value);
+    }
+    return cells.join('\t');
+   }
    if(name==='content.xml')return p.textContent??'';
    return Array.from(p.getElementsByTagName('*')).map(el=>el.localName==='t' ? el.textContent??'' : ['br','tab'].includes(el.localName)?' ':'').join('');
   });
@@ -113,6 +130,15 @@ export function attachmentTextEncoding(sample:Uint8Array,extension:string,type:s
  if(ANSI_TEXT.test(extension)&&!BINARY_SAMPLE.test(new TextDecoder('windows-1252').decode(sample)))return 'windows-1252';
  return null;
 }
+/** Programs, archives, disk images and data files: Quick Look has no preview of their contents. */
+const NO_PREVIEW=/^\.(exe|msi|msix|dll|sys|com|scr|o|a|so|dylib|bin|dat|class|jar|war|apk|ipa|deb|rpm|appimage|pyc|wasm|node|dmg|pkg|iso|img|vhdx?|vmdk|qcow2|zip|7z|rar|tar|gz|tgz|bz2|xz|zst|lz4|cab|db|sqlite3?|mdb|accdb|pak|ds_store)$/;
+/** Document, picture and media formats that Quick Look can take a while to draw. */
+const SLOW_PREVIEW=/^\.(docx?|pptx?|xlsx?|od[tpsg]|pages|key|numbers|rtfd?|epub|psd|psb|ai|eps|ps|svg|heic|heif|tiff?|bmp|gif|avif|png|jpe?g|webp|raw|dng|cr[23]|nef|arw|mov|mp4|m4v|avi|mkv|usdz|obj|stl|dae|sketch|afdesign|afphoto|afpub)$/;
+/** How long Quick Look may take; 0 means that it is not asked. It can hang on a file type it does not know. */
+export function previewTimeout(extension:string):number{
+ return NO_PREVIEW.test(extension)?0:SLOW_PREVIEW.test(extension)?15000:4000;
+}
+const NO_CONTENT:ConvertedAttachment={text:'No readable preview or text is available for this file.',notice:'Content unavailable'};
 export async function convertFile(file:File,sourcePath:string,parse:(xml:string)=>Document,signal?:AbortSignal):Promise<ConvertedAttachment> {
  signal?.throwIfAborted();
  if(file.size>512*1024*1024)return {text:'This file exceeds the 512 MB conversion budget. Export a smaller section for analysis.',notice:'Content unavailable'};
@@ -145,6 +171,8 @@ export async function convertFile(file:File,sourcePath:string,parse:(xml:string)
   return {text:bounded(text)+(file.size>256000?'\n[Only the first 256 KB were read.]':'')};
  }
  if (process.platform!=='darwin') return {text:'This binary file could not be converted on this platform.',notice:'Content unavailable'};
+ const previewLimit=file.type.startsWith('image/')?15000:previewTimeout(extension);
+ if(!previewLimit)return {...NO_CONTENT};
  const directory = await mkdtemp(join(tmpdir(),'owla-convert-'));
  try {
   const input = join(directory,'attachment'+extension);
@@ -162,10 +190,10 @@ export async function convertFile(file:File,sourcePath:string,parse:(xml:string)
    } catch {signal?.throwIfAborted();}
 
   }
-  await execute('/usr/bin/qlmanage',['-t','-s','2048','-o',directory,input],{signal,timeout:15000,maxBuffer:1024*1024});
+  await execute('/usr/bin/qlmanage',['-t','-s','2048','-o',directory,input],{signal,timeout:previewLimit,killSignal:'SIGKILL',maxBuffer:1024*1024});
   const preview = (await readdir(directory)).find(name=>name.endsWith('.png'));
   if (preview) return {text:'Quick Look preview only. Other pages and underlying data have not been read.',image:await readFile(join(directory,preview)),notice:'Preview only'};
-  return {text:'No readable preview or text is available for this file.',notice:'Content unavailable'};
+  return {...NO_CONTENT};
  } catch {
   return {text:'This file was attached, but local conversion could not read its contents. Export it as PDF, text or an image for analysis.',notice:'Content unavailable'};
  } finally {

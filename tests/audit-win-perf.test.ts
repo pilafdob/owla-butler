@@ -37,12 +37,13 @@ before(async()=>{({Butler,ButlerView,obsidian}=await loadMain());});
 
 /** A recording element: enough DOM for the review-area rebuild, with counters. */
 function el(){
- const node:any={empties:0,removed:0,cards:0,children:[] as any[],appended:[] as any[],focused:false,
+ const node:any={empties:0,removed:0,cards:0,children:[] as any[],appended:[] as any[],focused:false,dataset:{} as Record<string,string>,
   empty(){node.empties++;node.children.length=0;},
   remove(){node.removed++;},
   append(...items:any[]){node.appended.push(...items);node.children.push(...items);},
   createDiv(opts?:any){const c=el();node.children.push(c);if(opts==='owla-edit-card'||opts?.cls==='owla-edit-card')node.cards++;return c;},
   createEl(tag:string,opts?:any){const c=el();c.tag=tag;node.children.push(c);return c;},
+  createSpan(){const c=el();node.children.push(c);return c;},
   querySelector(sel:string){return sel==='button'?{focus(){node.focused=true;}}:null;},
   scrollIntoView(){},
  };
@@ -50,7 +51,7 @@ function el(){
 }
 const batch=(path:string)=>({edit:{path,before:'alpha',after:'ALPHA',reason:'r'},reasons:['r']});
 function makeButler(prefs:Record<string,unknown>={}){
- const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[]},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
+ const app={vault:{adapter:{},getName:()=>'V',getMarkdownFiles:()=>[]},workspace:{getLeavesOfType:()=>[],getActiveViewOfType:()=>null,getActiveFile:()=>null,getMostRecentLeaf:()=>null},metadataCache:{resolvedLinks:{},unresolvedLinks:{}}};
  const butler=new Butler(app,{id:'owla-butler',version:'t'});
  butler.app=app;
  Object.assign(butler.prefs,prefs);
@@ -59,7 +60,7 @@ function makeButler(prefs:Record<string,unknown>={}){
 }
 function makeView(butler:any){
  const view=new ButlerView({app:butler.app},butler);
- view.composer={disabled:false,placeholder:''};
+ view.composer={readOnly:false,placeholder:''};
  view.sendBtn={disabled:false};
  view.pendingArea=el();
  view.feed=el();
@@ -73,7 +74,7 @@ test('coalescing: sequential renderPendingEdits calls rebuild once, composer sta
  const butler=makeButler();butler.pending=[batch('A.md')];
  const view=makeView(butler);
  for(let i=0;i<5;i++)view.renderPendingEdits();
- assert.equal(view.composer.disabled,true,'composer is disabled synchronously');
+ assert.equal(view.composer.readOnly,true,'composer is locked synchronously');
  assert.equal(view.pendingArea.empties,0,'no rebuild before the microtask flush');
  await flush();
  assert.equal(view.pendingArea.empties,1,'five calls coalesce into one rebuild');
@@ -107,7 +108,7 @@ test('broadcast gating: a converting-only change rebuilds without waking every e
  assert.equal(view.pendingArea.empties,empties+1);
  assert.equal(broadcasts,before,'pending set unchanged: no broadcast');
  view.converting=0;view.renderPendingEdits();await flush();
- assert.equal(view.composer.disabled,false);
+ assert.equal(view.composer.readOnly,false);
 });
 
 test('H2 contract: split sync and composer state are synchronous; highlights never syncs',async()=>{
@@ -118,7 +119,7 @@ test('H2 contract: split sync and composer state are synchronous; highlights nev
  const view=makeView(butler);
  view.renderPendingEdits();
  assert.equal(synced,1,'syncSplitDiff ran synchronously');
- assert.equal(view.composer.disabled,true);
+ assert.equal(view.composer.readOnly,true);
  await flush();
  splitLeafOpen=true;
  view.renderPendingEdits();await flush();
@@ -146,10 +147,10 @@ test('the rebuild sees the state at flush time, not at queue time',async()=>{
  const butler=makeButler();butler.pending=[batch('A.md')];
  const view=makeView(butler);
  view.renderPendingEdits();
- assert.equal(view.composer.disabled,true);
+ assert.equal(view.composer.readOnly,true);
  butler.pending=[]; // resolved before the microtask ran
  view.renderPendingEdits();
- assert.equal(view.composer.disabled,false,'composer state is synchronous per call');
+ assert.equal(view.composer.readOnly,false,'composer state is synchronous per call');
  await flush();
  assert.equal(view.pendingArea.empties,1,'one rebuild');
  assert.equal(view.pendingArea.removed,1,'it sees the final empty state');
@@ -192,8 +193,17 @@ function replyView(){
  view.feed.querySelector=()=>null;
  return {view,cleanups};
 }
+// renderReply draws in an inert document first, then moves the result here.
 function replyContent(){
  const content:any=h('div');
+ content.ownerDocument={implementation:{createHTMLDocument:()=>{
+  const body:any=h('body');
+  const all=body.querySelectorAll.bind(body);
+  body.querySelectorAll=(selector:string)=>selector==='*'?all('*'):[];
+  Object.defineProperty(body,'childNodes',{get:()=>body.children});
+  return {body};
+ }}};
+ content.append=(...nodes:any[])=>{for(const node of nodes){node.parentElement=content;content.children.push(node);}};
  content.addEventListener=()=>{};
  content.on=()=>{};
  return content;

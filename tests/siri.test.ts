@@ -1,3 +1,4 @@
+import {RouteCooldowns} from '../src/route-cooldowns';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {ChatStreamReader,chatTools,parseSiriHealth,parseSiriQuota,siriExhaustion,siriSocketPath,siriSupported,SIRI_MODELS,SiriBridge} from '../src/siri';
 import {disableAutomaticSelectionOutsideMac,migrateSettings,readSettings,writeSettings} from '../src/core';
@@ -101,6 +102,7 @@ async function fakeButler(prefs:Record<string,unknown>,exhausted:string[]){
  const butler=Object.create(Butler.prototype);
  butler.prefs={...migrateSettings({schemaVersion:3,codexConnected:true,opencodeConnected:true,claudeConnected:true,hermesConnected:true,siriConnected:true}),...prefs};
  butler.fallbackProvider=null;
+ butler.routeCooldowns=new RouteCooldowns();
  butler.exhaustion={};
  butler.recordExhaustion=(id:string)=>(butler.exhaustion[id]={provider:id,exhausted:exhausted.includes(id),resetsAt:null,reason:'',scope:'provider'});
  return butler as any;
@@ -180,6 +182,16 @@ test('the one-message override lists Siri AI when it is on and connected; Automa
  assert.equal(butler.automaticCandidates(true).includes('siri'),supported);
 });
 
+test('Automatic selection skips a signed-out provider on later turns while another is left',async()=>{
+ const butler=await fakeButler({enabledProviders:{codex:true,opencode:false,claude:false,hermes:true,gemini:false,siri:false},hermesExecutable:'/opt/hermes'},[]);
+ assert.deepEqual(butler.automaticCandidates(),['codex','hermes']);
+ butler.routeCooldowns.recordFailure('hermes','kimi','401 Unauthorized');
+ assert.deepEqual(butler.automaticCandidates(),['codex']);
+ // With every provider out, they stay offered so the user sees the provider's own error.
+ butler.routeCooldowns.recordFailure('codex','gpt','Codex could not be started: spawn codex ENOENT');
+ assert.deepEqual(butler.automaticCandidates(),['codex','hermes']);
+});
+
 test('a context-size error is not a usage limit',()=>{
  assert.equal(siriExhaustion(Error("Siri AI: The session's transcript exceeded the model's context size.")),null);
  assert.equal(siriExhaustion(Error('Siri AI: quota exceeded'))?.exhausted,true);
@@ -197,4 +209,44 @@ test('the on-device transcript stays bounded: long results shortened, earlier ro
  const pcc=[{role:'assistant',content:null},{role:'tool',content:long}];
  compactTranscript(pcc,'pcc');
  assert.equal(pcc[1].content,long);
+});
+
+test('the live context applies to routing, tool rounds and Smart Assist until an on-device overflow',async()=>{
+ const {release}=await import('node:os');
+ const {startSystemContextProbe}=await import('../src/siri-context');
+ const {routingModels}=await import('../src/routing');
+ const {SmartAssist}=await import('../src/smart-assist');
+ const {DEFAULTS}=await import('../src/core');
+ const overflow='data: '+JSON.stringify({error:{message:"The session's transcript exceeded the model's context size."}})+'\n';
+ const {bridge,sent}=scriptedBridge([call('read_note','{}'),text('Done.'),text('short'),text('long'),overflow]);
+ const system=bridge.resolveModel('system')!;
+ let finish!:(size:number)=>void;
+ const probing=startSystemContextProbe('darwin',release(),()=>new Promise<number>(done=>{finish=done;}));
+ assert.equal(system.context,4096);
+ assert.equal(routingModels([system],false,6000).length,0);
+ finish(8192);
+ await probing;
+ assert.equal(system.context,8192);
+ assert.equal(routingModels([system],false,6000).length,1);
+ assert.equal(bridge.models.find(model=>model.id==='pcc')!.context,32768);
+ await bridge.run(runOptions(async()=>'a'.repeat(5000)));
+ const requests=sent as {messages:{content:string}[];max_completion_tokens?:number}[];
+ assert.equal(requests[1].messages.at(-1)?.content.split('\n')[0].length,3000);
+ for(const body of requests)assert.ok(!('max_completion_tokens' in body));
+ const assist=new SmartAssist({settings:()=>DEFAULTS,supported:()=>true,resolve:async()=>({bridge,model:'system',effort:'default',executable:'',cwd:''})},'darwin');
+ const request={instructions:'Summarize',text:'🌳'.repeat(3000),signal:new AbortController().signal};
+ for(const maxChars of [201,32000])await assist.run('tldr',{...request,maxChars});
+ assert.equal(Buffer.byteLength(requests[2].messages[1].content),5200);
+ assert.equal(requests[2].max_completion_tokens,165);
+ assert.equal(requests[3].max_completion_tokens,4096);
+ for(const body of requests)assert.ok(!('max_tokens' in body));
+ const cloud=scriptedBridge([overflow]).bridge;
+ cloud.health.pcc.available=true;
+ await assert.rejects(cloud.run({...runOptions(async()=>''),model:'pcc'}),/context window/);
+ assert.equal(system.context,8192);
+ await assert.rejects(bridge.run(runOptions(async()=>'')),/context window/);
+ assert.equal(requests.length,5,'the failed request is never retried');
+ await startSystemContextProbe('darwin',release(),async()=>8192);
+ assert.equal(system.context,4096);
+ assert.equal(scriptedBridge([]).bridge.resolveModel('system')!.context,4096);
 });

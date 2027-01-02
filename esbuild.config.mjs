@@ -8,4 +8,6 @@ const notices = ['LICENSE', 'assets/PHOSPHOR-LICENSE', 'assets/CROSS-SPAWN-LICEN
 const licenseBanner = '/*\n' + notices.map(path => path + ':\n' +
   readFileSync(new URL('./' + path, import.meta.url), 'utf8')).join('\n')
   .replace(/\*\//g, '* /') + '\n*/';
-await esbuild.build({entryPoints:['src/main.ts'],bundle:true,minify:true,platform:'node',format:'cjs',target:'es2022',external:['obsidian','electron','@codemirror/state','@codemirror/view'],outfile:'main.js',banner:{js:licenseBanner},logLevel:'info'});
+// tools/lab asks for its own output folder and a source map; the code itself is the same.
+const lab = process.env.OWLA_LAB_OUT;
+await esbuild.build({entryPoints:['src/main.ts'],bundle:true,minify:true,platform:'node',format:'cjs',target:'es2022',external:['obsidian','electron','@codemirror/state','@codemirror/view'],outfile:lab?lab+'/main.js':'main.js',...(lab?{sourcemap:'external'}:{}),banner:{js:licenseBanner},logLevel:'info'});

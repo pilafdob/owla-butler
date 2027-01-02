@@ -11,7 +11,7 @@ import {createRequire} from 'node:module';
 import {mkdtempSync,writeFileSync,rmSync,readFileSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {ClaudeBridge} from '../src/claude';
-import {shimInterpreterTrusted} from '../src/cli';
+import {serversRunning,shimInterpreterTrusted,stopServers} from '../src/cli';
 import type {ProviderRunOptions} from '../src/provider';
 
 const req=createRequire(import.meta.url);
@@ -127,6 +127,7 @@ test('connect runs the version/auth probes and the CRLF handshake through the sh
   await bridge.connect(wrapper,folder);
   assert.equal(bridge.ready,true);
   assert.equal(bridge.version,'2.1.322 (Claude Code)');
+  assert.match(bridge.status,/^Connected to Claude Code.* · update to 2\.1\.354 recommended$/,'an older version connects and says so');
   assert.equal(bridge.plan,'pro');
   assert.equal(bridge.accountType,'claude.ai');
   assert.ok(bridge.usage,'the get_usage handshake reports plan usage');
@@ -157,6 +158,36 @@ test('an oversized handshake line fails readUsage closed and reaps the child',{t
   await assert.rejects(bridge.readUsage(),/too large/);
   assert.ok(await waitDead(await waitPid(pidFile),6000));
   assert.equal(bridge.running,false);
+ }finally{cleanup();}
+});
+
+test('quitting Obsidian during a reply ends Claude Code, also when it ignores SIGTERM',{timeout:20000,skip:processSkip},async()=>{
+ const {folder,pidFile,wrapper,cleanup}=setup('stubborn');
+ const bridge=bridgeFor(wrapper);
+ try{
+  const children=capture(bridge);
+  let started:()=>void=()=>{};
+  const streaming=new Promise<void>(resolve=>{started=resolve;});
+  const running=bridge.run(options(wrapper,folder,new AbortController().signal,{onText:()=>started()}));
+  const ended=assert.rejects(running);
+  await streaming;
+  assert.equal(serversRunning(),true,'the quit event must know about the reply');
+  await stopServers(300);
+  assert.ok(await waitDead(await waitPid(pidFile),4000),'Claude Code must not finish the reply in the background');
+  assert.ok(await waitDead(children[0].pid,4000));
+  await ended;
+  assert.equal(serversRunning(),false);
+ }finally{bridge.disconnect();await delay(300);cleanup();}
+});
+
+test('a finished reply does not make Obsidian wait when it quits',{timeout:20000,skip:processSkip},async()=>{
+ const {folder,wrapper,cleanup}=setup('normal');
+ try{
+  const bridge=bridgeFor(wrapper);const children=capture(bridge);
+  await bridge.run(options(wrapper,folder,new AbortController().signal));
+  assert.ok(await waitDead(children[0].pid,4000));
+  for(let i=0;i<40&&serversRunning();i++)await delay(50);
+  assert.equal(serversRunning(),false);
  }finally{cleanup();}
 });
 

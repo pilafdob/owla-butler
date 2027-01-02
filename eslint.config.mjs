@@ -27,13 +27,18 @@ export default [
       '@typescript-eslint/no-require-imports': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/no-unused-vars': 'error',
+      // Reported by the Community review of 5.0.0-RC (e5f0d28): the directory
+      // scanner runs these from the full recommended config, so CI runs them too.
+      'no-restricted-globals': ['error', { name: 'fetch', message: 'Use the built-in `requestUrl` function instead of `fetch` for network requests in Obsidian.' }],
+      '@typescript-eslint/no-redundant-type-constituents': 'error',
+      'no-restricted-syntax': ['error', { selector: "CallExpression[callee.property.name='createElement']", message: "Use Obsidian's createEl/createDiv/createSpan helpers instead of createElement." }],
       // Also reported by the Community review of 3.8.0.
       '@typescript-eslint/unbound-method': 'error',
       '@typescript-eslint/only-throw-error': 'error',
       '@typescript-eslint/no-unnecessary-type-assertion': 'error',
       '@typescript-eslint/no-this-alias': 'error',
       'obsidianmd/ui/sentence-case': ['warn', {
-        brands: ['OWLA', 'OWLA Butler', 'Codex', 'ChatGPT', 'OpenAI', 'OpenCode', 'Claude', 'Claude Code', 'Hermes', 'Hermes Agent', 'Gemini', 'Antigravity', 'Google', 'Obsidian', 'Markdown', 'LaTeX', 'MathJax'],
+        brands: ['OWLA', 'OWLA Butler', 'Codex', 'ChatGPT', 'OpenAI', 'OpenCode', 'Claude', 'Claude Code', 'Hermes', 'Hermes Agent', 'Gemini', 'Antigravity', 'Google', 'Obsidian', 'Markdown', 'LaTeX', 'MathJax', 'Openverse', 'Wikimedia', 'Wikimedia Commons', 'Wikimedia Foundation', 'WordPress.org'],
         acronyms: ['PDF', 'PDFs', 'OCR', 'YAML', 'API', 'MB', 'PNG', 'JPEG', 'WebP']
       }]
     }

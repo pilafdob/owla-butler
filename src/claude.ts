@@ -2,7 +2,8 @@
  * Claude Code provider.
  *
  * OWLA runs the Claude Code CLI in print mode with the stream-json protocol,
- * one process per turn. The OWLA vault tools are offered as an in-process
+ * one process per chat turn, kept for a few minutes so the chat's next turn can
+ * continue it (live-session.ts). The OWLA vault tools are offered as an in-process
  * ("sdk") MCP server: Claude Code sends each MCP message to OWLA over stdio
  * as a control request, so no port or extra file is needed.
  *
@@ -23,12 +24,14 @@ import {mkdirSync,readFileSync,statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename,delimiter,dirname,join,resolve} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {nextParagraph,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
 import {claudeExhaustion,ProviderExhaustion} from './exhaustion';
+import {claudeTokens} from './reply-tokens';
 import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
-import {defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {countingTurn,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
+import {afterOutput,defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
 
 export const CLAUDE_MCP_SERVER='owla';
 export const CLAUDE_TOOL_PREFIX='mcp__'+CLAUDE_MCP_SERVER+'__';
@@ -136,13 +139,27 @@ export function shimLaunch(file:string,args:string[],platform:NodeJS.Platform=pr
  return native?{file:native,args}:{file,args};
 }
 
+const MINIMUM_CLAUDE_VERSION='2.1.322';
 /** OWLA needs the stream-json control protocol with in-process MCP servers and safe mode. */
-export function supportedClaudeVersion(version:string):boolean{
- const match=version.match(/(\d+)\.(\d+)\.(\d+)/);
- if(!match)return false;
- const [major,minor,patch]=[Number(match[1]),Number(match[2]),Number(match[3])];
- if(major!==2)return major>2;
- return minor>1||(minor===1&&patch>=322);
+export function supportedClaudeVersion(version:string):boolean{return claudeVersionAtLeast(version,MINIMUM_CLAUDE_VERSION);}
+
+/**
+ * Versions 2.1.352 to 2.1.354 fixed `claude -p` results that kept only their last
+ * part, made-up tool calls with built-in tools off, and turns that ended with an
+ * error after a usage-limit update. Older versions still connect; the connection
+ * status recommends the update.
+ */
+export const RECOMMENDED_CLAUDE_VERSION='2.1.354';
+export function claudeUpdateHint(version:string):string{
+ return claudeVersionAtLeast(version,RECOMMENDED_CLAUDE_VERSION)?'':' · update to '+RECOMMENDED_CLAUDE_VERSION+' recommended';
+}
+
+function claudeVersionAtLeast(version:string,minimum:string):boolean{
+ const parts=(text:string)=>text.match(/(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number);
+ const found=parts(version),wanted=parts(minimum);
+ if(!found||!wanted)return false;
+ const differs=found.findIndex((part,index)=>part!==wanted[index]);
+ return differs<0||found[differs]>wanted[differs];
 }
 
 export function friendlyClaudeError(error:unknown):string{
@@ -217,6 +234,7 @@ export function claudeArguments(model:string,effort:string,instructions:string,t
 }
 
 type Message=Record<string,unknown>;
+type ClaudeSession={child:ChildProcessWithoutNullStreams;lines:RecordSplitter};
 
 /**
  * Sources are the links the reply cites, as with Codex. Search results that
@@ -243,7 +261,9 @@ export class ClaudeBridge implements ProviderBridge{
  private children=new Set<ChildProcessWithoutNullStreams>();private generation=0;
 
  get ready(){return this.loggedIn&&this.models.length>0;}
- /** Claude Code has no resident process; it runs only while a reply or check is under way. */
+ /** Processes of finished chat turns, waiting for the follow-up. The conversation exists only in their memory (`--no-session-persistence`). */
+ private live=new LiveSessions<ClaudeSession>(({child})=>{this.untrack(child);this.release(child);});
+ /** Claude Code runs while a reply or check is under way, and for a few minutes after a chat reply. */
  get running(){return this.children.size>0;}
  get selectableModels(){return this.models;}
  private track(child:ChildProcessWithoutNullStreams){this.children.add(child);this.onStatus(this.status);}
@@ -306,11 +326,12 @@ export class ClaudeBridge implements ProviderBridge{
   const generation=this.generation;
   this.setStatus('Connecting…');
   const env=this.env(),file=executable||findClaudeExecutable(env.PATH??'');
-  if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.');
-  const run=(args:string[])=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000});};
+  if(!file||!isCliExecutable(file))throw Error('Claude Code was not found. Install Claude Code or choose its executable in settings.'+sandboxHint());
+  const run=(args:string[],answerCode?:number)=>{const launch=shimLaunch(file,args);return runCli(launch.file,launch.args,{env,timeout:15000,maxBuffer:200000,answerCode});};
   this.version=(await run(['--version'])).trim();
-  if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version 2.1.322 or newer (claude update), then reconnect.');
-  let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status']));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
+  if(!supportedClaudeVersion(this.version))throw Error('Update Claude Code to version '+MINIMUM_CLAUDE_VERSION+' or newer (claude update), then reconnect.');
+  // Signed out, the command prints its JSON and exits with code 1.
+  let authStatus:unknown;try{authStatus=JSON.parse(await run(['auth','status'],1));}catch{throw Error('Claude Code returned an unreadable sign-in status. Run claude in your terminal, then reconnect.');}
   const auth=record(authStatus);
   if(generation!==this.generation)throw Error('Claude Code connection cancelled.');
   this.executable=file;
@@ -327,7 +348,7 @@ export class ClaudeBridge implements ProviderBridge{
   this.loggedIn=true;
   this.accountType=typeof auth.authMethod==='string'?auth.authMethod:'claude.ai';
   this.plan=typeof account.subscriptionType==='string'?account.subscriptionType:'';
-  this.setStatus('Connected to Claude Code'+(this.plan?' · '+this.plan:''));
+  this.setStatus('Connected to Claude Code'+(this.plan?' · '+this.plan:'')+claudeUpdateHint(this.version));
  }
 
  /**
@@ -370,7 +391,7 @@ export class ClaudeBridge implements ProviderBridge{
    let stderrTail='';child.stderr.setEncoding('utf8');child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
    const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
    child.on('error',error=>finish(Error('Claude Code could not be started: '+error.message+stderrCause())));
-   child.on('exit',()=>finish(Error('Claude Code exited during connection.'+stderrCause())));
+   child.on('exit',()=>afterOutput(child,()=>finish(Error('Claude Code exited during connection.'+stderrCause()))));
    child.stdin.on('error',()=>{});
    child.stdin.write(JSON.stringify({type:'control_request',request_id:'owla-init',request:{subtype:'initialize'}})+'\n');
   });
@@ -388,20 +409,40 @@ export class ClaudeBridge implements ProviderBridge{
  }
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
-  await this.connect(options.executable,options.cwd);
+  return runWithReplayFallback(options,(turn,continued)=>this.runTurn(turn,continued),()=>!!this.exhaustion?.exhausted);
+ }
+
+ private async runTurn(requested:ProviderRunOptions,continued:()=>void):Promise<ProviderRunResult>{
+  let options=requested;
+  await waitForTurn(this.connect(options.executable,options.cwd),options.signal);
   options.signal.throwIfAborted();
   const env=this.env(),generation=this.generation;
-  const launch=shimLaunch(this.executable,claudeArguments(options.model,options.effort,options.instructions,options.tools,options.web));
-  const child=spawnCli(launch.file,launch.args,{cwd:options.cwd||homedir(),env,detached:process.platform!=='win32'});
-  this.track(child);
+  const sessionKey=liveSessionKey(options,[options.effort,this.environmentSignIn]);
+  const kept=this.live.take(options.chat?.token,sessionKey,promptChars(options.chat?.text??'',options.chat?.images??[]));
+  let child:ChildProcessWithoutNullStreams,lines:RecordSplitter;
+  if(kept&&options.chat){
+   continued();
+   ({child,lines}=kept.value);
+   child.removeAllListeners();child.stdout.removeAllListeners('data');child.stderr.removeAllListeners('data');child.stdin.removeAllListeners('error');
+   options={...options,text:options.chat.text,images:options.chat.images};
+  }else{
+   const launch=shimLaunch(this.executable,claudeArguments(options.model,options.effort,options.instructions,options.tools,options.web));
+   child=spawnCli(launch.file,launch.args,{cwd:options.cwd||homedir(),env,detached:process.platform!=='win32'});
+   lines=new RecordSplitter('\n',MAX_CLAUDE_LINE);
+   this.track(child);
+  }
+  // Claude Code would write the rest of this reply after Obsidian quit.
+  const replied=trackServer(child);
+  const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
+  let resting=false;
   const sources=new Map<string,string>();
   // Bounded so a long turn with many searches cannot grow the map without limit.
   const addSource=(url:string,title:string)=>{if(sources.size<500||sources.has(url))sources.set(url,title.slice(0,200));};
-  let streamed='',lastAssistant='',stderr='',usedWeb=false;
+  let streamed='',lastAssistant='',stderr='',usedWeb=false,newMessage=false;
   this.exhaustion=null;
   try{
-   return await new Promise<ProviderRunResult>((resolve,reject)=>{
-    const lines=new RecordSplitter('\n',MAX_CLAUDE_LINE);let settled=false;
+   const result=await new Promise<ProviderRunResult>((resolve,reject)=>{
+    let settled=false;
     const send=(value:unknown)=>{if(settled||child.stdin.destroyed||child.stdin.writableEnded)return;child.stdin.write(JSON.stringify(value)+'\n');};
     const finish=(error:Error|null,result?:ProviderRunResult)=>{
      if(settled)return;settled=true;
@@ -419,6 +460,7 @@ export class ClaudeBridge implements ProviderBridge{
     };
     options.signal.addEventListener('abort',abort,{once:true});
     if(options.signal.aborted){finish(Error('Stopped.'));return;}
+    const openCalls=new Map<unknown,AbortController>();
     const answerMcp=async(requestId:string,message:Message)=>{
      const id=message.id,method=message.method,params=record(message.params);
      let result:unknown={};
@@ -431,12 +473,22 @@ export class ClaudeBridge implements ProviderBridge{
        if(settled||options.signal.aborted)result={content:[{type:'text',text:'Stopped.'}],isError:true};
        // Only the tools offered for this turn may run, whatever the model names.
        else if(!options.tools.some(tool=>tool.name===name))result={content:[{type:'text',text:'This tool is not available in this mode.'}],isError:true};
-       else try{result={content:toolContent(await options.tool(name,params.arguments??{}))};}
-       catch(error){result={content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true};}
-      }
+       else{
+        const call=new AbortController();
+        openCalls.set(id,call);
+        try{result={content:toolContent(await options.tool(name,params.arguments??{},call.signal))};}
+        catch(error){result={content:[{type:'text',text:error instanceof Error?error.message:String(error)}],isError:true};}
+        finally{openCalls.delete(id);}
+       }
+      // Claude Code gave up on one call; a question card must not outlive it.
+      }else if(method==='notifications/cancelled')openCalls.get(params.requestId)?.abort();
      }finally{
       send({type:'control_response',response:{subtype:'success',request_id:requestId,response:{mcp_response:id===undefined?{}:{jsonrpc:'2.0',id,result}}}});
      }
+    };
+    const ask=()=>{
+     const images=options.images.flatMap(url=>{const image=imageBlock(url);return image?[{type:'image',source:{type:'base64',media_type:image.mediaType,data:image.data}}]:[];});
+     send({type:'user',message:{role:'user',content:[{type:'text',text:options.text},...images]},parent_tool_use_id:null,session_id:''});
     };
     const handle=(message:Message)=>{
      if(settled)return;
@@ -453,14 +505,14 @@ export class ClaudeBridge implements ProviderBridge{
       const response=record(message.response);
       if(response.request_id==='owla-init'){
        if(response.subtype!=='success'){finish(Error(typeof response.error==='string'?response.error:'Claude Code refused the session.'));return;}
-       const images=options.images.flatMap(url=>{const image=imageBlock(url);return image?[{type:'image',source:{type:'base64',media_type:image.mediaType,data:image.data}}]:[];});
-       send({type:'user',message:{role:'user',content:[{type:'text',text:options.text},...images]},parent_tool_use_id:null,session_id:''});
+       ask();
       }
       return;
      }
      if(type==='stream_event'){
       const event=record(message.event),delta=record(event.delta);
-      if(message.parent_tool_use_id==null&&event.type==='content_block_delta'&&delta.type==='text_delta'&&typeof delta.text==='string'){streamed+=delta.text;options.onText(delta.text);}
+      if(message.parent_tool_use_id==null&&event.type==='content_block_delta'&&delta.type==='text_delta'&&typeof delta.text==='string'){const part=newMessage?nextParagraph(streamed,delta.text):delta.text;newMessage=false;streamed+=part;options.onText(part);}
+      else if(message.parent_tool_use_id==null&&event.type==='message_start')newMessage=true;
       return;
      }
      if(type==='assistant'){
@@ -498,9 +550,12 @@ export class ClaudeBridge implements ProviderBridge{
        finish(Error(friendlyClaudeError(detail)));
        return;
       }
-      const text=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
+      const last=typeof message.result==='string'&&message.result?message.result:(lastAssistant||streamed);
+      // The result holds only the message after the last tool call. What was shown before it is part of the reply, as with the other providers.
+      const text=streamed.trimEnd().endsWith(last.trim())?streamed:last;
       if(options.requireWeb&&!usedWeb){finish(Error('Claude Code did not run live web search. No online answer was verified.'));return;}
-      finish(null,{text,sources:usedWeb?webSources(text,sources):[]});
+      const tokens=claudeTokens(message.usage);
+      finish(null,{text,sources:usedWeb?webSources(text,sources):[],...(tokens?{tokens}:{})});
      }
     };
     child.stdout.setEncoding('utf8');
@@ -517,18 +572,45 @@ export class ClaudeBridge implements ProviderBridge{
     child.stderr.setEncoding('utf8');
     child.stderr.on('data',(chunk:string)=>{stderr=(stderr+chunk).slice(-4000);});
     child.on('error',error=>finish(Error('Claude Code could not be started: '+error.message)));
-    child.on('exit',()=>{
+    child.on('exit',()=>afterOutput(child,()=>{
      if(settled)return;
      if(generation!==this.generation){finish(Error('Claude Code disconnected.'));return;}
      const detail=stderr.trim();
      if(detail)this.exhaustion=this.exhaustion?.exhausted?this.exhaustion:claudeExhaustion(this.usage,detail);
      finish(Error(detail?friendlyClaudeError(detail):'Claude Code exited before replying. Your draft is preserved; try again.'));
-    });
+    }));
     child.stdin.on('error',()=>{});
-    send({type:'control_request',request_id:'owla-init',request:{subtype:'initialize',sdkMcpServers:[CLAUDE_MCP_SERVER]}});
+    if(kept)ask();
+    else send({type:'control_request',request_id:'owla-init',request:{subtype:'initialize',sdkMcpServers:[CLAUDE_MCP_SERVER]}});
    });
+   // Only a turn that completed is continued; a stopped or failed one is replayed.
+   if(!options.chat||generation!==this.generation||child.exitCode!==null||child.signalCode!==null||child.stdin.destroyed)return result;
+   const session=this.keepSession({child,lines},sessionKey,counted.chars());
+   resting=true;replied(); // A waiting process ends with its stdin. keepSession owns the process now, also when it refused to keep it.
+   return session?{...result,session}:result;
   }finally{
-   this.untrack(child);
+   if(!resting){this.untrack(child);this.release(child);}
+  }
+ }
+
+ /** Keeps a finished turn's process for the follow-up. One that exits, or asks for anything while no turn runs, is dropped. */
+ private keepSession(session:ClaudeSession,key:string,chars:number):string|undefined{
+  const {child,lines}=session,drop=()=>this.live.remove(session);
+  child.removeAllListeners();child.stdin.removeAllListeners('error');
+  child.on('error',drop);child.on('exit',drop);child.stdin.on('error',drop);
+  child.stderr.on('data',()=>{/* Drained so the process cannot block. */});
+  child.stdout.on('data',(chunk:string)=>{
+   for(const raw of lines.push(chunk)){
+    let message:Message;try{message=record(JSON.parse(raw));}catch{continue;}
+    if(message.type==='control_request'){drop();return;}
+   }
+   if(lines.overflow)drop();
+  });
+  return this.live.keep(session,key,chars);
+ }
+
+ /** Ends a process that serves no turn any more. */
+ private release(child:ChildProcessWithoutNullStreams){
    if(!child.stdin.destroyed)child.stdin.end();
    // A child that never spawned (no PID) or already exited needs no grace timer:
    // on POSIX a failed spawn never emits 'exit', so the timer would linger dead.
@@ -538,7 +620,6 @@ export class ClaudeBridge implements ProviderBridge{
     const timer=setTimeout(()=>this.stopChild(child),2000);
     child.once('exit',()=>clearTimeout(timer));
    }
-  }
  }
 
  async signIn():Promise<void>{throw Error('Claude Code uses your existing sign-in. Run claude in your terminal and log in, then reconnect.');}
@@ -587,6 +668,7 @@ export class ClaudeBridge implements ProviderBridge{
  disconnect(status='Not connected'):void{
   this.generation++;
   for(const child of this.children)this.stopChild(child);
+  this.live.clear();
   this.children.clear();
   this.loggedIn=false;this.models=[];this.accountType='';this.connectionKey='';this.connecting=null;
   this.setStatus(status);

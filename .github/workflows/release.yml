@@ -38,6 +38,10 @@ jobs:
       - run: npm run guard:test
       - run: npm run build
       - run: npm run check:release
+      - name: Require a live test on every supported platform
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: npm run check:live
       - name: Package direct-install distribution
         run: node scripts/package.mjs
       - name: Verify release metadata

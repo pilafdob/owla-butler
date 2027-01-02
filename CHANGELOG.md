@@ -1,5 +1,313 @@
 # Changelog
 
+## 5.0.0
+
+A new sidebar, saved chat history, one review card per edit, Smart Assist, OWLA Quick Actions in mini windows, image search and a welcome dialog. The "Since" sections list what changed after the first dev build and take precedence over the sections below them, which describe 5.0.0-dev. Measured numbers are in "Measured figures" with their test conditions.
+
+### Since 5.0.0-dev.8
+
+- **Claude Code stops when you quit Obsidian during a reply.** It finished the reply in the background, which used your plan for an answer nobody saw.
+- **Narrow edit cards:** the "unchanged lines" button wraps, so the diff no longer scrolls sideways in a 240 px pane with a wide font.
+- **Obsidian closes at once again.** With 5.0.0-dev.8 it showed "Saving..." for about three seconds every time you quit, unless OpenCode was running. Measured on Linux with Obsidian 1.16.2.
+- **Linux is supported.** OWLA already started there, but it often could not find an assistant, because an app opened from the desktop does not get your shell's `PATH`. It now also looks where npm (`~/.npm-global`), pnpm, nvm, fnm, Volta, Bun, mise, asdf, Homebrew and Snap install programs, and starts an npm-installed assistant with the Node.js it was installed with instead of an older system one. In Obsidian from Flathub, assistants use your own settings and sign-in folders instead of the sandbox's, and an error says when the sandbox hides the program. Siri AI, automatic model choice with Apple's model and handwriting reading still need a Mac. **Not tried:** a signed-in account on Linux, a real Flatpak, ARM computers.
+- **For developers: provider simulator.** `tools/simulator` holds stand-ins for Codex, Claude Code, Antigravity, OpenCode and Hermes that stream replies and call OWLA's tools through each provider's own channel. They run in `npm test` and in Obsidian, without an account.
+
+### Since 5.0.0-dev.7
+
+- **OpenCode's server stops when you quit Obsidian.** It kept running and used about 300 MB each time. If Obsidian crashes or is force-quit, the server now ends itself within a few seconds. Servers that an earlier build left behind are not stopped: end them once, or restart the computer. The local server for Siri AI is stopped on quit in the same way.
+- **Accept no longer says "Applied" when the edit is gone.** If sync or another program replaced the text of a waiting edit, Accept left the note alone but the card still said "Applied". It now says "Note kept as it is", offers no Undo, and a notice explains why. The same goes for **Accept all**.
+- **Attaching a program, archive or other file without a preview** no longer waits up to 15 seconds for macOS Quick Look. Known types are attached at once, and an unknown type waits 4 seconds at most.
+- **Reading handwriting in drawings and canvases on a Mac:** the small helper program is now built once for all vaults instead of once per vault. The very first picture on a Mac can still take up to a minute.
+- **A waiting draft survives a rename.** If you renamed a note with a waiting edit to the name of a draft that also waited, OWLA could not read its waiting edits after a restart. The only way to continue was to undo the edit and drop the draft. Both now stay for you to decide.
+- **Canvas fields of other plugins:** changing a card or line no longer removes its other fields that hold an empty value (`null`).
+- **Hermes Agent is now a legacy provider.** 5.0 is the last version that updates OWLA's connection to it. After that it gets no fixes, not even for security, so using it becomes riskier over time. It stays in OWLA and works as before. A warning says so in the Hermes tab and, if Hermes is connected, on the What's new page of the welcome dialog. Provider lists show it as **Hermes Agent (legacy)**.
+- **Ask about notes by date**, such as "What did I work on this week?", "Which project notes have I not touched since summer?" or "What did Anna say in November?". The assistant can list notes by date and limit a vault search to a range of days. It uses the day a file was last saved, the day it was created, or the date in a note's name (`2026-12-25`, `20261225`, `25.12.2026`) or in its `date` or `created` property, and is told to say which. **Limits:** syncing, restoring or copying a vault can reset file dates, only Markdown notes are listed, and a date that stands only in a folder name is not used. Today's date now goes with every message, because not every provider tells its model.
+- **Accept and Decline in View diff.** You can decide where you read the change. The window repeats the card's warnings, and if the edit changes while it is open, OWLA shows the new version instead of accepting it.
+- **Easier to read:** chat dates, folder names, number keys on question cards and hints in empty fields are darker in light themes and lighter in dark ones. In Obsidian's default theme the contrast of dates went from 2.1 to 6.2 (light) and from 2.6 to 7.0 (dark).
+- **Tidier review cards:** the four buttons fit on one row from a 360 px sidebar, the "All pending edits" tooltip no longer covers the first card, and a failed reply gives its reason once.
+
+### Since 5.0.0-dev.6
+
+- **Accept all leaves web content and plugin code to you.** Edits and new notes that add either now wait on their own cards, as edits with hidden text already did, and a notice names what still waits. The card of a new note says when it has such content.
+- **Clearer wording about edits and Automatic mode.** The README, site, privacy notice and settings now say that an ordinary edit is written into the note provisionally before you accept it, and that Automatic mode can send a message to a second provider when the first model fails or gives a thin answer. Nothing in how OWLA works changed.
+- **Security: web pages the assistant opens.** With web search on, Codex opens a page only when OpenAI's search index knows its address, Gemini only when you wrote the address in the chat, and Hermes gets web search without its page reader. Claude Code and OpenCode only ever had web search. **Visible change:** a very new or unlisted page may not open in Codex, Hermes answers from search results alone, and Gemini may ask you to paste an address.
+- **Hidden text on edit cards:** a card says when an edit adds a comment, HTML that hides its text, or invisible characters, none of which the note itself shows. **Accept all** leaves these edits for you to accept one by one. The line appears even when the risky edit warning is off.
+- **Images with their address on another line** (`![a][b]`) and maths that sets a web background now also wait for Accept.
+- **Hermes key copy is deleted on disconnect.** To run Hermes, OWLA keeps a filtered copy of Hermes' `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. It now deletes these copies when you disconnect Hermes, switch it off, or a first connection fails, and at the next start if an older version left some. Its private Hermes gateway is stopped first. Connecting again makes new copies. Your own Hermes files are never changed. On macOS and Linux an existing copy is also set to be readable only by you.
+- **Vault search shows the part that matched.** For its two best notes, the assistant now gets the 750 characters that fit the search best, with their heading and position, instead of always the first 750. Which notes are found, and their order, is unchanged. In 400 generated searches each over two sets of public documentation, the excerpt held the wanted sentence in 90% and 84% of cases instead of 19% and 8%. The search words came from that sentence, so real questions will do less well.
+- **For developers: tokens per reply.** Where Claude Code, Codex, Gemini or Hermes Agent report them, OWLA keeps the token counts of the last 200 replies in memory, without text, note names or paths. Nothing in OWLA shows them and they are gone when Obsidian closes. In the developer console: `app.plugins.plugins['owla-butler'].replyTokens.list()`.
+- **Claude limits that do not concern a reply** no longer take Claude Code out of use: a full weekly Opus window leaves Sonnet available, and the limits of other Claude apps and of paid extra usage are ignored.
+- **After a usage-limit error without a reset time,** OWLA tries Claude Code again after 15 minutes. Before, Automatic mode could leave it out until Obsidian was restarted. The notice no longer shows such a retry as the time the limit resets.
+- **One used-up Codex model** no longer takes all of Codex out of use. When a model has its own limit, as GPT-5.3-Codex-Spark does, Automatic mode leaves out only that model.
+- **After Stop with Gemini or Hermes,** the next reply starts once the stopped one has ended, so a late tool call cannot act in the wrong reply. If it has not ended 10 seconds after Stop, OWLA restarts the provider's process.
+- **Renaming a note while an image for it downloads** no longer makes that edit fail.
+- **While changes wait for your decision,** Enter no longer runs a command from a list that was still open in the message box, and **Accept all** stays off when every edit left needs its own Accept.
+- **Models excluded by mistake:** a missing command-line tool or a network's "403 Forbidden" no longer removes a model from Automatic mode until you reset the list in settings.
+- **Signed out of Claude Code:** OWLA now says that you need to sign in. Before, it said that the sign-in status was unreadable.
+- **OpenCode and Codex are found in more places:** in `~/.opencode/bin`, where OpenCode's install script puts it, and in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, where OpenAI's Windows script puts Codex. Before, you could have to choose the file in settings.
+- **Codex, Gemini and Hermes reconnect by themselves** on the next message when they stopped answering. Codex also notices when you signed in to it in a terminal while Obsidian was open.
+- **A crash during a reply names its reason** with Gemini, Hermes and OpenCode, not only that the connection closed.
+- **Claude Code replies keep their first part.** Text written before the assistant used a tool, sometimes the answer itself, disappeared when the reply was finished.
+- **Edits to an open canvas** with a connecting line that OWLA drew are no longer refused with "The note changed since this proposal". Obsidian adds the sides of such a line only in the open canvas, and OWLA took that for a change.
+- **Renaming the view of an existing base** can be proposed. Before, the check still looked for the old view name and refused with "View not found".
+- **Smart Assist settings** no longer stay greyed out with "(needs a model)" after you connect the chosen provider in its tab, and the effort list shows each effort once.
+- **Chat titles** keep the capitals you typed, such as names and German nouns ("Email Anna about Paris", "Kosten der Pumpe"), and drop HTML tags.
+- **Wide formulas in a reply** scroll by themselves. Before, one wide formula made the whole chat scroll sideways.
+- **"Start a new chat?"** closes when you send the draft it asked about. Before, it stayed open, and its button then stopped the running reply.
+- **Keyboard:** the message box keeps the keyboard focus when a reply brings edits. After Accept, Decline or Undo the focus goes to the next waiting change, then back to the message box. Before, it was lost each time, and Tab could end up typing into the note. OWLA never takes the focus from a note you are working in.
+- **Screen readers** read a reply once, when it is finished. Before, they could start again from the first word with every streamed word. OWLA now also announces waiting changes, their outcome and failed replies. Tried with Orca on Linux, not with VoiceOver or NVDA.
+- **Quick Actions by keyboard:** a Quick Action started from the keyboard puts the focus in its window and returns it to the note on closing. The new command **Go to quick action window** reaches a window opened with the mouse.
+- **Diffs without colour:** removed and added lines have − and + signs in **View diff** and the split diff, and added words on review cards are underlined.
+- **Renaming a note while "Change…" runs** no longer loses the waiting edit. It follows the note, whether or not a new version comes.
+- **Notes with Windows line endings in reading view:** the assistant can again propose changes that span several lines. Before, it got the note with other line endings than in the editor, and such an edit failed with "The original passage was not found".
+- **Undo and Decline never change a line OWLA did not edit.** If you had typed in the edited line and the note held an identical passage elsewhere, that other passage was changed back. OWLA now says that the edit can't be undone.
+- **"Change…" on a note that starts with an empty line** no longer leaves out the first character of the edit when it asks for a new version.
+
+### Since 5.0.0-dev.5
+
+- **Security: a base in a chat reply** that could load a web address is shown as code, as such diagrams already are.
+- **Security: canvas pictures and base checks** load nothing before you accept a change, and leave excluded files out. In a picture, lists such as bases and searches are blank while a folder is excluded.
+- **Chat replies stay inside OWLA.** Other plugins no longer process them. **Visible change:** blocks and inline queries of plugins such as Dataview appear as plain code in the chat. Text, tables, code, math, diagrams, callouts and ordinary bases look as before, and notes are not affected.
+- **Notes open in reading view:** edits are now shown and saved. Before, an accepted edit stayed in the hidden editor and never reached the note.
+- **Edits with web content or plugin code wait for Accept.** An edit that adds a web image, HTML, a block or query of a plugin, or a template is written only when you accept it, because an open note loads or runs it at once. Its card says that it is not in the note yet. All other edits still appear in the note right away.
+- **Large vaults:** a vault search, a link or tag report and the daily upkeep check no longer hold up Obsidian while they run. In a generated vault of 10,000 notes the longest pause during a search went from about 0.35 s to 0.03 s; the search itself takes as long as before and finds the same notes. The first `@` in the composer opens its list after about 0.03 s instead of 0.2 s, because OWLA checks only the suggestions it shows. Stop now ends a running search at once. Notes with the same search score always come in the same order.
+- **Claude Fable and paid credits:** Claude Code can bill Fable as paid usage credits without asking, depending on your plan. Automatic mode no longer picks it, including on a retry, and the model lists mark it "may use paid credits". You can still choose it yourself.
+- **Gemini Helium in Automatic mode:** Google's fast model from 18 December 2026 is now rated level with Hydrogen. Helium leads on coding and vault organisation, Hydrogen on writing, images and transcription. The ratings follow Google's description, not a measurement.
+- **Claude Code 2.1.354 is recommended.** It fixes replies that kept only their last part and turns that ended with an error after a usage-limit update. Versions from 2.1.322 still connect; the connection status then suggests the update.
+- **Saved chats:** a temporary file left by a crash no longer stops a chat from being saved, and deleting a chat also deletes that file.
+- **Ask for a change to a waiting edit.** **Change…** on a review card takes a request such as "shorter" instead of making you decline and explain again. The note gets its original text back while OWLA works, so Accept, Decline and Undo work as for any edit. Text you typed elsewhere in the note stays. If you stop the reply or no new version comes, the earlier edit returns with your request still in the field. Only for a single waiting Markdown edit or note draft; not for drawings, canvases, bases, images or Quick Actions windows. If Obsidian closes before the reply ends, the note keeps its original text and the earlier edit is gone.
+- **500 saved chats instead of 20.** Chat history no longer deletes the oldest auto-saved chat when you start your 21st. At 500 it still does; chats you renamed or saved stay. The old chat is now removed only after the new one is saved, so a failed save costs nothing. To delete old chats sooner, set **General → Delete chats after**. More chats also means more private text on your disk, outside your vault. Chats already deleted by the old limit do not come back. Measured in Node on Linux with 500 chats of 30 messages (24 MB): the first listing after a start takes about 0.1 s, later ones a few milliseconds; searching all of them takes about 0.05 s.
+- **Full chat history:** when every place is taken by chats you saved or renamed, OWLA says once per chat that the new chat is not being saved and why, instead of showing an error after every reply.
+- **Silent provider:** when a reply shows nothing new for three minutes, its status line says so. Nothing is stopped automatically.
+- **Renamed notes:** a review card, an attached note and an attached selection follow a note that is renamed or moved while they wait.
+- **Renaming a note during a reply** no longer loses the edit the assistant prepared for it. Before, the reply ended with "This file is excluded from OWLA Butler".
+- **Automatic model choice:** when every plan is nearly used up, OWLA picks the model that fits the task instead of the most expensive one. Models marked `:free` are no longer merged into one. If OWLA asks a stronger model because a reply was short and that model fails, the short reply is kept.
+- **Stop with Gemini and Hermes:** late text from a stopped reply no longer appears in the next one. Stop also interrupts an OpenCode request that is still being sent.
+- **Replies in several parts:** text before and after a tool call no longer runs together in one word, and accented letters split between two chunks of command output stay intact.
+- **Translate** now turns French, Spanish and other languages into German. Before, it could treat them as German and translate them into English. One or two words can still be read as the wrong language.
+- **Quick Actions on long text:** Summarize this section covers the whole section, and Quiz me asks about its start, middle and end. Before, both read only the first part without saying so, about 400 words on the smaller on-device model. A selection too long to explain is refused instead of cut.
+- **Quick Actions answers** are no longer cut off after 800 characters, which could end an explanation mid-word or make a quiz fail.
+- **TL;DR of a long reply** covers the whole reply on the on-device model, not only its beginning.
+- **Undo after renaming:** an accepted edit can still be undone after its note or folder is renamed or moved in Obsidian, also after a restart. Before, OWLA said that the note no longer exists.
+- **Spreadsheets:** an empty cell in an attached `.xlsx` file no longer shifts the rest of its row into the wrong columns.
+- **Excalidraw:** adding the first text to a drawing without text keeps the marker that hides the drawing data in reading view.
+- **PDF links** copied from a selection in Obsidian (`#page=3&selection=…`) open their page instead of being refused.
+- **Image search** lists Wikimedia Commons results by relevance instead of by page number.
+- **Two slash commands in a row**, such as `/a /b`, are both expanded.
+- **PDF comments and PDF exports are visible again.** The card with **Review annotated copy…** or **Export PDF…** was hidden inside the folded **Sources & activity**. For a PDF comment the chat also refused new messages until that hidden card was answered.
+- **New bases** can be proposed again on Obsidian 1.16.
+- **Canvas edits:** the card of an edit to an open canvas no longer says "Out of date" by mistake, and an edit to a canvas that another program saved with different spacing is no longer refused.
+- **Refused deletions:** since 1.15.1 Obsidian leaves a file in place when the system trash refuses it. Undoing a move then removes the empty folder OWLA created directly instead of leaving it behind. An image from an undone edit stays in the vault, and Obsidian says so.
+- **Obsidian 1.16:** checked against 1.16.2 (public since 22 December 2026). The Command palette also finds OWLA's chat, history and upkeep commands by words such as "AI" or "broken links" (1.16.2 or newer). The assistant's guides cover `#invert` for images in dark mode and the diagram features OWLA shows as code. The minimum stays Obsidian 1.14.5.
+- **Privacy text corrected:** README, PRIVACY.md, the settings and the site said that OWLA never reads or copies sign-ins. For Hermes it keeps a filtered copy of the `.env` file, which can contain API keys, and copies the sign-in files where Windows does not allow links. This was already so in 4.0.0. The two helper programs that OWLA compiles on a Mac are now described too. The behaviour is unchanged.
+
+### Since 5.0.0-dev.4
+
+- **Security: replies can no longer load anything from the web by being shown.** HTML in a reply (an image, video or SVG image) and an image inside a Mermaid diagram contacted their web address before OWLA removed them, and on Obsidian 1.16 an `<iframe>` stayed in the chat as a live web page. A note with hidden instructions could have used that to send text out. Replies are now cleaned in a document that cannot load anything, in the chat and in Quick Action windows. A diagram that could load a file is shown as code; other diagrams are drawn as before.
+- **Undo after a restart.** An accepted edit can still be undone after you start a new chat or restart Obsidian: with **Undo** on its card in the reopened chat, or with `/undo`, which names the note and asks first. OWLA checks the note before it writes. If you changed the note since, it says so and puts back only the edited passage; if it cannot find that passage exactly once, or the file is a canvas, base or drawing that changed, it refuses. This covers the edits still among the 20 recovery snapshots (5 MB per vault) and edits accepted from this version on. New notes, moves, deletions and notes renamed since the edit are not covered.
+- **Open file card:** the composer shows the open note, canvas, base or drawing that goes with the next message. Its × leaves the file out of this chat's messages and note suggestions. It stays out until a new chat, or until **+ → Include … again** or **Add note** brings it back. The assistant can still read it through vault search.
+- **One queued message:** Enter during a reply queues the message with its attachments and the files open at that moment. It is sent after the reply, and after any edit review. Stop or a failed reply holds it until you choose **Send**; it can be edited or removed. A second message has to wait.
+- **Quieter chat:** the model and effort controls are plain text until you point at them, sent messages are as wide as their text, and **Sources & activity** has no frame.
+- **Tag questions:** a question card can offer two spellings that differ only by case, such as `#todo` and `#Todo`. Before, `/upkeep` could not ask which one to keep.
+- **Edit card diff** no longer scrolls sideways when it hides unchanged lines.
+- **Vault search finds other word endings** in English and German: "invoice" finds "invoices", "Rechnung" finds "Rechnungen", "Haus" finds "Häuser". The exact word ranks above another ending, which ranks above a compound part. Irregular forms ("ran", "went"), three-letter German plurals ("Tag", "Tage") and synonyms are still not matched. On 65 synthetic questions (`scripts/search-eval.ts`), questions whose note uses another ending went from 8 to 32 of 32 found; the questions and the rules were written together. On a real vault of 465 notes the gain was small: searching for 150 notes by their title words with the title hidden put the right note in the top five 32 times instead of 30, and anywhere in the matches 48 times instead of 41, at 9.3 ms per search instead of 8.4 ms.
+- **Notes too large to search** (over 250 KB) are now named in the search result instead of being skipped silently.
+- **Lost error reasons.** When Codex, OpenCode, Gemini, Hermes, Claude Code or Siri stops unexpectedly, OWLA now reads its last output, for at most about half a second, before it reports the failure. Before, the message could be missing the reason.
+- **Reloading OWLA with an edit highlighted in an open note** no longer logs "Field is not present in this state".
+
+### Since 5.0.0-dev.2
+
+- **Vault upkeep** (#69) adds ten optional checks for duplicate titles, short notes, missing properties, missing embeds, potentially unused attachments, large notes, stale tasks, inconsistent tags, broken heading or block links, and folder issues. The home section remembers whether you folded it. **Check now** scans locally. **Run /upkeep** sends a report to the selected assistant.
+- **Question cards** let you choose options or write an answer, go back, review the whole set and confirm. Skip dismisses the set. Stop ends the reply. Decisions and edit reviews are separate. Automatic selection keeps the upkeep model for compatible follow-ups and can switch if a model fails or becomes unavailable. Siri does not support this command.
+- **Highlighting** requests in English and German now direct the assistant to wrap existing terms in place, including in tables.
+- **Chat fixes** keep a new draft separate during usage checks, restore attachments after an interrupted Retry or edit, include replayed text in model selection and let Stop interrupt connection waits.
+- **Undo for moves.** An accepted batch of moves or renames has an **Undo move** button, and `/undo` covers it. It uses the same checks, journal and rollback as accepting. Unchanged notes get their exact original links back; notes edited since keep the newer text.
+- **Stop during setup.** Stop no longer waits for a provider that has connected but does not answer while it prepares the reply. Before, that could take up to 20 s per request with Codex, 30 s with Hermes and 60 s with Gemini.
+- **Follow-ups continue the provider's session.** With Claude Code, Codex and Gemini, a reply's session stays in the provider's memory for up to five minutes, and the next message in that chat continues it with the notes already read. Before, every message replayed the last 12 messages as text into a new session, and tool results were lost. Retry, an edited message, Stop, a failed reply, a new or reopened chat, another model or provider, changed instructions, tools or web access, a note newly excluded or left out of the chat, `/upkeep` chats and sessions above 200,000 characters all use the replay as before. Codex and Gemini can keep their process for five minutes instead of 90 s after a chat reply. A waiting Claude Code process used 149 MB in one check on Linux; OWLA keeps at most two. Measured on a Mac (M2) through OWLA's bridges with two made-up notes, whole reply, third fastest of 4 runs, medium effort (`scripts/followup-bench.mts`). A question about a note read in the previous reply: Codex (gpt-6.1-sol) 4.8 → 2.3 s, Claude Sonnet 2.1 → 0.9 s, Gemini (gemini-4-carbon) 19 → 10 s. A question that needs another note: Codex 5.2 → 4.4 s, Claude 2.3 → 1.9 s, Gemini 17 → 10 s. Gemini's times vary widely, so treat them as rough. Answers were right in every run, with and without the kept session.
+- **Follow-up fixes from a code review.** When OWLA stops a follow-up because Codex or Gemini tried a web search with web search off, or Codex tried something outside OWLA's tools, it no longer sends the message a second time. A follow-up whose session has already ended is tried once, not twice. A session is also dropped when a note it read was renamed or moved first and then excluded or left out, and when a PDF it read is now excluded. That includes a file renamed while the reply reading it is still running. A reply OWLA ends after 50 tool calls holds the waiting message, as Stop does. Found with test doubles, not in a live provider session.
+- **Changed notes are named.** OWLA tells the assistant which notes changed since the chat last read them. Without this, Claude repeated the old value from the chat in 8 of 8 tries after the note changed; with it, it read the note again and was right in 8 of 8.
+- OpenCode receives OWLA’s instructions with each request. Hermes allows up to an hour for question cards and limits ordinary tool calls to five minutes.
+- **Hermes gateway.** The background gateway of OWLA’s private Hermes home now ends about a minute and a half after OWLA disconnects, Obsidian quits or Obsidian crashes, instead of ten. Your own Hermes gateway is not affected. An older private gateway is also recognised when the storage path goes through a symbolic link or is recorded with other capitalisation.
+
+### Since 5.0.0-dev (5.0.0-dev.2)
+
+Pull requests #63 to #68 on `5.0.0-RC`.
+
+- **Automatic mode starts only the picked provider** (#64). It reuses each provider's last model list for 30 minutes instead of starting all of them on every message. Measured in Obsidian on a Mac (M2, macOS 27.4, hidden app copy, throwaway vault; Codex, Gemini and Siri on): time from send to model picked on follow-ups went from 2.0 to 2.6 s to 0.02 to 0.06 s; with Hermes on, from 8.7 to 36.8 s to 0.05 to 0.2 s. Follow-up first text 3.8 to 4.6 s → 2.0 to 3.7 s; finished follow-up replies 5.1 to 8.3 s → 3.2 to 4.3 s.
+- **Warm providers** (#64). Codex, Gemini, Hermes and OpenCode keep their process for 90 s after the last use; Gemini and Hermes start a fresh session per reply. Hermes prepares its next session in the background.
+- **Usage reads in the background** (#64). Codex's end-of-reply wait for usage dropped from 0.6 to 1.0 s to 42 to 59 ms (bridge measurement on the Mac).
+- **On-device context 8,192 tokens** (#64), read once from `SystemLanguageModel.default.contextSize` with a 4,096 fallback; Smart Assist input and tool-result caps scale with it.
+- **Hermes launchers left alone** (#64): `HERMES_DISABLE_LAZY_INSTALLS=1` stops Hermes 0.23.3 from republishing the user's `hermes` and `hermes-acp` into OWLA's storage.
+- **Automatic mode retries a streamed provider failure** (#64), such as a refused key or a 429 that arrives as reply text; "Reply started after N s" counts from sending.
+- **Vault upkeep** (#65, off by default): a daily or on-demand check for broken links and orphan notes from Obsidian's metadata, shown on the empty chat. Inbox filing is built but switched off (`INBOX_FILING_ENABLED=false`) because it scored 8 to 14 of 60 on real notes.
+- **Chat titles** (#63): a suggested title is kept only when its numbers occur in the chat and most of its content words match the request or reply after light stemming; the title model also sees the first 600 characters of the reply. Smart Assist instructions are kept within their 160-character limit (the title and note-suggestion instructions were being cut off).
+- **Community review warnings** (#66, #67): no global `fetch` fallback in image search, Obsidian's `createEl` helpers instead of `createElement`, no `globalThis`, and no `:has()` in `styles.css` (class toggles instead). CI's lint now runs those rules.
+- **Tests** (#63): the Windows OpenCode test cleanup retries the whole temp tree (EBUSY flake), and `TESTING.md` records the macOS `npm test` run.
+
+### Sidebar and composer
+
+- **Home screen.** An empty chat shows the OWLA bird, note suggestions, **Recent chats** (the three most recent) and **All chats**. Home rows are real buttons with an `Open chat: <title>` label. **All chats** also shows on an empty Home.
+- **Header.** The "OWLA" text and the connection dot are gone from the sidebar header; the bird sits in its tile with room around it.
+- **Minimum width.** The sidebar keeps OWLA at least 320 px wide.
+- **+ menu.** One **+** button in the composer opens a native menu: New chat, Chat history, Attach file…, Add note…, Add folder…, Add current selection and Commands…. New chat and Chat history are hidden from the menu once a chat has started. The extra separator before Commands was removed.
+- **Growing composer.** The input grows with the text up to 40% of the viewport height (minimum 60 px). Enter sends, Shift+Enter inserts a line break. Placeholder: "Ask about your note, or paste a screenshot…".
+- **Send and Stop.** One 30 px round button. While a reply runs it becomes a filled Stop button; its label switches between "Send message" and "Stop reply". Obsidian's squircle corner shape is undone so it stays round.
+- **Live timer.** While a reply runs, the status shows "Thinking · N s" and "Writing · N s".
+- **Scroll to latest.** A button appears when you scroll up during a reply; with Reduce motion on it jumps instead of scrolling smoothly. It no longer floats over the open history panel.
+- **Reply stays put.** Streamed replies no longer jump when the Markdown settles: the reply holds its height while the final render swaps in. A reply scroll anchor keeps your place, and the scroll follows only while you are near the bottom (within 120 px).
+- **Model picker.** The model button names the current model; the picker opens at once from the last reported models, marks the current model, lists Gemini and Hermes models again (the bridge used to clear its list when it rested, showing "No results found") and shows a shorter disabled tag. The real model name truncates with an ellipsis at narrow widths. Reasoning effort is a select sized to its labels, with a 56 px minimum.
+- **Automatic selection pill.** The pill shows the model's display name and omits the effort when it is the provider default. Apple's on-device model and Private Cloud Compute are named, never their internal ids.
+- **Edit and resend.** The pencil on a sent prompt puts it back in the composer in a visible editing state with a bar that can be cancelled (the bar is hidden unless a sent message is being edited). Sending replaces that message and the replies after it. It sends new attachments added while editing, keeps the images and context of the original turn, and a failed or stopped resend returns in edit mode so a second send replaces it instead of adding a duplicate turn. Editing the first exchange regenerates an automatic title.
+- **Retry** on a reply re-sends the prompt; Copy copies Markdown. Message actions appear on hover.
+- **@-mentions.** Typing `@` attaches notes or folders without leaving the draft. Queries can contain single spaces (up to 60 characters). The list shows up to 20 rows, fills with folders after notes, scrolls the active row into view with the arrow keys, and respects the excluded folders list (refreshed when it changes). A click on a row no longer loses to the blur. Chips and mention rows keep the file name visible for long paths, with the folder dimmed.
+- **Attachments.** Notes, folders, files, images and selections attach as chips with a Remove button.
+- **Tools and thinking.** Tool calls and thinking fold into a collapsible block. Tool groups show readable names and repeat counts ("Read note ×3") instead of "Used 3 tools" or raw names. The status line has a clickable Thinking dot that expands what OWLA is doing, a single "Reasoning" box and a reply jump. Successful replies without sources or activity show no empty "Sources & activity" box, and "Sources & activity" no longer shows empty after a Stop or an error.
+- **Quieter replies.** No OWLA eyebrow and no helper line under replies; one notice, not three, when a provider is exhausted; the status footer is quiet.
+- **Removed on purpose.** Follow-up suggestion chips and "Save and start new" are gone (chats save themselves); the bouncing OWLA speaker letters in the working heading were removed; the unbuilt Context ranking switch is hidden.
+- **Reply tables** have 4×8 px cell padding and row rules; wide tables scroll sideways.
+- **Focus.** New chat focuses the composer and asks first only when a reply is running or an unsent draft or attachment would be cleared, or when Keep chat history is off. The toolbar draws one focus ring (Obsidian's grey focus shadow was drawing inside OWLA's accent outline), and Home rows draw one ring instead of two.
+
+### Chat history
+
+- **Auto-save.** With **Keep chat history** (on by default), each finished chat saves itself under its first message (up to 60 characters). Chats you rename or save by hand are kept. Setting off: nothing saves automatically.
+- **20-chat cap.** At 20 saved chats the oldest auto-saved chat is dropped. Saving fails with a message if all 20 are protected. (Raised to 500 after dev.5, see above.)
+- **History panel.** Search (matches titles, text, typed slash commands and display text), rename, delete, **Delete all chats** (after a confirmation), grouped by date, ordered by the latest activity. The panel traps focus, closes with Escape, does not open when a chat cannot be switched to yet, is hidden from the Tab order and screen readers while closed, and closes when you start a new chat or send a message.
+- **Rename.** Selects the chat name on open; Enter or click saves; an empty name shows an inline error. The title field applies the shared 80-character chat title limit.
+- **Whole chats.** A reopened chat keeps up to 200 messages of up to 50,000 characters each (files up to 2 MB, with a parse cache), and says so when it drops older messages. Before 5.0 it kept the last 6 messages, each cut at 6,000 characters. A chat's context for the model is still the last six exchanges, announced once in a notice.
+- **Archived attachments and cards.** Saved chats store attachment references (notes, folders, images, PDFs, selections) and bounded read-only edit cards with up to 20 changed passages of up to 400 characters each. Attachments are saved as references only.
+- **Retention.** **General → Delete chats after** (Never, 7, 14, 30, 60, 90, 180 or 365 days; default Never) deletes saved chats whose last message is older than that. The open chat is never deleted.
+- Drafts survive opening a saved chat. Saves are no longer skipped when a chat exceeds 100 KB (long CJK or heavily escaped text used to make a chat vanish from history).
+
+### Edit cards, review and undo
+
+- **One card per edit**, named by its note, with a state-colour left border and a state pill: Pending, Applied, Declined, Failed, Out of date, Undone. Quieter states and spacing for chips and code blocks.
+- **Word diff.** Inline word-level differences with collapsed unchanged gaps (labelled buttons that keep keyboard focus), a 20,000-character diff limit and a 400-block cap.
+- **Accept all / Decline all** bar for pending edits, with a count notice. A batch another click is resolving is skipped, so single-card clicks and bulk buttons cannot interleave.
+- **Undo** is an icon button inside the accepted card. Undo and Decline never rewrite text you changed meanwhile: OWLA finds the edited region by its surrounding text and refuses when it cannot find it exactly once. They never splice text into a word you extended.
+- **Out of date** detection is faster; pending edits follow renamed notes and declining an edit to a deleted note works.
+- **Edit summaries.** A one-line Smart Assist summary below the buttons, grounded in the real before/after change; an answer that names things outside the change is dropped. It arrives below the buttons, so it never moves Accept and Decline.
+- **Risky edit warning.** Deterministic fixed rules, no model: empties the note, removes at least 400 characters and over 40%, removes or empties frontmatter or its properties, removes headings (renames excluded), removes links, rewrites the whole note (under 10% of lines kept in notes of 10 lines or more). At most four reasons per card. Skipped for Excalidraw.
+- **Live edit previews.** While a reply runs, proposed Markdown edits show as a preview in the editor (added and removed lines, staggered 60 ms), up to 200,000 characters. The preview writes nothing. When the reply ends, edits to existing notes are applied provisionally, and Decline restores the old text; new notes, images and edits reviewed together with moves or deletions are written only on Accept. One card per edit: the reply's row is hidden while the review card shows it.
+- **Editor diff alignment.** Added lines show as one even full-width block per change, aligned with the removed text; tables stay inside the block.
+- **Notes created by OWLA** drop an opening heading that only repeats the filename.
+- **Images in edits.** Image edits are deferred until accepted. After a restart, an image card whose download is gone cannot be accepted. Undo of an image edit marks the card undone even if the file cannot be trashed.
+
+### OWLA Quick Actions
+
+- **Right-click menu.** One expandable **OWLA Quick Actions** submenu in the editor's context menu, grouped:
+  - **Explain or define selection** (only with a selection): a single term gets a plain-language definition, code or a formula is explained step by step, other text is explained briefly.
+  - **Summarize**: This section, Whole note, TL;DR line (adds a `**TL;DR:**` line under the title), Quiz me (exactly three question and answer pairs).
+  - **Edit selection** (only with a selection, in a note you can edit): Rewrite clearly, Fix spelling & grammar, Tone (More formal, More casual), Translate, Bullet list, and List to table (only when the selection is a list). With nothing selected the menu offers Fix spelling & grammar in section instead.
+  - **Organize**: Suggest title, Suggest heading, Suggest tags (hidden when Tag suggestions is off), Suggest links (to existing notes), Frontmatter description, Extract to-dos, Dates & deadlines.
+- **Translate supports English and German only, in the code.** The selection is translated into English when a word-list check finds it German, and into German otherwise, so any non-German text (including a third language) is sent to German.
+- **Model-free parts.** List to table is built by code, not a model ("Key: value" items become two columns, other items one). Dates & deadlines keeps only model lines that mention a date, time or deadline.
+- **Independent mini windows.** Each action opens its own small movable window next to the cursor (drag by the header; Escape or × closes it). The header shows a live timer. Up to three windows can be open; a fourth closes the oldest. A window closes when its note changes, is renamed or deleted, or when you switch to another tab in its pane. The window no longer shows a model name footer (removed late in the RC).
+- **Review before writing.** Read-only results (Explain, Summarize section, Whole note) offer Copy and **Insert below selection** (**Insert after table** in a table). Everything that changes the note is staged as a normal review card inside the window, with a word diff, Accept, Decline and Undo. Closing a window that holds a pending change asks "Discard this change?".
+- **Safety checks before staging.** Fix spelling & grammar is refused if it changed Markdown structure, links, code or checkboxes ("Try a smaller selection"). Bullet list and List to table refuse an answer that is not a list or table. An edit is refused with "The note changed; run the action again." when the selection moved. Suggest links wraps only whole, literal note names in prose (at most 5 links, from at most 40 candidate names that occur in the section; never inside code, links, embeds, URLs or HTML). Suggest tags adds only tags the note does not have, to its `tags:` list (inline or YAML list, tolerant of comments and CRLF).
+- **Respects exclusions**: a note in an excluded folder, and Excalidraw notes, get no Quick Actions. Without a Smart Assist provider on a Mac with the on-device model, Quick Actions (tags included) run on-device; text above the on-device limit is declined rather than cut. Where neither exists (no provider and no on-device model), every action is disabled and labelled "(needs a model)".
+
+### Smart Assist
+
+- **Settings tab** renamed from Automatic to **Smart Assist Features**. On by default: Smart Assist, TL;DR, Edit summaries, Quick actions, Chat titles, Note suggestions, Tag suggestions, Risky edit warning (Context ranking exists in settings, defaults on and is hidden because it is not built).
+- **TL;DR** expands above replies longer than 1,200 characters (summary in one or two sentences, up to 450 characters).
+- **Chat titles**: new auto-saved chats get a 3 to 6 word sentence-case title (at most 48 characters) that names the topic of the first request; it is first generated by rules from the typed text (greetings and Markdown stripped, "New chat discussion" when nothing is usable) and then replaced by a Smart Assist title when one arrives. A model title that answers the request in the first person, names OWLA Butler uninvited or repeats the reply is discarded. Automatic titles keep the chat evictable; a rename protects it.
+- **Note suggestions**: up to three short suggestions for the open note in an empty chat, based on the note's title and first 4,000 characters; they run only when the open note changes, not on every save, survive focusing OWLA, and click through (OWLA's own leaf no longer clears them on mousedown).
+- **Engine choice.** By default Smart Assist uses only Apple Intelligence's on-device model where available, including Tag suggestions and Quick Actions. If you choose a **Smart Assist provider** (none by default), with a model and effort in settings, it handles every Smart Assist model request, even on a supported Mac, and there is no silent retry on another engine. Without either, features do nothing. **Automatic** picks a low-cost, low-effort model among compatible connected providers. The risky-edit warning and context ranking never use the on-device model.
+- **Gemini and Siri AI cannot be the Smart Assist provider.** Antigravity can search the web before OWLA gets a permission request, and Siri AI's other model is Private Cloud Compute, which Smart Assist never uses (Apple refuses it to apps not launched from Terminal.app).
+- **Isolation.** Smart Assist has no vault tools and no web search, runs in private sessions independent of chat, uses one request at a time (single-flight; the queue releases 60 s after a request started if its work never settles), cancels on disconnect and on turning a feature off, rejects mismatched provider routes, and spawns nothing for a cancelled provider start. Text for the on-device model is bounded to 2,600 bytes; for providers, 16,000 characters. It never falls back to a paid provider on its own and adds nothing to chat history.
+- Turning the Smart Assist master switch off also hides the risky-edit warning on cards, although the warning itself uses no model.
+
+### Image search
+
+- Off by default; desktop only; enabling it shows a privacy notice (search terms and IP address reach Openverse and Wikimedia Commons). Settings: **Image search**, **Image folder** (empty = Obsidian's attachment folder; resolved case-insensitively to the real folder; refuses excluded folders) and **Include NonCommercial and NoDerivatives images** (off: public domain, CC0, CC BY, CC BY-SA only; on: "Also show images whose licences forbid commercial use or sharing edited versions", with a reminder to check the licence before selling or publishing).
+- New tools `search_images` and `propose_image`. Up to 12 results per search. The model sees titles, creators and licenses, never download addresses. Only `api.openverse.org`, `commons.wikimedia.org`, `upload.wikimedia.org` and `thumb.wikimedia.org` are contacted.
+- PNG, JPEG, WebP and GIF only, up to 10 MB, checked by content; SVG refused; search JSON is capped at 2 MB; 20 s request timeout.
+- The note gets an embed with an attribution line (title, creator, license, source) through a normal review card; nothing is saved until you accept; Undo moves the image to the trash. Targets other than Markdown are refused (Canvas, Base). Windows-reserved image names (COM0, LPT0) are handled. Staged image bytes are freed at the end of each turn unless a pending edit uses them.
+
+### Welcome dialog
+
+- Five pages: How OWLA works, Usage limits, Data and privacy, Smart Assist (with the Smart Assist model and the Enable, TL;DR and Edit summaries switches) and What's new in 5.0. Opens on first install and after major or minor updates (not patches); on an update it opens on the What's new page. **General → Show what's new after updates** turns it off for updates; command **Show welcome and what's new** reopens it. One fixed height on every page; the closing control row is one footer row.
+
+### Motion
+
+- **Word-by-word reveal.** Streamed text is revealed word by word, paced by animation frame, and a provider that sends its reply in large blocks (or not streamed at all) gets the same reveal; at the end the remaining words finish at about 25 ms a word and never more than 1.2 s after the reply ended, before the Markdown render takes over. With Reduce motion on, text appears at once.
+- **Ink settle**: streamed text comes into focus (0.5 s, 4 px blur to sharp), the "Thinking/Writing" label carries a light sweep (1.9 s loop), note suggestions rise in staggered, new user messages, edit cards and change rows rise once. The stream dot pulse is unchanged. **General → Reduce motion** turns every OWLA animation off for OWLA alone; the system setting is always respected, including the Home screen's rise and the stream label gradient.
+
+### Settings defaults
+
+- **Diff view** defaults to **Highlights in editor** on fresh installs; existing settings are kept (before 5.0 the default was None).
+- Word diff and note suggestion row no longer show a hover tooltip; the word diff exposes its summary to screen readers as a description.
+
+### Automatic selection: distilled task router (router v2)
+
+- **What it is.** A small local classifier (an Int8 MLP over hashed n-grams, 4,096 buckets, 15 hidden units) that decides the task type of a message before the regex fast path. It was trained on 7,488 synthetic English and German prompts: 11,296 were generated by Qwen2.5-7B-Instruct, 10,468 were labelled by Mistral-7B, and the 7,488 where the label matched the intended category were kept (about 71.5%). No vault or chat content was used. No model weights are downloaded; the weights are in the code (`src/distilled-router.ts`).
+- **When it is used.** When its confidence is at least 0.65 (checked in code, `DISTILLED_MIN_CONFIDENCE`), its task type replaces both the regex fast path and Apple's on-device classifier. Below that, macOS falls back to Apple's model as before. Where there is no on-device model (Windows, Linux), the distilled guess replaces the regex fallback even at low confidence. **Thorough** mode keeps the old path.
+- **Tools decision.** Its own tools output is not trusted (it says yes almost always); the existing calibration keeps tools only for vault-directed requests.
+- **Measured (router thread's scoring, 108 held-back English and German prompts, not used in training; relayed by the coordinator, not re-run here).**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Task type right, macOS | 65.7% | 82.4% |
+| Task type right, Windows and Linux | 50.0% | 80.6% |
+| German prompts right, macOS | 52.4% | 76.2% |
+| German prompts right, Windows and Linux | 38.1% | 76.2% |
+| Edit requests missed (of 26), macOS | 9 | 4 |
+| Edit requests missed (of 26), Windows and Linux | 20 | 4 |
+| Tool decision right, macOS | 83.3% | 88.0% |
+| Tool decision right, Windows and Linux | 78.7% | 88.9% |
+
+  It is used only when confident, about 80% of requests; `main.js` grows by about 90 KB. An earlier independent scoring of the first 108-prompt run (the 2026-12-16 assessment) put the baseline RC at 59.3% on macOS with Apple's model, and the 10,468-prompt Colab run's own held-out accuracy (91.0%) was measured on its own data, so quote only the table above and state it as a 108-prompt result. The earlier Colab claims (98% held-out, "100% adversarial") were training accuracy and are not to be used.
+
+### Chat context, routing and search
+
+- **German.** Short German (and English) imperative edits ("lösch den Absatz", "mach aus … ", "schreib … um") are treated as edits, not lookups, when a note is open. Vault search finds parts of compound words: a term of 6 or more characters inside a word at least 4 characters longer counts as a hit, always scoring below a whole-word match ("Diagramm" finds "Flussdiagramme"; "function" does not match "malfunction").
+- **Codex models.** A saved Codex model the live catalogue no longer lists maps to the newest listed version of its family, instead of falling back to the costliest default. Applies to manual choices and automatic selection.
+
+### Providers and stability
+
+- **OpenCode** waits (up to 16 × 250 ms) for the model catalogue a fresh 2.5 server answers empty, and a cancelled start writes nothing and spawns nothing.
+- **Hermes** stops a stale private gateway before connecting (the gateway can idle for up to 10 minutes and ignore the new endpoint), so its note tools survive a reconnect; a cancelled start writes nothing.
+- A disconnecting automatic or fallback provider no longer overwrites the primary provider or leaves a stale active provider; automatic retry and escalation keep Hermes models.
+- Pending edits survive reload; a failed save keeps staged images; accepting images with the same title no longer collides in the attachment folder.
+
+### Privacy and docs
+
+- PRIVACY.md (effective 14 December 2026) and README now describe Smart Assist's separate requests, image search destinations, the welcome dialog and the Smart Assist Features tab. Smart Assist can make separate requests without **Send**.
+
+### Measured figures
+
+All numbers come from the stress and usability screening of 16 December 2026 (report: "OWLA 5.0 usability and stress screening"), unless noted. They were measured on macOS, in a throwaway vault of 5,005 generated notes (25 areas, 200 topics) plus notes of 200 KB, 1 MB, 5 MB and 20,000 lines, with a simulator replacing the provider (so no AI usage was spent). The test window stayed in the background; paint and compositing were not measured, so these figures cover the work OWLA does, not how smooth the screen looks.
+
+| Measure | 4.0 / main | 5.0 RC | Conditions |
+| --- | --- | --- | --- |
+| Messages kept when a chat is reopened | last 6, each cut at 6,000 characters | up to 200, each up to 50,000 characters | A 20-turn chat used to come back with its last 3 exchanges |
+| Longest pause while streaming a 20,000-character reply | 266 ms | 132 ms | **One run**, fresh chat, same machine; not repeated, do not generalize |
+| Longest stall, 20,000-character reply with 16,000 elements already in the chat | not measured | 23 to 63 ms | Two stalls of 0.7 s and 1.1 s in about 25 replies were not reproduced and occurred only while other jobs loaded the Mac |
+| Send, then Stop | 0 stuck, 0 errors | 0 stuck, 0 errors | 50 scripted plus 30 clicked cycles (80 total; the report text elsewhere says 75), both builds |
+| @-mention search | not in 4.0 | 1.2 ms per keystroke | 5,005 notes; composer 1.2 ms per key |
+| Word diff of a 5 MB note | not in 4.0 | 17 ms (one change), 132 ms (many changes) | |
+| Style and layout time per frame | 0.68 ms with the new `:has()` CSS rules | 0.49 ms after the fix | 16,000 chat elements; fix commit `21451ee` replaced the rules with child-only selectors and a sidebar class. The 0.49 figure is the report's comparison value; both are sub-millisecond, so do not present this as a user-visible speedup |
+| Compound-word search | 2 misses of 28 queries | 0 misses | 81 notes (57 real, 24 German school notes), 28 hand-judged queries; top-1 92.9% to 100%, all of the gain from 2 German compound queries |
+| Tests at RC `8a3ad64` | | 1,234 tests: 1,223 passed, 0 failed, 11 skipped | Linux, as root; skipped tests are macOS/Windows-only or need non-root. Not a release verification |
+
+Do not use: the "morning freeze" (1 to 3 s, test artifact: the harness raised the window), the "−53% broken edits" and "+8.7% strong matches" claims from the Colab experiment (not measured, dropped) or the Colab router's 98%/100% claims (training accuracy).
+
+### Fixed (from bug screening, 16 December)
+
+- Edit and resend entered a hidden replace mode that deleted a later message's turns (high). Renaming, moving or deleting a note with a pending edit left it stuck (also on `main`). Note suggestions could not be clicked. The Gemini and Hermes model picker showed "No results found" (also on `main`). New chat while a reply streamed left "Stopping previous turn…" forever. Saved chats over 100 KB vanished. With Keep chat history off, Save chat claimed to save new turns. A symlink to `node_modules` was committed into the RC (removed).
+- Minor: tag suggestions with an empty `tags:` line or CRLF lists, Copy Markdown with two code fences, no risky-edit warning on Excalidraw, mention list fixes, Excluded-folders refresh, reply timing reset on retry, per-note stale timers.
+- UI screening: the closed history panel was keyboard-reachable (now `visibility: hidden`); cramped reply tables; Reduce motion gaps (Home rise, tool-block chevron, Scroll to latest); the welcome dialog changed height on each page; toolbar double focus rings.
+- Chat title limit, history focus after rename, native button semantics for recent chats, New chat confirmation dismissed when the reply ends, preserved reasoning effort in the model picker.
+
+### Known limits
+
+- The 5.0.0-dev sections were checked in a throwaway vault on macOS with a simulated provider or Gemini, by screenshots and code review. Real Codex, OpenCode, Claude Code and Hermes tool turns, Windows behaviour (COM0 names, case folding, npm shims) and how native macOS menus and focus rings look on screen were not verified in this entry; TESTING.md holds the release checks.
+- One reply can stage edits in about 20 notes at most (40-tool-call cap), and a failed reply drops the edits it staged (same on `main`).
+- Each reply keeps a copy of the open note for Insert at cursor and Append to note: with a 5 MB note open, +5 MB heap per reply (10 replies: +50 MB, freed on New chat; same on `main`).
+- The risky-edit check runs synchronously when a card is drawn: 44 ms for a 1 MB note, 224 to 277 ms for 5 MB.
+- Case-alias paths skip live previews and stale checks on macOS and Windows.
+- A word count counts list markers; "@uni" does not match "Ünïcödé"; at 320 px in the Typewriter theme "Accept all" and "Decline all" wrap onto two lines.
+
 ## 4.0.0
 
 Adds Google Gemini through the Antigravity CLI and brings each provider in line with the provider terms review of 2026-12-12. Settings migrate automatically.

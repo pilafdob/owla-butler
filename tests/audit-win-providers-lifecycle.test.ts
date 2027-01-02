@@ -167,6 +167,8 @@ test('two runs started together share the connect and the turn slot',{timeout:30
   const result=await first;
   assert.equal(result.text,'ok');
   assert.equal((bridge as unknown as {active:unknown}).active,null);
-  assert.equal(bridge.ready,false,'the server rests after the turn');
+  assert.ok(bridge.ready,'the server stays warm after the turn');
+  bridge.disconnect();
+  assert.equal(bridge.running,false);
  });
 });

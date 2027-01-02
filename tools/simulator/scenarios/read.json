@@ -1,0 +1,1 @@
+[{"say":"I will read the note first."},{"call":"read_note","args":{"path":"Alpha.md"},"error":false},{"say":"The note says:\n\n"},{"sayResult":true}]

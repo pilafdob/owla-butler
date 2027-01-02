@@ -5,11 +5,37 @@ import {record} from './validation';
 import type {FallbackChoice,ProviderId} from './provider';
 import {sanitizeModelUnavailability,type ModelUnavailabilityEntry} from './opencode-availability';
 import {pdfSelectionChipLabel,type SelectionItem} from './pdf-selection';
+export const CHAT_RETENTION_DAYS:readonly number[]=[0,7,14,30,60,90,180,365];
 export type DiffView='highlights'|'none'|'split';
+export type UpkeepInboxMode='root'|'untagged'|'folder';
+export const UPKEEP_SCAN_IDS=['duplicateTitles','stubNotes','missingProperties','missingEmbeds','unusedAttachments','largeNotes','staleTasks','tagHygiene','deadAnchors','folderIssues'] as const;
+export type UpkeepScanId=typeof UPKEEP_SCAN_IDS[number];
+export const DEFAULT_UPKEEP_SCANS:Record<UpkeepScanId,boolean>=Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,true])) as Record<UpkeepScanId,boolean>;
 export type RoutingMode='cost'|'balance'|'intelligence';
 export interface ProviderPrefs {model:string;reasoning:string;}
 export interface ButlerSettings {
  schemaVersion:3;
+ welcomeSeenVersion:string;
+ showWelcomeOnUpdate:boolean;
+ reduceMotion:boolean;
+ smartAssist:boolean;
+ tldr:boolean;
+ editSummaries:boolean;
+ quickActions:boolean;
+ chatTitles:boolean;
+ noteSuggestions:boolean;
+ tagSuggestions:boolean;
+ riskyEditWarning:boolean;
+ vaultUpkeep:boolean;
+ upkeepCollapsed:boolean;
+ upkeepScans:Record<UpkeepScanId,boolean>;
+ upkeepInbox:UpkeepInboxMode;
+ upkeepInboxFolder:string;
+ upkeepLastRun:number;
+ contextRanking:boolean;
+ smartAssistProvider:ProviderId|'automatic'|'';
+ smartAssistModel:string;
+ smartAssistEffort:string;
  provider:ProviderId;
  /** OWLA picks the provider, model and effort per message; `provider` stays the preferred one. */
  automaticProvider:boolean;
@@ -43,6 +69,15 @@ export interface ButlerSettings {
  showRoutingDetails:boolean;
  webSearch:boolean;
  pluginInterconnectivity:boolean;
+ /** Keep chat history: auto-save each finished chat instead of requiring a manual save. */
+ keepChatHistory:boolean;
+ deleteChatsAfterDays:number;
+ /** Image search through Openverse and Wikimedia Commons. Off until the user accepts the privacy notice. */
+ imageSearch:boolean;
+ /** Vault folder for downloaded images; '' uses Obsidian's attachment location. */
+ imageFolder:string;
+ /** Also offer NonCommercial and NoDerivatives licenses. */
+ imageRestrictedLicenses:boolean;
  /** Canvas pictures are taken by laying the canvas over the window for a moment; off keeps Canvas text-only. */
  visualScreenshots:boolean;
  diffView:DiffView;
@@ -51,6 +86,23 @@ export interface ButlerSettings {
 }
 export const DEFAULTS:ButlerSettings={
  schemaVersion:3,
+ welcomeSeenVersion:'',showWelcomeOnUpdate:true,reduceMotion:false,
+ smartAssist:true,
+ tldr:true,
+ editSummaries:true,
+ quickActions:true,
+ chatTitles:true,
+ noteSuggestions:true,
+ tagSuggestions:true,
+ riskyEditWarning:true,
+ vaultUpkeep:false,
+ upkeepCollapsed:false,
+ upkeepScans:{...DEFAULT_UPKEEP_SCANS},
+ upkeepInbox:'root',
+ upkeepInboxFolder:'',
+ upkeepLastRun:0,
+ contextRanking:true,
+ smartAssistProvider:'',smartAssistModel:'',smartAssistEffort:'',
  provider:'codex',
  automaticProvider:false,
  codexConnected:false,
@@ -78,8 +130,13 @@ export const DEFAULTS:ButlerSettings={
  showRoutingDetails:false,
  webSearch:true,
  pluginInterconnectivity:false,
+ keepChatHistory:true,
+ deleteChatsAfterDays:0,
+ imageSearch:false,
+ imageFolder:'',
+ imageRestrictedLicenses:false,
  visualScreenshots:true,
- diffView:'none',
+ diffView:'highlights',
  storageRoot:'',
  excludedFolders:''
 };
@@ -109,7 +166,26 @@ export function migrateSettings(value:unknown):ButlerSettings{
  const automatic=data.automaticProvider===true||data.automaticRouting===true;
  const routingMode:RoutingMode=['cost','balance','intelligence'].includes(String(data.routingMode))?data.routingMode as RoutingMode:'balance';
  return {...DEFAULTS,
-  diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
+  welcomeSeenVersion:string('welcomeSeenVersion'),showWelcomeOnUpdate:data.showWelcomeOnUpdate!==false,reduceMotion:data.reduceMotion===true,
+  smartAssist:data.smartAssist!==false,
+  tldr:data.tldr!==false,
+  editSummaries:data.editSummaries!==false,
+  quickActions:data.quickActions!==false,
+  chatTitles:data.chatTitles!==false,
+  noteSuggestions:data.noteSuggestions!==false,
+  tagSuggestions:data.tagSuggestions!==false,
+  riskyEditWarning:data.riskyEditWarning!==false,
+  vaultUpkeep:data.vaultUpkeep===true,
+ upkeepCollapsed:data.upkeepCollapsed===true,
+  upkeepScans:(()=>{const raw=record(data.upkeepScans);return Object.fromEntries(UPKEEP_SCAN_IDS.map(id=>[id,raw[id]!==false])) as Record<UpkeepScanId,boolean>;})(),
+  upkeepInbox:data.upkeepInbox==='untagged'||data.upkeepInbox==='folder'?data.upkeepInbox:'root',
+  upkeepInboxFolder:string('upkeepInboxFolder').trim().replace(/^\/+|\/+$/g,''),
+  upkeepLastRun:typeof data.upkeepLastRun==='number'&&Number.isFinite(data.upkeepLastRun)&&data.upkeepLastRun>0?data.upkeepLastRun:0,
+  contextRanking:data.contextRanking!==false,
+  smartAssistProvider:data.smartAssistProvider==='automatic'?'automatic':providers.find(id=>id===data.smartAssistProvider)??'',
+  smartAssistModel:string('smartAssistModel'),
+  smartAssistEffort:string('smartAssistEffort'),
+  diffView:value==null?DEFAULTS.diffView:['highlights','none','split'].includes(String(data.diffView))?data.diffView as DiffView:data.editingViewDiff===true?'highlights':'none',
   storageRoot:string('storageRoot'),
   excludedFolders:string('excludedFolders'),
   visualScreenshots:data.visualScreenshots!==false,
@@ -147,7 +223,12 @@ export function migrateSettings(value:unknown):ButlerSettings{
    automaticProvider:automatic,
    automaticRouting:automatic,
    webSearch:data.webSearch!==false,
-   pluginInterconnectivity:data.pluginInterconnectivity===true
+   pluginInterconnectivity:data.pluginInterconnectivity===true,
+   keepChatHistory:data.keepChatHistory!==false,
+   deleteChatsAfterDays:typeof data.deleteChatsAfterDays==='number'&&CHAT_RETENTION_DAYS.includes(data.deleteChatsAfterDays)?data.deleteChatsAfterDays:0,
+   imageSearch:data.imageSearch===true,
+   imageFolder:string('imageFolder').trim().replace(/^\/+|\/+$/g,''),
+   imageRestrictedLicenses:data.imageRestrictedLicenses===true
   }:{})};
 }
 export function disableAutomaticSelectionOutsideMac(settings:ButlerSettings,platform=process.platform):ButlerSettings{
@@ -175,10 +256,11 @@ export function geminiSavedModel(model:string,reasoning:string):{model:string;re
  return {model:match[1],reasoning:!reasoning||reasoning==='default'||reasoning===match[2]?match[2].toLowerCase():reasoning};
 }
 
-export const PLATFORM_SETTINGS=['provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','geminiConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','geminiExecutable','claudeEnvironmentSignIn','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
+export const PLATFORM_SETTINGS=['smartAssistProvider','smartAssistModel','smartAssistEffort','provider','automaticProvider','codexConnected','opencodeConnected','claudeConnected','hermesConnected','geminiConnected','siriConnected','enabledProviders','codexExecutable','fallback','fallbacks','siriFallback','opencodeExecutable','claudeExecutable','hermesExecutable','geminiExecutable','claudeEnvironmentSignIn','models','modelUnavailability','automaticRouting','routingMode','routingPrivacyMode','routingThorough','showRoutingDetails','webSearch'] as const satisfies readonly (keyof ButlerSettings)[];
 export const platformKey=():string=>process.platform==='darwin'?'mac':process.platform==='win32'?'windows':process.platform;
 /** Settings for this platform: its own AI settings, seeded from the shared top level until it has saved once. */
 export function readSettings(value:unknown,platform=platformKey()):ButlerSettings{
+ if(value==null)return migrateSettings(value);
  const data=record(value),own=record(record(data.platforms)[platform]);
  // A platforms block is only ever written by schema 3+, so its presence keeps
  // the modern fields readable even when the top-level version was lost in sync.
@@ -271,10 +353,14 @@ export function proposal(path:string,before:string,oldText:string,newText:string
  if(oldText===newText)throw Error('This edit does not change the note.');
  return {path,before,after:before.slice(0,index)+newText+before.slice(index+oldText.length),reason};
 }
+/** An image downloaded for review. Its bytes stay in memory until the edit is accepted. */
+export interface StagedImage {path:string;source:string;}
 export interface EditBatch {
  edit: Proposal;
  reasons: string[];
  deferred?:true;
+ /** Images written to the vault when this (always deferred) edit is accepted. */
+ images?:StagedImage[];
 }
 
 function topHeading(markdown:string) {
@@ -285,6 +371,16 @@ function topHeading(markdown:string) {
  if (setext && !/^(?:[-+*]|\d+[.)])[ \t]/.test(setext[1])) {
   return {level:setext[2][0]==='=' ? 1 : 2, title:setext[1].trim(), source:setext[0]};
  }
+}
+
+/** A new note's opening heading that only repeats its filename (Obsidian already shows the name as the inline title) is dropped. */
+export function withoutFilenameHeading(path:string,content:string):string{
+ const heading=topHeading(content);
+ if(!heading)return content;
+ const normalize=(title:string)=>title.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+ if(normalize(heading.title)!==normalize(path.slice(path.lastIndexOf('/')+1).replace(/\.md$/i,'')))return content;
+ const at=content.indexOf(heading.source);
+ return (content.slice(0,at)+content.slice(at+heading.source.length).replace(/^(?:[ \t]*\r?\n)+/,'')).replace(/^(?:[ \t]*\r?\n)+/,'')||content;
 }
 
 export function assertNoteTitle(edit:Proposal, inlineTitle:boolean|undefined):void {
@@ -313,12 +409,47 @@ export function stageProposal(
  const next = proposal(path, pending?.edit.after ?? snapshot, oldText, newText, reason, excluded);
  return {
   edit: {...next, before:pending?.edit.before ?? snapshot},
-  reasons: [...(pending?.reasons ?? []), reason]
+  reasons: [...(pending?.reasons ?? []), reason],
+  ...(pending?.deferred ? {deferred:true as const} : {}),
+  ...(pending?.images ? {images:pending.images} : {})
  };
 }
 
+/**
+ * Undo one edit in a note the user has changed since: find the edited region
+ * of `after` in `current` by its surrounding text and put `before`'s text back
+ * there. Returns null when the region cannot be found exactly once, so the
+ * caller never guesses and never overwrites newer text.
+ */
+export function revertRegion(before:string,after:string,current:string):string|null{
+ if(current===after)return before;
+ const max=Math.min(before.length,after.length);
+ let start=0;while(start<max&&before[start]===after[start])start++;
+ let end=0;while(end<max-start&&before[before.length-1-end]===after[after.length-1-end])end++;
+ // Widen the change to whole words: 22 → 25 is "22" → "25", never "2" → "5", which could match any 5.
+ const word=/[\p{L}\p{N}_]/u;
+ while(start>0&&word.test(after[start-1]))start--;
+ while(end>0&&word.test(after[after.length-end]))end--;
+ const added=after.slice(start,after.length-end),removed=before.slice(start,before.length-end);
+ // The change must be found with surrounding text; a bare word could be anywhere in the note.
+ for(const reach of [40,20,8]){
+  const left=after.slice(Math.max(0,start-reach),start),right=after.slice(after.length-end,after.length-end+reach);
+  const needle=left+added+right;
+  // A passage the edited note holds more than once does not tell which one is OWLA's.
+  if(!needle||after.indexOf(needle)!==after.lastIndexOf(needle))continue;
+  const at=current.indexOf(needle);
+  if(at<0||current.indexOf(needle,at+1)>=0)continue;
+  // At the start or end of the note there is no surrounding text on that side:
+  // a match that runs into a longer word in current is not this edit.
+  if((!left&&at>0&&word.test(current[at-1]))||(!right&&at+needle.length<current.length&&word.test(current[at+needle.length])))continue;
+  return current.slice(0,at)+left+removed+right+current.slice(at+needle.length);
+ }
+ return null;
+}
+/** The one contiguous replacement that turns before into after. */
+export function commonChange(before:string,after:string){let start=0;while(start<before.length&&start<after.length&&before[start]===after[start])start++;let end=before.length,newEnd=after.length;while(end>start&&newEnd>start&&before[end-1]===after[newEnd-1]){end--;newEnd--;}return {start,end,text:after.slice(start,newEnd)};}
 export function assertFresh(current:string,expected:string):void {if(current!==expected)throw Error('The note changed since this proposal. Ask for a fresh edit; your newer text was preserved.');}
-export function stripFence(text:string):string {const match=text.trim().match(/^```(?:markdown|md|latex)?\r?\n([\s\S]*?)\r?\n```$/);return (match?match[1]:text.trim()).replace(/\$\$([^\n]*?)\$\$/g,(_all:string,body:string)=>'$$\n'+body.trim()+'\n$$');}
+export function stripFence(text:string):string {const match=text.trim().match(/^```(?:markdown|md|latex)?\r?\n([\s\S]*?)\r?\n```$/);return (match&&!/^```[ \t]*\r?$/m.test(match[1])?match[1]:text.trim()).replace(/\$\$([^\n]*?)\$\$/g,(_all:string,body:string)=>'$$\n'+body.trim()+'\n$$');}
 export function formatTranscription(text:string):string {
  return stripFence(text).split('\n').map(line=>{
   if(line.includes('$'))return line;

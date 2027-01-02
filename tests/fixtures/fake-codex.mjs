@@ -23,7 +23,7 @@ appendFileSync(join(dir,'spawns.jsonl'),JSON.stringify(args)+'\n');
 
 const overrides=[];
 for(let i=0;i<args.length;i++)if(args[i]==='-c')overrides.push(args[++i]);
-const web=overrides.includes('web_search="live"')?'live':'disabled';
+const web=overrides.includes('web_search="indexed"')?'indexed':'disabled';
 
 // `scenario.mcp_servers` / `scenario.plugins` list enabled integrations; an
 // `-c mcp_servers={"name"={enabled=false},...}` override turns the named ones off.

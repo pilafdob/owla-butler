@@ -4,6 +4,7 @@
  * and Obsidian's renderer are handled by the caller.
  * Spec: https://jsoncanvas.org/spec/1.0/
  */
+import {isDeepStrictEqual} from 'node:util';
 import {record} from './validation';
 
 export type CanvasSide='top'|'right'|'bottom'|'left';
@@ -28,6 +29,22 @@ export function parseCanvas(text:string):CanvasData{
  const nodes=data.nodes===undefined?[]:data.nodes,edges=data.edges===undefined?[]:data.edges;
  if(!Array.isArray(nodes)||!Array.isArray(edges))throw Error('Canvas nodes and edges must be arrays.');
  return {...data,nodes:nodes as CanvasNode[],edges:edges as CanvasEdge[]};
+}
+
+/**
+ * Whether two canvas texts hold the same canvas. Obsidian and other programs write the same content with different
+ * spacing, and an open canvas fills in the sides of an edge that names none, without saving them.
+ */
+export function sameCanvas(first:string,second:string):boolean{
+ if(first===second)return true;
+ try{
+  const a=parseCanvas(first),b=parseCanvas(second),others=new Map(b.edges.map(edge=>[edge.id,edge]));
+  for(const edge of a.edges){
+   const other=others.get(edge.id);
+   if(other)for(const side of ['fromSide','toSide'] as const)if(edge[side]===undefined||other[side]===undefined){delete edge[side];delete other[side];}
+  }
+  return isDeepStrictEqual(a,b);
+ }catch{return false;}
 }
 
 /** Every rule a canvas must meet; returns problems, empty when valid. */
@@ -115,6 +132,8 @@ export function applyCanvasOperations(data:CanvasData,operations:unknown,random:
  const next:CanvasData=structuredClone(data);
  const taken=new Set([...next.nodes.map(node=>node.id),...next.edges.map(edge=>edge.id)]);
  const protectedKeys=new Set(['id']);
+ /** null removes a field. Only the fields named here: one that already holds null, written by another plugin, stays. */
+ const update=(item:CanvasNode|CanvasEdge,changes:Record<string,unknown>)=>{for(const [key,value] of Object.entries(changes))if(value===null)delete item[key];else item[key]=value;};
  for(const [index,raw] of (operations as unknown[]).entries()){
   const operation=record(raw),at='operation '+(index+1);
   const changes=(value:unknown)=>{const object=record(value);for(const key of Object.keys(object))if(protectedKeys.has(key))throw Error(at+': the id cannot be changed.');return object;};
@@ -129,8 +148,7 @@ export function applyCanvasOperations(data:CanvasData,operations:unknown,random:
   }else if(operation.op==='update_node'){
    const node=next.nodes.find(item=>item.id===operation.id);
    if(!node)throw Error(at+': no node '+JSON.stringify(operation.id)+'.');
-   Object.assign(node,changes(operation.changes));
-   for(const [key,value] of Object.entries(node))if(value===null)delete node[key];
+   update(node,changes(operation.changes));
   }else if(operation.op==='remove_node'){
    if(!next.nodes.some(item=>item.id===operation.id))throw Error(at+': no node '+JSON.stringify(operation.id)+'.');
    next.nodes=next.nodes.filter(item=>item.id!==operation.id);
@@ -145,8 +163,7 @@ export function applyCanvasOperations(data:CanvasData,operations:unknown,random:
   }else if(operation.op==='update_edge'){
    const edge=next.edges.find(item=>item.id===operation.id);
    if(!edge)throw Error(at+': no edge '+JSON.stringify(operation.id)+'.');
-   Object.assign(edge,changes(operation.changes));
-   for(const [key,value] of Object.entries(edge))if(value===null)delete edge[key];
+   update(edge,changes(operation.changes));
   }else if(operation.op==='remove_edge'){
    if(!next.edges.some(item=>item.id===operation.id))throw Error(at+': no edge '+JSON.stringify(operation.id)+'.');
    next.edges=next.edges.filter(item=>item.id!==operation.id);
@@ -172,4 +189,34 @@ export function serializeCanvas(data:CanvasData,original=''):string{
  const entries=Object.entries(data).map(([key,value])=>'\t'+JSON.stringify(key)+':'+(Array.isArray(value)?array(value):compact(value)));
  const text='{'+eol+entries.join(','+eol)+eol+'}';
  return original.endsWith('\n')?text+eol:text;
+}
+
+/** Card text that Obsidian or a plugin would turn into something else than words: images, embeds, HTML, code blocks, inline queries and templates. */
+const ACTIVE_CARD_TEXT=/!\[|<[a-z/!?%]|```|~~~|`[^`\w\s]*[=$]/i;
+const asCode=(text:string)=>{const fence='~'.repeat(Math.max(3,...[...text.matchAll(/~+/g)].map(run=>run[0].length))+1);return fence+'text\n'+text+'\n'+fence;};
+/**
+ * The canvas to draw for a picture. Cards that point to an excluded note are
+ * left blank. Cards that are not in the saved canvas have not been accepted
+ * yet, so web pages, images and plugin code in them are shown as text.
+ */
+export function canvasForPicture(data:CanvasData,saved:CanvasData,allowed:(path:string)=>boolean):CanvasData{
+ const accepted=new Set(saved.nodes.map(node=>JSON.stringify(node)));
+ const shown=(node:CanvasNode):CanvasNode=>{
+  const {id,x,y,width,height,color}=node;
+  const plain=(text:string):CanvasNode=>({id,type:'text',x,y,width,height,...(color===undefined?{}:{color}),text});
+  if(node.type==='file'&&typeof node.file==='string'&&!allowed(node.file))return plain('Not shown: excluded in OWLA settings.');
+  if(node.type==='group'&&typeof node.background==='string'&&!allowed(node.background))return {...node,background:undefined};
+  if(accepted.has(JSON.stringify(node)))return node;
+  if(node.type==='link')return plain(asCode(node.url??''));
+  return node.type==='text'&&ACTIVE_CARD_TEXT.test(node.text??'')?plain(asCode(node.text??'')):node;
+ };
+ return {...data,nodes:data.nodes.map(shown)};
+}
+/** Whether an embed's link can name one of these excluded files, whatever note it is resolved from. */
+export function namesExcluded(link:string,excluded:readonly string[]):boolean{
+ let target=link;
+ try{target=decodeURI(link);}catch{/* Not an encoded link. */}
+ const wanted=target.split(/[#|]/)[0].trim().replace(/^(?:\.{0,2}\/)+/,'').normalize('NFC').toLowerCase();
+ if(!wanted)return false;
+ return excluded.some(path=>{const file=path.normalize('NFC').toLowerCase();return [file,file.replace(/\.md$/,'')].some(name=>name===wanted||name.endsWith('/'+wanted));});
 }

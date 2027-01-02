@@ -8,6 +8,21 @@ The 1.0.0 release and initial listing instructions below are historical. The com
 
 The 1.0.0 review’s filesystem/process/vault enumeration/clipboard notices reflect the features documented in the README. The patch removes shell-based discovery and uses the review’s source checks as a lint gate. These checks do not substitute for a new automated review of the published patch.
 
+## 5.0.0 — release status
+
+The owner approved the release on 2027-01-02. `5.0.0-RC` is merged into `main`
+with a merge commit, which gets the plain `5.0.0` tag, then the tag workflow,
+the asset hash comparison against a local build and `gh attestation verify`.
+
+Verified: the local macOS and Windows suites and the live checks on macOS,
+Windows and Linux with the same three files (`TESTING.md`,
+`live-tests/5.0.0.json`). The owner's Community scan of `5.0.0-RC` at `dbc64af`
+reported two warnings (`src/hidden-text.ts`, `styles.css`), one recommendation
+(`src/main.ts`) and no vulnerable dependencies; they are left for 5.0.1,
+because a code change would void the live checks. After that scan only the
+site, the release notes and this file changed. Not run live: OpenCode and
+Hermes turns with a real account.
+
 ## 4.0.0 — release status
 
 4.0.0 adds Gemini through the Antigravity CLI and applies the provider terms
@@ -168,15 +183,15 @@ Listing screenshots (1200×800 window captured at 2x, so 2400×1600 files; light
 ## Preparation checks
 
 - Root manifest, README, MIT licence, changelog and release notes are present; package/versions metadata agree.
-- README discloses the separate Codex installation, account/possible provider payment, internet requirements, hosted note processing, optional web search and outside-vault storage/access.
-- No runtime/model installation, self-update, advertising or OWLA telemetry. Child Codex optional analytics/feedback/OTEL are disabled and verified. Normal provider requests are disclosed.
+- README discloses the separate Codex installation, account/possible provider payment, internet requirements, hosted note processing, optional web search, outside-vault storage/access (including the filtered Hermes `.env` copy) and the two helpers compiled on a Mac.
+- No runtime/model download or installation, self-update, advertising or OWLA telemetry. Child Codex optional analytics/feedback/OTEL are disabled and verified. Normal provider requests are disclosed.
 - Three-file installation contains the bird, original skills/references and full redistribution notices; no assets folder or node_modules needed at runtime.
 - CI runs strict TypeScript, Community-specific lint, tests, build and release checks. The tag workflow attests assets and creates a **draft** release for final review.
 - Representative live macOS capability/permissions/editing/layout/lifecycle tests are documented in TESTING.md. Community-specific smoke results are recorded in the preparation report.
 
 ## Release and submission checklist
 
-1. Review the prepared source and disclosures, including supported platforms (desktop macOS and Windows; Linux and mobile are unsupported) and external account costs. Run the full suite locally on macOS and on Windows as a non-root, non-Administrator user (`npm ci`, then `npm run check`, `lint`, `test`, `guard:test`, `build`, `check:release`), confirm the platform-gated tests ran instead of being skipped, and complete the live checks in a disposable test vault listed in CONTRIBUTING.md and TESTING.md (including "Windows release checks still required"), as CLAUDE.md ("Before any release") requires. Record the results in TESTING.md. A cloud or Linux run alone is not enough. Commit the complete tested changes to the default branch; do not include work/, node_modules, data.json, account payloads or private notes.
+1. Review the prepared source and disclosures, including supported platforms (desktop macOS, Windows and Linux; mobile is unsupported) and external account costs. Run the full suite locally on macOS and on Windows as a non-root, non-Administrator user (`npm ci`, then `npm run check`, `lint`, `test`, `guard:test`, `build`, `check:release`), confirm the platform-gated tests ran instead of being skipped, and complete the live checks in a disposable test vault listed in CONTRIBUTING.md and TESTING.md (including "Windows release checks still required"), as CLAUDE.md ("Before a stable release") requires. Record the results in TESTING.md, and the live test on every supported platform, Linux included, in `live-tests/<version>.json` (`live-tests/README.md`): the release workflow stops without it. CI and cloud runs on Linux do not replace the macOS and Windows runs. Commit the complete tested changes to the default branch; do not include work/, node_modules, data.json, account payloads or private notes.
 2. Make the repository public when ready. Verify anonymous access to root README.md, LICENSE, manifest.json and source. This is a deliberate owner action, authorized for this release.
 3. Push the plain `1.0.0` tag from the reviewed commit. The release workflow verifies matching metadata, creates attestations and a draft with separate **main.js**, **manifest.json**, **styles.css**, ZIP and checksums. Run the workflow only after the exact source passes CI.
 4. Check the workflow result, download and install the actual draft assets in a disposable vault, compare their hashes and verify the three-file install again. Review RELEASE-NOTES.md. Only then publish the non-draft release. The local preflight does not establish that remote Actions or release downloads work.

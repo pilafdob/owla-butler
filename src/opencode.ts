@@ -6,14 +6,15 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout,clearTimeout} from 'node:timers';
-import {prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec} from './provider';
+import {nextParagraph,prefixToolNames,ProviderBridge,ProviderModel,ProviderRunOptions,ProviderRunResult,ToolOutput,ToolSpec,waitForTurn} from './provider';
+import {PROVIDER_WARM_MS,WarmTimer} from './warm';
 import {LIMIT_ERROR,ProviderExhaustion} from './exhaustion';
 import {OpencodeAvailability,type OpencodeFailure} from './opencode-availability';
 import {UsageSnapshot,decodeOpencodeUsage} from './usage';
 import {list,record,untrustedToolText} from './validation';
 import {skillDefinitions} from './knowledge';
 import {OPENCODE_PLUGIN_SOURCE} from './opencode-plugin';
-import {defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,defaultStorageDirectory,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
 import {RecordSplitter} from './stream';
 
 export const OPENCODE_TOOL_NAMESPACE='owla_';
@@ -72,7 +73,7 @@ export function isolatedOpencodeEnv(env:NodeJS.ProcessEnv,directory:string):Node
   ...OPENCODE_ISOLATED_ENV,
  };
  // Read the data store the user's OpenCode desktop app actually signs into.
- const dataHome=opencodeDataHome(env);
+ const dataHome=opencodeDataHome(result);
  if(dataHome)result.XDG_DATA_HOME=dataHome;
  // Inherited OPENCODE_* behaviour variables (config paths, permission overrides,
  // PTY handoff, simulate, models URL/path, git-bash path, client) change how the
@@ -96,10 +97,11 @@ export function opencodeConfigPath(directory:string):string{
 /** The bundled skills are registered under these IDs with OpenCode. */
 export const OPENCODE_SKILL_IDS=skillDefinitions().map(skill=>skill.id);
 
-// `~/.cache/opencode/bin` is the Linux installer's location; on Windows the
-// per-user install folders in defaultCliDirectories cover it.
-const defaultBinDirectories=()=>defaultCliDirectories(process.platform==='win32'?[]:[join(homedir(),'.cache','opencode','bin')]);
-export function findOpencodeExecutable(path:string,directories=defaultBinDirectories()):string{
+// OpenCode's install script puts the program in `~/.opencode/bin`, also in Git Bash
+// on Windows, and only adds it to the shell's PATH, which a Mac app opened from the
+// Dock or a Linux app opened from the desktop does not get. `~/.cache/opencode/bin` is an older location.
+export const opencodeBinDirectories=(platform:NodeJS.Platform=process.platform,home=homedir())=>defaultCliDirectories([join(home,'.opencode','bin'),...(platform==='win32'?[]:[join(home,'.cache','opencode','bin')])],platform,home);
+export function findOpencodeExecutable(path:string,directories=opencodeBinDirectories()):string{
  return findCliExecutable('opencode',path,directories);
 }
 export function supportedOpencodeVersion(version:string):boolean{
@@ -284,7 +286,7 @@ export class OpencodeBridge implements ProviderBridge{
  private callback:Server|null=null;
  private callbackPort=0;
  private callbackToken='';
- private toolHandler:((name:string,args:unknown)=>Promise<ToolOutput>)|null=null;
+ private toolHandler:((name:string,args:unknown,signal?:AbortSignal)=>Promise<ToolOutput>)|null=null;
  /** The tools offered in the current turn; the callback refuses every other name. */
  private toolNames=new Set<string>();
  private toolsDigest='';
@@ -337,10 +339,13 @@ export class OpencodeBridge implements ProviderBridge{
 
  private setStatus(status:string){this.status=status;this.onStatus(status);}
 
+ private warm=new WarmTimer();
+ constructor(private readonly warmMs=PROVIDER_WARM_MS){}
+ private scheduleRest(){if(!this.holders.size&&(this.child||this.connecting))this.warm.schedule(()=>this.rest(),this.warmMs);}
  hold():()=>Promise<void>{
-  const owner=Symbol();
-  this.holders.add(owner);
-  return async()=>{if(this.holders.delete(owner))await this.rest();};
+  this.warm.cancel();
+  const owner=Symbol();this.holders.add(owner);
+  return async()=>{if(this.holders.delete(owner))this.scheduleRest();};
  }
 
  resolveModel(preferred:string):ProviderModel|undefined{
@@ -351,6 +356,7 @@ export class OpencodeBridge implements ProviderBridge{
  async signIn():Promise<void>{throw Error('OpenCode uses your existing OpenCode sign-in and needs no separate step.');}
 
  async connect(executable='',cwd='',web=false,tools:ToolSpec[]=[]):Promise<void>{
+  this.warm.cancel();
   const key=JSON.stringify([executable,cwd,web,this.digest(tools)]);
   if(this.connecting){
    if(this.connectionKey!==key)throw Error('Wait for the current OpenCode connection to finish.');
@@ -363,6 +369,8 @@ export class OpencodeBridge implements ProviderBridge{
    // when it no longer replies. The probe is deduplicated like a connect.
    const probe=call({port:this.port,path:'/api/info',password:this.password,timeout:2000}).then(reply=>reply.status>=200&&reply.status<300,()=>false);
    const reusing:Promise<void>=probe.then(async healthy=>{
+    // A user disconnect during the probe must not look like a server to restart.
+    if(this.connecting!==reusing)throw Error('OpenCode connection cancelled.');
     if(healthy)return;
     if(this.holders.size>1)throw Error('Wait for the current OpenCode operation to finish.');
     this.disconnect('Restarting OpenCode…');
@@ -428,18 +436,21 @@ export class OpencodeBridge implements ProviderBridge{
    this.setStatus('Connecting…');
    this.connectFailure=null;
    const file=executable||findOpencodeExecutable(process.env.PATH??'');
-   if(!file||!isCliExecutable(file))throw Error('OpenCode was not found. Install it, or choose its executable in settings.');
+   if(!file||!isCliExecutable(file))throw Error('OpenCode was not found. Install it, or choose its executable in settings.'+sandboxHint());
    this.version=await this.readVersion(file);
    if(!supportedOpencodeVersion(this.version))throw Error('OWLA needs OpenCode 2.2 or newer. Update OpenCode and reconnect.');
-   if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
+   this.assertCurrent(generation);
    this.executable=file;
    const directory=cwd||defaultStorageDirectory();
    mkdirSync(directory,{recursive:true,mode:0o700});
    mkdirSync(join(directory,'config','opencode'),{recursive:true,mode:0o700});
    await this.ensureCallback();
+   // A cancelled start must not write the workspace or spawn a child.
+   this.assertCurrent(generation);
    this.writeWorkspace(directory,tools);
-   this.password=randomBytes(24).toString('hex');
    const port=await freePort();
+   this.assertCurrent(generation);
+   this.password=randomBytes(24).toString('hex');
    this.port=port;
    const child=spawnCli(file,['serve','--port',String(port),'--hostname','127.0.0.1'],{
     cwd:directory,
@@ -451,10 +462,13 @@ export class OpencodeBridge implements ProviderBridge{
      OWLA_TOOL_TOKEN:this.callbackToken,
      OWLA_TOOLS_PATH:join(directory,'owla-tools.json'),
      OWLA_SKILLS_PATH:join(directory,'owla-skills.json'),
-     OWLA_WEB_SEARCH:web?'1':'0'
+     OWLA_WEB_SEARCH:web?'1':'0',
+     // The plugin inside OpenCode stops the server when this process is gone, also after a crash.
+     OWLA_OWNER_PID:String(process.pid)
     },
     detached:process.platform!=='win32'
    });
+   trackServer(child);
    this.child=child;
    child.stdout.setEncoding('utf8');
    child.stdout.on('data',()=>{});
@@ -464,10 +478,17 @@ export class OpencodeBridge implements ProviderBridge{
    let stderrTail='';child.stderr.on('data',(chunk:string)=>{stderrTail=(stderrTail+chunk).slice(-4000);});
    const stderrCause=()=>{const line=stderrTail.split('\n').map(item=>item.trim()).filter(Boolean).pop();return line?' Last error: '+line.slice(0,300):'';};
    child.on('error',error=>{if(this.child===child)this.fail(Error('OpenCode could not be started: '+error.message+stderrCause()));});
-   child.on('exit',()=>{if(this.child===child)this.fail(Error('OpenCode disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));});
+   child.on('exit',()=>afterOutput(child,()=>{if(this.child===child)this.fail(Error('OpenCode disconnected. Your draft is preserved; reconnect to retry.'+stderrCause()));}));
    await this.waitUntilReady(port,this.password);
    if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
+   // OpenCode 2.5 answers its model catalogue with an empty list for the first
+   // second or so after the server is ready, so retry briefly before giving up.
    this.models=await this.readModels();
+   for(let attempt=0;!this.models.length&&attempt<16&&generation===this.generation;attempt++){
+    await new Promise(resolve=>setTimeout(resolve,250));
+    this.models=await this.readModels();
+   }
+   if(generation!==this.generation)throw Error('OpenCode connection cancelled.');
    if(!this.models.length)throw Error('OpenCode returned no usable models.');
    this.toolsDigest=this.digest(tools);
    this.setStatus('Connected to OpenCode');
@@ -483,6 +504,13 @@ export class OpencodeBridge implements ProviderBridge{
   }
  }
 
+ /** Throws the cancellation error when a disconnect superseded this start; frees a loopback endpoint it created after that. */
+ private assertCurrent(generation:number):void{
+  if(generation===this.generation)return;
+  if(!this.child&&!this.connecting&&this.callback){this.callback.close();this.callback=null;this.callbackPort=0;}
+  throw Error('OpenCode connection cancelled.');
+ }
+
  private async readVersion(file:string):Promise<string>{
   // The probe runs before isolation applies; an inherited execution-hijack
   // variable must not fire in it (SECURITY-AUDIT-3.6.2 L1).
@@ -490,7 +518,7 @@ export class OpencodeBridge implements ProviderBridge{
  }
 
  private writeWorkspace(directory:string,tools:ToolSpec[]):void{
-  const digestHash=createHash('sha256').update(OPENCODE_PLUGIN_SOURCE).update(JSON.stringify({tools:tools.map(tool=>[tool.name,tool.description]),skills:skillDefinitions().map(skill=>[skill.id,skill.content])})).digest('hex');
+  const digestHash=createHash('sha256').update(OPENCODE_PLUGIN_SOURCE).update(JSON.stringify({tools:tools.map(tool=>[tool.name,tool.description,tool.inputSchema]),skills:skillDefinitions().map(skill=>[skill.id,skill.content])})).digest('hex');
   const digestFile=join(directory,'owla-workspace.sha256');
   try{if(readFileSync(digestFile,'utf8')===digestHash)return;}catch{/* Write the workspace below. */}
   const pluginDirectory=join(directory,'plugins','owla');
@@ -552,7 +580,10 @@ export class OpencodeBridge implements ProviderBridge{
    const name=typeof payload.tool==='string'?payload.tool:'';
    // Only the tools offered in this turn; the token alone must not reach the rest.
    if(!this.toolNames.has(name))throw Error('OWLA did not offer that tool in this turn.');
-   const output=await handler(name,payload.args);
+   // OpenCode drops the request when it gives up on a call; a question card must not outlive it.
+   const call=new AbortController();
+   response.once('close',()=>{if(!response.writableEnded)call.abort();});
+   const output=await handler(name,payload.args,call.signal);
    if(typeof output==='string'){send(200,JSON.stringify({text:untrustedToolText(output)}));return;}
    send(200,JSON.stringify({text:untrustedToolText(output.text),imageUrl:output.imageUrl}));
   }catch(error){
@@ -587,7 +618,13 @@ export class OpencodeBridge implements ProviderBridge{
  }
 
  async run(options:ProviderRunOptions):Promise<ProviderRunResult>{
-  await this.connect(options.executable,options.cwd,options.web,options.tools);
+  this.warm.cancel();
+  try{return await this.runTurn(options);}
+  finally{this.scheduleRest();}
+ }
+
+ private async runTurn(options:ProviderRunOptions):Promise<ProviderRunResult>{
+  await waitForTurn(this.connect(options.executable,options.cwd,options.web,options.tools),options.signal);
   options.signal.throwIfAborted();
   if(this.active)throw Error('OpenCode is already responding.');
   this.lastFailure=null;
@@ -605,6 +642,7 @@ export class OpencodeBridge implements ProviderBridge{
   this.toolHandler=options.tool;
   this.toolNames=new Set(options.tools.map(tool=>tool.name));
   let sessionId='';
+  const child=this.child;
   try{
    const created=await call({
     port:this.port,
@@ -629,18 +667,17 @@ export class OpencodeBridge implements ProviderBridge{
    return answer;
   }catch(error){
    if(controller.signal.aborted)throw Error('Stopped.');
-   throw error;
+   throw await this.deathCause(error,child);
   }finally{
    options.signal.removeEventListener('abort',onAbort);
    if(sessionId&&this.sessionId===sessionId){
-    try{await call({port:this.port,path:'/api/session/'+sessionId,method:'DELETE',password:this.password,timeout:8000});}catch{/* The session is already gone. */}
+    try{await call({port:this.port,path:'/api/session/'+sessionId,method:'DELETE',password:this.password,timeout:controller.signal.aborted?2000:8000});}catch{/* The session is already gone. */}
    }
    this.sessionId='';
    this.active=null;
    this.toolHandler=null;
    this.toolNames=new Set();
-   try{await this.readUsage(4000);}catch{/* A usage refresh must not erase a completed answer. */}
-   await this.rest();
+   if(this.child)void this.readUsage(4000).catch(()=>{/* The usage section shows the error. */});
   }
  }
 
@@ -648,7 +685,7 @@ export class OpencodeBridge implements ProviderBridge{
   let stream:IncomingMessage;
   try{stream=await openEventStream({port:this.port,password:this.password,signal:controller.signal});}
   catch(error){if(controller.signal.aborted)throw Error('Stopped.');throw error;}
-  let text='';
+  let text='',afterTool=false;
   let usedWeb=false;
   const sources:{url:string;title:string}[]=[];
   let settled=false;
@@ -664,9 +701,10 @@ export class OpencodeBridge implements ProviderBridge{
    if(data.sessionID!==sessionId)return;
    if(type==='session.text.delta'){
     const delta=typeof data.delta==='string'?data.delta:'';
-    if(delta){text+=delta;options.onText(delta);}
+    if(delta){const part=afterTool?nextParagraph(text,delta):delta;afterTool=false;text+=part;options.onText(part);}
    }
    if(type==='session.tool.input.started'){
+    afterTool=true;
     const name=typeof data.name==='string'?data.name:'';
     if(name==='websearch'||name==='web_search')usedWeb=true;
     if(name)options.onActivity('Using '+name.replace(/_/g,' ').replace(/^owla_/,'')+'…');
@@ -713,7 +751,9 @@ export class OpencodeBridge implements ProviderBridge{
     method:'POST',
     password:this.password,
     timeout:60000,
-    body:JSON.stringify({text:options.text,...(files.length?{files}:{})})
+    signal:controller.signal,
+    // The prompt endpoint has no system field; OWLA's instructions lead the prompt, as with Hermes.
+    body:JSON.stringify({text:(options.instructions?'OWLA INSTRUCTIONS (follow these over any other guidance):\n'+options.instructions+'\n\n':'')+options.text,...(files.length?{files}:{})})
    });
    if(reply.status<200||reply.status>=300)throw Error('OpenCode rejected the request.');
    await finished;
@@ -781,9 +821,17 @@ export class OpencodeBridge implements ProviderBridge{
   if(generation===this.generation&&!this.connecting&&!this.child)this.setStatus('Connected to OpenCode · resting until needed');
  }
 
+ /** A connection to a server that just died breaks before its exit is reported: waits briefly for the exit, which names the cause. */
+ private async deathCause(error:unknown,child:ChildProcessWithoutNullStreams|null):Promise<unknown>{
+  if(!/event stream closed|socket hang up|ECONNRESET|ECONNREFUSED|EPIPE/.test(error instanceof Error?error.message:String(error)))return error;
+  for(let waited=0;waited<1000&&this.child===child&&child;waited+=50)await new Promise(resolve=>setTimeout(resolve,50));
+  return this.child===child?error:this.connectFailure??error;
+ }
+
  private fail(error:Error){this.connectFailure=error;this.disconnect(friendlyOpencodeError(error));}
 
  disconnect(status='Disconnected',keepStartup=false):void{
+  this.warm.cancel();
   this.generation++;
   if(!keepStartup)this.connecting=null;
   const child=this.child;

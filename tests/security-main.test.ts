@@ -142,7 +142,7 @@ test('H2: renderPendingEdits syncs the split view whenever Diff view is Split, e
  const view=new ButlerView({app:butler.app},butler);
  const stop=Symbol('stop');
  // Everything after the sync call is DOM work; stop there.
- view.composer={set disabled(_v:boolean){throw stop;}};
+ view.composer={set readOnly(_v:boolean){throw stop;}};
  (globalThis as any).window??=new EventTarget();
  assert.throws(()=>view.renderPendingEdits(),(e:unknown)=>e===stop);
  assert.equal(synced,1);
@@ -170,6 +170,19 @@ test('R1: search_vault without a folder searches every allowed note',async()=>{
  const search=searchView();
  assert.deepEqual(await search({query:'bravo'}),['Notes/A.md','Notes/B.md','Projects/P.md','Projects/Sub/S.md']);
  assert.deepEqual(await search({query:'bravo',folder:''}),['Notes/A.md','Notes/B.md','Projects/P.md','Projects/Sub/S.md']);
+});
+
+test('search_vault names allowed notes that are too large to search',async()=>{
+ const files=['Notes/A.md','Notes/B.md','Projects/P.md','Private/Secret.md'];
+ const app=makeApp({files,texts:Object.fromEntries(files.map(path=>[path,'bravo'])),folders:['Notes','Projects','Private']});
+ const markdown=app.vault.getMarkdownFiles.bind(app.vault);
+ app.vault.getMarkdownFiles=()=>markdown().map((file:{path:string;stat:object})=>{if(file.path!=='Notes/A.md')file.stat={...file.stat,size:250_001};return file;});
+ const view=new ButlerView({app},makeButler(app,{excludedFolders:'Private'}));
+ view.offeredToolNames=new Set(['search_vault','read_note']);
+ const found=JSON.parse(await view.tool('search_vault',{query:'bravo project'},fakeEl()));
+ assert.deepEqual(found.matches,['Notes/A.md']);
+ assert.equal(found.notSearched.count,2);
+ assert.deepEqual(found.notSearched.paths,['Projects/P.md','Notes/B.md']);
 });
 
 test('R1: search_vault with a folder stays inside that folder',async()=>{

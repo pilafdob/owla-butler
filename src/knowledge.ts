@@ -1,3 +1,4 @@
+import {HIGHLIGHT} from './highlight';
 import references from '../assets/reference-pack.json';
 export const REFERENCE_NAMES=Object.keys(references);
 export function readReference(name:string,offset=0):string{
@@ -11,8 +12,9 @@ export interface SkillDefinition {id:string;name:string;description:string;conte
 
 // The bundled Obsidian skills and the OWLA guides. Codex reads them through
 // read_reference; OpenCode registers them as native skills with the same IDs.
-const SKILL_IDS=['obsidian-markdown','obsidian-bases','json-canvas','owla-formatting','owla-math','owla-mermaid','owla-ocr','owla-pdf','owla-excalidraw','owla-canvas','owla-bases','owla-obsidian-guide'];
+const SKILL_IDS=['obsidian-markdown','obsidian-bases','json-canvas','owla-formatting','owla-math','owla-mermaid','owla-ocr','owla-pdf','owla-excalidraw','owla-canvas','owla-bases','owla-obsidian-guide','owla-upkeep'];
 const SKILL_FALLBACK:Record<string,{name:string;description:string}>={
+ 'owla-upkeep':{name:'owla-upkeep',description:'Guide a vault upkeep review with questions and reversible proposals.'},
  'owla-formatting':{name:'OWLA formatting',description:'Native Obsidian Markdown formatting, including coloured highlights and list conventions.'},
  'owla-math':{name:'OWLA math',description:'MathJax-compatible LaTeX for Obsidian notes, with transcription and solving rules.'},
  'owla-mermaid':{name:'OWLA Mermaid',description:'Mermaid diagrams inside Obsidian Markdown fences.'},
@@ -49,6 +51,7 @@ export function skillDefinitions():SkillDefinition[]{
 // "formatting"/"formatier" request stays with the native syntax guide, while
 // "improve the formatting" means the visual guide).
 export function guideRequested(request:string):boolean{
+ if(HIGHLIGHT.test(request))return false;
  const r=request.toLowerCase();
  if(/professional|professionel/.test(r))return true;
  if(/\blayout\b|side by side|next to each other|beside each other|nebeneinander|\b(darstellung|aussehen|optik|erscheinungsbild)\b/.test(r))return true;
@@ -60,9 +63,10 @@ export function guideRequested(request:string):boolean{
 }
 
 export function taskReference(request:string):{name:string;text:string}|null{
+ if(HIGHLIGHT.test(request))return {name:'owla-formatting',text:readReference('owla-formatting')};
  if(/\b(mermaid|diagrams?|flowcharts?|graphs?|sequence diagram|timelines?|diagramm|flussdiagramm)\b/i.test(request))return {name:'owla-mermaid',text:readReference('owla-mermaid')};
  if(guideRequested(request))return {name:'owla-obsidian-guide',text:readReference('owla-obsidian-guide')};
- if(/highlight|formatting|formatier|markier/i.test(request))return {name:'owla-formatting',text:readReference('owla-formatting')};
+ if(/highlight|formatting|formatier/i.test(request))return {name:'owla-formatting',text:readReference('owla-formatting')};
  if(/latex|math|equation|solve|algebra|gleichung|\\frac|\$/.test(request.toLowerCase())){const doc=(references as Record<string,string>)['obsidian-markdown'];const section=doc.split('## Math (LaTeX)')[1]?.split('\n## ')[0]??'';return {name:'obsidian-markdown / Math',text:section.trim().slice(0,500)};}
  if(/frontmatter|yaml|properties|wikilink|callout/.test(request.toLowerCase()))return {name:'obsidian-markdown',text:readReference('obsidian-markdown',0).slice(0,650)};
  return null;

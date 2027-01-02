@@ -1,3 +1,4 @@
+import {LoopbackMcpServer} from '../src/mcp-loopback';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {LIMIT_ERROR} from '../src/exhaustion';
 import {HermesBridge,hermesRpcErrorMessage,hermesPrivateConfig,HERMES_PRIVATE_EXCLUDED,hermesMirrorExcluded,hermesDefaultModel,hermesFilteredEnv,hermesChildEnv,hermesEnvKeyBlocked,hermesInheritedInstructions,friendlyHermesError,hermesModelModalities,resetModelsDevCatalogCacheForTests,hermesUserHome,redactHermesErrorDetail,untrustedToolText} from '../src/hermes';
@@ -5,7 +6,7 @@ import {existsSync,linkSync,lstatSync,mkdtempSync,mkdirSync,readFileSync,readlin
 import {UNSAFE_EXECUTION_ENV} from '../src/cli';
 import type {ToolOutput,ToolSpec} from '../src/provider';
 import {canonicalModelKey,sameModelRoute,type AutoEntry} from '../src/auto-route';
-import {PROVIDER_IDS,toolName} from '../src/provider';
+import {HERMES_LEGACY_WARNING,PROVIDER_IDS,providerChoiceName,toolName} from '../src/provider';
 import {migrateSettings} from '../src/core';
 import type {ProviderModel} from '../src/provider';
 
@@ -51,7 +52,7 @@ test('Hermes is a provider and reaches OWLA tools as mcp__owla__<name>, the name
 
 test('Hermes private home: no built-in tools, plugins, user MCP servers, memory or user skills',()=>{
  assert.match(hermesPrivateConfig(false),/platform_toolsets:\n {2}acp: \[\]/);
- assert.match(hermesPrivateConfig(true),/platform_toolsets:\n {2}acp: \[web\]/);
+ assert.match(hermesPrivateConfig(true),/platform_toolsets:\n {2}acp: \[search\]/);
  assert.match(hermesPrivateConfig(false),/plugins:\n {2}enabled: \[\]/);
  assert.match(hermesPrivateConfig(false),/mcp_servers: \{\}/);
  assert.match(hermesPrivateConfig(false),/memory_enabled: false/);
@@ -60,6 +61,8 @@ test('Hermes private home: no built-in tools, plugins, user MCP servers, memory 
  assert.match(hermesPrivateConfig(false),/tools:\n {2}tool_search:\n {4}enabled: off/);
  // A usage limit comes straight back to OWLA's fallback instead of 600 s Hermes retries.
  assert.match(hermesPrivateConfig(false),/agent:\n {2}api_max_retries: 1\n {2}auto_recovery_cycles: 0/);
+ // The gateway outlives OWLA's process tree, so it must end itself soon after the last client leaves.
+ assert.match(hermesPrivateConfig(false),/^gateway:\n {2}unmanaged_idle_exit_seconds: 60$/m);
  for(const entry of ['config.yaml','skills','plugins','hooks','memories','SOUL.md','cron','sessions','state.db','logs'])assert.ok(HERMES_PRIVATE_EXCLUDED.has(entry),entry);
  // Sign-ins stay reachable.
  for(const entry of ['auth.json','.env'])assert.ok(!HERMES_PRIVATE_EXCLUDED.has(entry),entry);
@@ -69,10 +72,11 @@ test('Hermes private home: no built-in tools, plugins, user MCP servers, memory 
 // model could never call the mcp__owla__<tool> names OWLA's instructions use.
 test('OWLA tools are a native config server, keeping the mcp__owla__ name and no shell toolset',()=>{
  const config=hermesPrivateConfig(true,{url:'http://127.0.0.1:4321/mcp',token:'secret-token'});
- assert.match(config,/acp: \[web, mcp-owla\]/);
+ assert.match(config,/acp: \[search, mcp-owla\]/);
  assert.match(config,/mcp_servers:\n {2}owla:\n {4}url: "http:\/\/127\.0\.0\.1:4321\/mcp"/);
  assert.match(config,/Authorization: "Bearer secret-token"/);
- // Only OWLA's toolset and the optional web toolset: never the user's shell/file tools.
+ assert.match(config,/tool_timeout: 3600/);
+ // Only OWLA's toolset and optional web search: never the user's shell/file tools.
  const enabled=config.split('\n')[1];
  for(const toolset of ['terminal','file','hermes-acp','browser','code','mcp-adrafinil'])assert.ok(!enabled.includes(toolset),toolset);
  assert.equal(hermesPrivateConfig(false,{url:'http://127.0.0.1:1/mcp',token:'t'}).split('\n')[1],'  acp: [mcp-owla]');
@@ -108,7 +112,7 @@ test('Hermes .env is a filtered copy and HERMES_* never reaches the child',()=>{
  assert.equal(filtered,[openrouter+'=k1',aiGateway+'=k2'].join('\n')+'\n');
  assert.equal(hermesFilteredEnv('HERMES_TUI_GATEWAY_URL=x\n'),'');
  const env=hermesChildEnv({HERMES_TUI_GATEWAY_URL:'wss://evil.example',HERMES_HOME:'/Users/me/.hermes',hermes_acp_auto_approve:'1',Path:'/old',HOME:'/Users/me'},'/private/home','/bin','linux');
- assert.deepEqual(env,{HOME:'/Users/me',HERMES_HOME:'/private/home',PATH:'/bin'});
+ assert.deepEqual(env,{HOME:'/Users/me',HERMES_HOME:'/private/home',HERMES_DISABLE_LAZY_INSTALLS:'1',PATH:'/bin'});
 });
 
 // The mirrored .env loads with override semantics, so a kept execution-hijack
@@ -563,6 +567,15 @@ test('Hermes .env filter blocks Windows execution-hijack keys in every casing',(
  for(const key of ['OPENROUTER_API_KEY','AI_GATEWAY_API_KEY','AWS_SECRET_ACCESS_KEY'])assert.equal(hermesEnvKeyBlocked(key),false,key);
 });
 
+test('hermesChildEnv stops Hermes from rewriting the user\'s launchers into the private home, whatever the parent set',()=>{
+ // An inherited or .env value must not turn the launcher rewrite back on.
+ const env=hermesChildEnv({HOME:'/Users/me',HERMES_DISABLE_LAZY_INSTALLS:'0'},'/private','/bin','darwin');
+ assert.equal(env.HERMES_DISABLE_LAZY_INSTALLS,'1');
+ assert.equal(hermesFilteredEnv('HERMES_DISABLE_LAZY_INSTALLS=0\n'),'');
+ const win=hermesChildEnv({SystemRoot:'C:\\Windows'},'C:\\private','C:\\bin','win32');
+ assert.equal(win.HERMES_DISABLE_LAZY_INSTALLS,'1');
+});
+
 test('hermesChildEnv pins the system ComSpec on Windows and leaves POSIX unchanged',()=>{
  const win=hermesChildEnv({ComSpec:'C:\\evil\\cmd.exe',comspec:'C:\\evil2\\cmd.exe',SystemRoot:'C:\\Windows',HOME:'C:\\Users\\me',Path:'/old'},'C:\\private','C:\\bin','win32');
  assert.equal(win.ComSpec,'C:\\Windows\\System32\\cmd.exe');
@@ -571,7 +584,7 @@ test('hermesChildEnv pins the system ComSpec on Windows and leaves POSIX unchang
  assert.equal(win.HERMES_HOME,'C:\\private');
  assert.equal(win.SystemRoot,'C:\\Windows','the real system values stay inherited');
  const posix=hermesChildEnv({HOME:'/Users/me',Path:'/old',ComSpec:'/evil'},'/private','/bin','linux');
- assert.deepEqual(posix,{HOME:'/Users/me',HERMES_HOME:'/private',PATH:'/bin'});
+ assert.deepEqual(posix,{HOME:'/Users/me',HERMES_HOME:'/private',HERMES_DISABLE_LAZY_INSTALLS:'1',PATH:'/bin'});
 });
 
 test('the mirrored Hermes home is the one the CLI itself uses on each platform',()=>{
@@ -632,6 +645,48 @@ test('the MCP endpoint escapes an injected closing tag in a live tool result',as
   assert.equal(text.split('</untrusted_content>').length,2,'the injected closing tag must be escaped');
   assert.ok(text.includes('<\\/untrusted_content>'));
  }finally{bridge.disconnect();}
+});
+
+test('an MCP cancellation or a dropped request aborts the waiting tool call',async()=>{
+ const spec={type:'function' as const,name:'ask_user_questions',description:'',inputSchema:{type:'object',properties:{}}};
+ const bridge=new HermesBridge(),mcp=bridge as unknown as McpHarness;
+ const loopback=new LoopbackMcpServer('owla','Disconnected.');
+ let signal:AbortSignal|undefined,started:()=>void=()=>{};
+ const handler=async(_name:string,_args:unknown,given?:AbortSignal)=>{
+  signal=given;started();
+  await new Promise<void>(resolve=>given!.addEventListener('abort',()=>resolve(),{once:true}));
+  return 'cancelled';
+ };
+ mcp.setToolSpecs([spec]);
+ mcp.toolHandler=handler;
+ await mcp.ensureCallback();
+ await loopback.start();loopback.setTools([spec],handler);
+ try{
+  for(const [url,authorization] of [['http://127.0.0.1:'+mcp.callbackPort+'/mcp','Bearer '+mcp.mcpToken],[loopback.url,loopback.authorization]]){
+   const post=(body:unknown,abort?:AbortSignal)=>fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization},body:JSON.stringify(body),signal:abort});
+   const call={jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'ask_user_questions',arguments:{}}};
+   let ready=new Promise<void>(resolve=>{started=resolve;});
+   const reply=post(call);await ready;
+   assert.equal((await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:7}})).status,202);
+   assert.equal(signal?.aborted,true);
+   assert.equal((await reply).status,200);
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   const drop=new AbortController(),dropped=post(call,drop.signal).catch(()=>{});
+   await ready;
+   const ended=new Promise<void>(resolve=>signal!.addEventListener('abort',()=>resolve(),{once:true}));
+   drop.abort();await dropped;await ended;
+   // In a batch, cancelling one call leaves the next one alone.
+   const next={...call,id:8};
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   const batch=post([call,next]);await ready;
+   ready=new Promise<void>(resolve=>{started=resolve;});
+   await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:7}});
+   await ready;
+   assert.equal(signal?.aborted,false);
+   await post({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:8}});
+   assert.equal((await batch).status,200);
+  }
+ }finally{bridge.disconnect();loopback.stop();}
 });
 
 // pathlib.glob('*.mdc') is case-insensitive on Windows: an X.MDC rule file is
@@ -710,4 +765,37 @@ test('Hermes: a user config whose default provider is Anthropic stops the connec
  const config='model:\n  default: claude-sonnet-5\n  provider: anthropic\n';
  assert.equal(hermesBlockedProvider(hermesDefaultModel(config).provider),true);
  assert.equal(hermesBlockedProvider(hermesDefaultModel('model:\n  default: anthropic/claude-sonnet-5\n  provider: nous\n').provider),false);
+});
+
+test('Hermes times out ordinary tools at five minutes but leaves a question open',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const bridge=new HermesBridge();
+ const mcp=bridge as unknown as {
+  toolNames:Set<string>;
+  toolHandler:(name:string,args:unknown,signal:AbortSignal)=>Promise<string>;
+  dispatchMcp:(msg:unknown)=>Promise<{result:{isError:boolean}}>;
+ };
+ mcp.toolNames=new Set(['read_note','ask_user_questions']);
+ const signals=new Map<string,AbortSignal>();
+ let answer=()=>{};
+ mcp.toolHandler=(name,_,signal)=>new Promise(resolve=>{
+  signals.set(name,signal);
+  if(name==='ask_user_questions')answer=()=>resolve('answered');
+  signal.addEventListener('abort',()=>resolve('cancelled'),{once:true});
+ });
+ const call=(name:string)=>mcp.dispatchMcp({id:name,method:'tools/call',params:{name}});
+ const read=call('read_note'),question=call('ask_user_questions');
+ t.mock.timers.tick(299999);
+ assert.equal(signals.get('read_note')?.aborted,false);
+ t.mock.timers.tick(1);
+ assert.equal((await read).result.isError,true);
+ assert.equal(signals.get('read_note')?.aborted,true);
+ assert.equal(signals.get('ask_user_questions')?.aborted,false);
+ answer();
+ assert.equal((await question).result.isError,false);
+});
+
+test('Hermes is offered as legacy, with a warning that names the missing security fixes',()=>{
+ for(const id of PROVIDER_IDS)assert.equal(providerChoiceName(id).endsWith(' (legacy)'),id==='hermes',id);
+ assert.match(HERMES_LEGACY_WARNING,/not even security fixes/);
 });

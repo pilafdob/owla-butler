@@ -16,8 +16,11 @@
 
 export type SlashKind='action'|'prompt';
 
+export const UPKEEP_DISABLED='Turn on Vault upkeep in Smart Assist Features settings.';
+
 /** What the composer knows when the list opens. Every field is a plain fact. */
 export interface SlashContext{
+ vaultUpkeep:boolean;
  /** A Markdown note is open (or was the last one focused). */
  hasNote:boolean;
  /** An image is attached to the draft. */
@@ -39,7 +42,7 @@ export interface SlashContext{
  awaitingReview:boolean;
  /** The chat has at least one exchange. */
  hasHistory:boolean;
- /** An accepted edit in this chat can be undone. */
+ /** An accepted edit can be undone: one from this chat, or an earlier one on record. */
  canUndo:boolean;
 }
 
@@ -118,6 +121,10 @@ export const BUILTIN_SLASH_COMMANDS:readonly SlashCommand[]=[
  {id:'organize',title:'Organize files',kind:'prompt',
   description:'Propose moves or renames for review',keywords:['move','rename','folders','tidy'],
   prompt:'Look at the attached folder (or the folder of the current note) and propose a clearer organization: moves and renames in one batch, with a reason for each.'},
+ {id:'upkeep',title:'Vault upkeep',kind:'prompt',
+  description:'Fix broken links, orphans and other vault issues with questions',keywords:['cleanup','maintenance','orphan','broken','tidy','aufräumen'],
+  prompt:'Work through the UPKEEP REPORT below following read_reference owla-upkeep. Ask with ask_user_questions before judgement calls and propose changes only through propose_* tools. Limit the scope to any directions that follow.',
+  unavailable:context=>context.vaultUpkeep?null:UPKEEP_DISABLED},
  {id:'export-pdf',title:'Export to PDF',kind:'prompt',
   description:'Export the current note to PDF after you confirm',keywords:['print','pdf','export'],
   prompt:'Export the current note to PDF.',
@@ -144,8 +151,8 @@ export const BUILTIN_SLASH_COMMANDS:readonly SlashCommand[]=[
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':context.hasHistory?null:'Send a message before saving.'},
  {id:'open',title:'Open saved chat',kind:'action',description:'Open a saved chat',keywords:['history','load','saved'],
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':null},
- {id:'undo',title:'Undo last edit',kind:'action',description:'Undo the last accepted edit',keywords:['revert','restore'],
-  unavailable:context=>context.awaitingReview?'Accept or decline pending changes first.':context.canUndo?null:'No accepted edit to undo in this chat.'},
+ {id:'undo',title:'Undo last edit',kind:'action',description:'Undo the last accepted edit or move',keywords:['revert','restore'],
+  unavailable:context=>context.awaitingReview?'Accept or decline pending changes first.':context.canUndo?null:'No accepted edit to undo.'},
  {id:'model',title:'Choose model',kind:'action',description:'Choose the model and reasoning effort',keywords:['provider','effort','reasoning'],
   unavailable:context=>context.busy?'Wait for the reply or stop it first.':null},
 ];
@@ -237,10 +244,10 @@ export function applySlashCommand(text:string,token:{start:number;end:number},co
  */
 export function expandSlashPrompts(text:string,commands:readonly SlashCommand[]):string{
  const prompts=new Map(commands.filter(command=>command.kind==='prompt'&&command.prompt).map(command=>[command.id,command.prompt!]));
- return text.replace(/(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)([ \t]*)/g,(whole,lead:string,id:string,space:string)=>{
+ return text.replace(/(?<!\S)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)([ \t]*)/g,(whole,id:string,space:string)=>{
   const prompt=prompts.get(id);
   if(!prompt)return whole;
   // A prompt that ends with a space (such as /web's "sources: ") takes the user's words directly.
-  return lead+prompt+(space&&!/\s$/.test(prompt)?' ':'');
+  return prompt+(space&&!/\s$/.test(prompt)?' ':'');
  });
 }

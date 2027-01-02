@@ -20,6 +20,7 @@
 
 import {PROVIDER_IDS,type ProviderId,type ProviderModel} from './provider';
 import {LIMIT_ERROR} from './exhaustion';
+import {providerOutageKind} from './route-cooldowns';
 import type {UsageSnapshot} from './usage';
 import {record} from './validation';
 
@@ -82,7 +83,7 @@ export function classifyOpencodeFailure(message:string):OpencodeFailure{
  if(/model[^.]{0,40}(unavailable|not (available|supported|found|enabled|allowed|included))|unsupported model|model_not_supported|not (included|available) (in|on|with) your (plan|subscription)|does not have access|no access to|not entitled|not found|unknown model|does not exist|permission denied|access denied|\b403\b|\b404\b|forbidden/i.test(message))
   return {scope:'model',kind:'unavailable',reason:'not available on your plan'};
  if(LIMIT_ERROR.test(message))return {scope:'pool',kind:'usage-limit',reason:'usage limit reached'};
- if(/\b401\b|unauthori[sz]ed|authentication|credential|sign in/i.test(message))return {scope:'account',kind:'auth',reason:'sign-in refused'};
+ if(/\b401\b|unauthori[sz]ed|authentication|credential|sign in|reconnect [\w .-]*console|logged out|(?:session|token) (?:has )?expired/i.test(message))return {scope:'account',kind:'auth',reason:'sign-in refused'};
  return {scope:'none',kind:'other',reason:''};
 }
 
@@ -116,6 +117,8 @@ export class OpencodeAvailability{
   const failure=classifyOpencodeFailure(message);
   const timed=resetsAt!==null&&resetsAt>now?resetsAt:now+OPENCODE_RETRY_AFTER_SECONDS;
   const block={reason:failure.reason,kind:failure.kind};
+  // A model that only refuses a reasoning setting stays usable without one (SessionModelAvailability.rejectsEffort).
+  if(failure.kind==='effort')return failure;
   if(failure.scope==='model')this.models.set(model.id,{...block,until:Number.POSITIVE_INFINITY});
   else if(failure.scope==='pool')this.pools.set(opencodePool(model),{...block,until:timed});
   else if(failure.scope==='account')this.accounts.set(opencodeSource(model),{...block,until:timed});
@@ -192,6 +195,9 @@ export class SessionModelAvailability{
 
  recordFailure(provider:ProviderId,model:string,message:string):{refused:boolean;reason:string}{
   const classified=classifyOpencodeFailure(message);
+  // This memory outlives a restart, so the refusal must name a model or a plan. A missing CLI, a proxy's
+  // "403 Forbidden" or a catalogue that lacks the model for now says nothing lasting about it.
+  if(classified.kind==='unavailable'&&(!/\bmodels?\b|model_|\bplan\b|subscription|entitled/i.test(message)||providerOutageKind(message)||/^The selected \w+ model is unavailable\b/.test(message)))return {refused:false,reason:''};
   if(classified.scope==='model'&&(classified.kind==='region'||classified.kind==='unavailable'||classified.kind==='effort')){
    if(!sanitizeModelUnavailability([{provider,model,kind:classified.kind}]).length)return {refused:false,reason:''};
    const key=SessionModelAvailability.key(provider,model);

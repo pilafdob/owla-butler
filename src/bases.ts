@@ -81,3 +81,15 @@ export function summarizeBase(data:BaseData):string{
  }
  return lines.join('\n');
 }
+
+/**
+ * The same base with nothing for Obsidian to load: only file names are drawn,
+ * in a table. Its formulas stay, so they are still checked and calculated.
+ */
+export function undrawnBase(text:string,parse:(text:string)=>unknown):string{
+ const data=parseBase(text,parse);
+ const views=(Array.isArray(data.views)?data.views:[]).map(view=>({type:'table',name:view?.name,...(view?.filters===undefined?{}:{filters:view.filters}),order:['file.name']}));
+ return JSON.stringify({...data,views});
+}
+/** Expressions that can read another note than the one in the row, so leaving out an excluded row would not be enough. */
+export const readsOtherNotes=(text:string)=>/\bfile\s*\(|asFile|backlinks|\\(?![n"])/i.test(text);

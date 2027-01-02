@@ -1,8 +1,9 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,chmodSync,readFileSync,existsSync,rmSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,chmodSync,readFileSync,existsSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {OpencodeBridge} from '../src/opencode';
+import {removeTempFolder} from './helpers/remove-temp';
 
 const FAKE_SERVER=`
 import {createServer} from 'node:http';
@@ -29,6 +30,7 @@ const server=createServer((req,res)=>{
   if(url==='/api/session'&&req.method==='POST'){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:{id:'ses_test',location:{directory:'/tmp'}}}));return;}
   if(url.startsWith('/api/session/')&&url.endsWith('/prompt')){
    res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:{id:'msg_1'}}));
+   const prompt=JSON.parse(body).text;
    let toolResult='';
    try{
     const response=await fetch(process.env.OWLA_TOOL_ENDPOINT+'/tool',{method:'POST',
@@ -43,7 +45,7 @@ const server=createServer((req,res)=>{
     const wrong=await fetch(process.env.OWLA_TOOL_ENDPOINT+'/tool',{method:'POST',
      headers:{'content-type':'application/json',authorization:'Bearer wrong'},
      body:JSON.stringify({tool:'read_note',args:{}})});
-    toolResult+=' | wrong token: '+wrong.status;
+    toolResult+=' | wrong token: '+wrong.status+' | prompt: '+prompt;
    }catch(error){toolResult='CALLBACK FAILED '+String(error);}
    setTimeout(()=>{
     send({type:'session.tool.input.started',data:{sessionID:'ses_test',assistantMessageID:'msg_2',id:'call_1',name:'owla_read_note'}});
@@ -86,6 +88,9 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   assert.equal(tools[0].name,'read_note');
   const skills=JSON.parse(readFileSync(join(workdir,'owla-skills.json'),'utf8'));
   assert.ok(skills.some((skill:{id:string})=>skill.id==='owla-formatting'));
+  const read=bridge.readUsage.bind(bridge);
+  let refresh!:()=>void;
+  bridge.readUsage=async timeout=>{await new Promise<void>(done=>{refresh=done;});return read(timeout);};
   const result=await bridge.run({
    executable,cwd:workdir,model:'opencode/free-model',effort:'low',instructions:'Read the note.',text:'Read Note.md',
    images:[],tools:[{type:'function',name:'read_note',description:'Read a note',inputSchema:{type:'object',properties:{path:{type:'string'}},required:['path']}}],
@@ -98,17 +103,23 @@ test('the OpenCode bridge starts a private server, runs a turn and calls back in
   // A valid token does not unlock tools that were not offered in this turn.
   assert.match(result.text,/forged: OWLA did not offer that tool/);
   assert.match(result.text,/wrong token: 401/);
+  // OpenCode has no system field on this endpoint: the instructions must lead the prompt.
+  assert.match(result.text,/prompt: OWLA INSTRUCTIONS [^\n]*\nRead the note\.\n\nRead Note\.md/);
   assert.equal(seen.length,1);
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,'read_note');
   assert.deepEqual(calls[0].args,{path:'Note.md'});
+  assert.equal(bridge.running,true);
+  refresh();
+  for(const until=Date.now()+5000;!bridge.usage&&Date.now()<until;)await new Promise(done=>setTimeout(done,20));
   assert.ok(bridge.usage);
   assert.equal(bridge.usage?.rateLimitsByLimitId?.['opencode-go-rolling']?.primary?.usedPercent,12);
-  assert.equal((bridge as unknown as {child: unknown}).child,null);
+  bridge.disconnect();
+  assert.equal(bridge.running,false);
  }finally{
   bridge.disconnect();
    await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true});
+  await removeTempFolder(root);
  }
 });
 
@@ -200,6 +211,28 @@ test('a model refused for its hosting region is explained once and dropped from 
  }finally{
   bridge.disconnect();
   await (bridge as unknown as {closing:Promise<void>}).closing;
-  rmSync(root,{recursive:true,force:true});
+  await removeTempFolder(root);
+ }
+});
+
+test('connect waits briefly while OpenCode 2.5 still answers with an empty model catalogue',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'owla-opencode-empty-'));
+ const workdir=join(root,'session');
+ mkdirSync(workdir,{recursive:true});
+ const serverFile=join(root,'fake-opencode.mjs');
+ // The first two catalogue reads are empty, as a freshly started OpenCode 2.5 server answers.
+ writeFileSync(serverFile,FAKE_SERVER.replace("if(url==='/api/model'){","if(url==='/api/model'&&(globalThis.reads=(globalThis.reads||0)+1)<3){res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({location:{directory:'/tmp'},data:[]}));return;}\n  if(url==='/api/model'){"));
+ const executable=join(root,process.platform==='win32'?'opencode.cmd':'opencode');
+ if(process.platform==='win32')writeFileSync(executable,'@echo off\r\n"'+process.execPath+'" "'+serverFile+'" %*\r\n');
+ else{writeFileSync(executable,'#!/bin/sh\nexec "'+process.execPath+'" "'+serverFile+'" "$@"\n',{mode:0o700});chmodSync(executable,0o700);}
+ const bridge=new OpencodeBridge();
+ try{
+  await bridge.connect(executable,workdir,false,[]);
+  assert.deepEqual(bridge.models.map(model=>model.id),['opencode/free-model']);
+ }finally{
+  bridge.disconnect();
+  await (bridge as unknown as {closing:Promise<void>}).closing;
+  // On Windows the fake server, started through a .cmd shim, can hold its session folder after cmd.exe exits.
+  await removeTempFolder(root);
  }
 });

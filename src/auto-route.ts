@@ -27,8 +27,10 @@ import type {RoutingMode} from './core';
 import type {ProviderId,ProviderModel} from './provider';
 import {PROVIDER_IDS,PROVIDER_NAMES} from './provider';
 import type {UsageSnapshot} from './usage';
-import {opencodeGoUsage,usageWindows} from './usage';
-import {currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
+import {claudeModelUsage,codexModelUsage,opencodeGoUsage,usageWindows} from './usage';
+import {highlightTask} from './highlight';
+import {predictDistilledTask} from './distilled-router';
+import {codexReplacement,currentModels,modelProfile,isFreeModel,TASK_KINDS,type TaskKind} from './model-profiles';
 import {
  askFoundationModels,
  DEFAULT_ROUTING_TOKEN_BUDGET,
@@ -58,7 +60,7 @@ export type ProviderOffer={
  preferred?:{model:string;effort:string};
 };
 
-export type AutoEntry={provider:ProviderId;model:ProviderModel;key:string};
+export type AutoEntry={provider:ProviderId;model:ProviderModel;key:string;upkeep?:boolean};
 /** `writes`: the request changes the vault (edits, new notes, moves), set by calibrateTask. */
 export type TaskClass={difficulty:number;kind:TaskKind;tools:boolean;effort:string;writes?:boolean};
 
@@ -301,6 +303,8 @@ export function decodeTaskClass(output:string,thorough=false):TaskClass{
  *  - Attachments and edit wording mean tools are needed, whatever was returned.
  */
 export function calibrateTask(task:TaskClass,prompt:string,context?:RoutingContext,options?:{trustTools?:boolean}):TaskClass{
+ const highlight=highlightTask(prompt,context);
+ if(highlight)return highlight;
  const cal=activeCalibration;
  const kind=correctKind(task,prompt,context);
  const difficulty=Math.min(kind===task.kind?task.difficulty:Math.max(task.difficulty,KIND_FLOOR[kind]),KIND_CEILING[kind]);
@@ -323,9 +327,11 @@ const WRITE_INTENT=/\b(add|append|insert|put|save|create|update|edit|change|repl
  * with umlauts, so a German edit was routed like a question. A German edit verb
  * counts when it names a note element or the request is about the active note.
  */
-const GERMAN_EDIT_VERB=/(?<!\p{L})(?:füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier)\p{L}*/iu;
+const GERMAN_EDIT_VERB=/(?<!\p{L})(?:markier(?:e|en)?(?!\p{L})|hervorheb(?:e|en)?(?!\p{L})|füg|hinzufüg|einfüg|ergänz|änder|ersetz|lösch|entfern|kombinier|zusammenführ|verschieb|korrigier|aktualisier|erstell|umbenenn|überarbeit|bearbeit|schreib|trag\p{L}* ein|verbesser|sortier|formatier|(?:um)?formulier|(?:um|ver)?wandl|mach\p{L}*\s+(?:bitte\s+)?aus(?!\p{L}))\p{L}*/iu;
 const GERMAN_EDIT_TARGET=/(?<!\p{L})(?:notiz|datei|ordner|liste|tabelle|abschnitt|überschrift|eintr[aä]g|zeile|absatz|vokabel|kapitel|seite|dokument)\p{L}*/iu;
 export function germanWriteIntent(prompt:string,activeNote=false):boolean{
+ // "Wie formuliert man …?" asks how, it does not ask OWLA to change the note.
+ if(/^\s*(?:wie|was|warum|wieso|weshalb|wann|wo|wer|welche\p{L}*)(?!\p{L})[^?]*\?\s*$/iu.test(prompt))return false;
  return GERMAN_EDIT_VERB.test(prompt)&&(activeNote||GERMAN_EDIT_TARGET.test(prompt));
 }
 
@@ -350,6 +356,8 @@ function correctKind(task:TaskClass,prompt:string,context?:RoutingContext):TaskK
  return task.kind;
 }
 
+const SHORT_EDIT_IMPERATIVE=/^(?:(?:please|bitte)\s+)?(?:(?:delete|remove|rewrite|format|fix|correct|bold|put|add|insert|replace|shorten|translate|lösch(?:e|en)?|entfern(?:e|en)?|formatier(?:e|en)?|korrigier(?:e|en)?|setz(?:e|en)?|ersetz(?:e|en)?|kürz(?:e|en)?|übersetz(?:e|en)?|umschreib(?:e|en)?|(?:ein|hinzu)füg(?:e|en)?)|(?:turn|make)(?![\p{L}\p{N}_])[\s\S]*(?<![\p{L}\p{N}_])into|mach(?:e|en)?\s+(?:bitte\s+)?aus|schreib(?:e|en)?(?![\p{L}\p{N}_])[\s\S]*(?<![\p{L}\p{N}_])um|füg(?:e|en)?(?![\p{L}\p{N}_])[\s\S]*(?<![\p{L}\p{N}_])(?:ein|hinzu))(?![\p{L}\p{N}_])/iu;
+
 /**
  * Local heuristic task classifier (B3, B4).
  * Returns a calibrated TaskClass for clear-cut requests so OWLA can skip an
@@ -357,6 +365,8 @@ function correctKind(task:TaskClass,prompt:string,context?:RoutingContext):TaskK
  * unavailable on Windows/Linux or fails), always returns a TaskClass.
  */
 export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFallback=false):TaskClass|null{
+ const highlight=highlightTask(prompt,context);
+ if(highlight)return highlight;
  const trimmed=prompt.trim();
  // KIND_SYNONYMS are lowercase patterns, shared with decoding Apple's kind word.
  const lower=trimmed.toLowerCase();
@@ -455,7 +465,8 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
 
  // 11. Short simple question without attachments or code
  const shortWordLimit=mode==='intelligence'?8:12;
- if(words>0&&words<shortWordLimit&&totalAttachments===0&&!hasCodeFence&&!hasEditWords){
+ const hasTargetNote=!!(context?.activeNote||(context?.selections??0)>0||notes>0||(context?.activeNoteChars??0)>0||context?.activeNoteOutline||context?.activeNotePreview);
+ if(words>0&&words<shortWordLimit&&totalAttachments===0&&!hasCodeFence&&!hasEditWords&&!(hasTargetNote&&(SHORT_EDIT_IMPERATIVE.test(trimmed)||germanWriteIntent(trimmed,!!context?.activeNote)))){
   const matchedKind=KIND_SYNONYMS.find(([pattern])=>pattern.test(lower))?.[1]??'lookup';
   if(matchedKind==='lookup'){
    return calibrateTask({difficulty:1,kind:'lookup',tools:/\b(note|vault)\b/i.test(trimmed),effort:'low'},prompt,context,{trustTools:true});
@@ -466,7 +477,7 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
 
  // Fallback classification when FM is unavailable (Windows/Linux or CLI error).
  const fallbackKind:TaskKind=KIND_SYNONYMS.find(([pattern])=>pattern.test(lower))?.[1]
-  ??(hasEditWords?'edit':nonImageAttachments>1?'synthesis':images>0?'vision':'lookup');
+  ??(hasEditWords||germanWriteIntent(trimmed,!!context?.activeNote)?'edit':nonImageAttachments>1?'synthesis':images>0?'vision':'lookup');
  const baseDiff=fallbackKind==='reasoning'||fallbackKind==='research'?4
   :fallbackKind==='synthesis'||fallbackKind==='coding'||fallbackKind==='writing'?3
   :fallbackKind==='edit'||fallbackKind==='vision'||fallbackKind==='organisation'||fallbackKind==='transcription'?2
@@ -478,6 +489,18 @@ export function heuristicTaskClass(prompt:string,context?:RoutingContext,allowFa
   tools:hasEditWords||nonImageAttachments>0||fallbackKind==='edit'||fallbackKind==='organisation',
   effort:fallbackEffort,
  },prompt,context,{trustTools:true});
+}
+
+/** Confidence above which the distilled router's task kind is used without Apple's model. */
+export const DISTILLED_MIN_CONFIDENCE=0.65;
+let distilledDisabledForTests=false;
+/** Tests that exercise Apple's model path switch the distilled router off. */
+export function setDistilledRouterDisabledForTests(disabled:boolean):void{distilledDisabledForTests=disabled;}
+
+/** Task class from the distilled local router, with tools and writes decided by calibrateTask. */
+export function distilledTaskClass(prompt:string,context?:RoutingContext):{task:TaskClass;confidence:number}{
+ const p=predictDistilledTask(prompt,context??{});
+ return {task:calibrateTask({difficulty:p.difficulty,kind:p.kind,tools:p.tools,effort:p.effort},prompt,context),confidence:p.confidence};
 }
 
 /**
@@ -517,8 +540,10 @@ export function nearestEffort(model:ProviderModel,effort:string):string{
  * all become `claudesonnet5`. Codex and Claude Code ids pass through the same rule.
  */
 export function canonicalModelKey(key:string):string{
- const raw=key.includes('/')?key.split('/').pop()!:key;
- const colon=raw.indexOf(':');const model=colon>0?raw.slice(colon+1):raw;
+ // A source stands before the first slash or colon. A colon in the name itself is a variant
+ // (`qwen/qwen3-coder:free`, `ollama/qwen3:8b`); only the price tier `:free` is not part of the model.
+ const colon=key.indexOf(':');
+ const model=(key.includes('/')?key.split('/').pop()!:colon>0?key.slice(colon+1):key).replace(/:free$/i,'');
  return model.toLowerCase().replace(/[^a-z0-9]/g,'');
 }
 
@@ -576,14 +601,18 @@ export function scoreEntries(
 
  const left=new Map(offers.map(offer=>[offer.provider,remainingUsage(offer.usage,now)]));
  const scored=entries.filter(entry=>routingModels([entry.model],false,context?.estimatedTokens).length>0).map(entry=>{
-  const profile=modelProfile(entry.provider,entry.model);
+  const profile=modelProfile(entry.provider,entry.model,entry.upkeep);
   // OpenCode's meters belong to the OpenCode Go plan. They weigh on Go's paid
   // models only: free models and other sources do not draw on that plan.
    const isGoPaid=entry.provider==='opencode'
     &&(entry.model.providerID??entry.key.split('/')[0])==='opencode-go'
     &&profile.cost>0;
    let usage:{remaining:number;window:string;resetsAt:number|null}|null=null;
-   if(entry.provider!=='opencode'){
+   if(entry.provider==='claude'){
+    usage=remainingUsage(claudeModelUsage(offers.find(item=>item.provider==='claude')?.usage??null,entry.key),now);
+   }else if(entry.provider==='codex'){
+    usage=remainingUsage(codexModelUsage(offers.find(item=>item.provider==='codex')?.usage??null,entry.key),now);
+   }else if(entry.provider!=='opencode'){
     usage=left.get(entry.provider)??null;
    }else if(isGoPaid){
     const offer=offers.find(item=>item.provider===entry.provider);
@@ -626,6 +655,9 @@ export function scoreEntries(
   // If intelligence mode raised the floor above every model, relax to task.difficulty before last-resort cap sort.
   :scored.some(item=>item.profile.capability>=task.difficulty&&!(item.usage&&item.usage.remaining<15))
   ?scored.filter(item=>item.profile.capability>=task.difficulty&&!(item.usage&&item.usage.remaining<15))
+  // Every capable plan is nearly used up: the fitting model still beats the dearest one.
+  :scored.some(item=>item.profile.capability>=task.difficulty)
+  ?scored.filter(item=>item.profile.capability>=task.difficulty)
   // Nothing qualifies: fall back to the most capable model offered.
   :[...scored].sort((a,b)=>b.profile.capability-a.profile.capability).slice(0,1);
  return pool.sort((a,b)=>a.score-b.score);
@@ -790,7 +822,9 @@ export function autoFallbackRoute(offers:ProviderOffer[],entries:AutoEntry[],ord
   const choices=entries.filter(entry=>entry.provider===provider);
   if(!offer||!choices.length)continue;
   const preferred=offer.preferred;
-  const own=preferred&&choices.find(entry=>entry.key===preferred.model);
+  // A retired Codex model maps to the current version of its family.
+  const replacement=preferred&&provider==='codex'?codexReplacement(choices.map(entry=>entry.model),preferred.model):undefined;
+  const own=preferred&&(choices.find(entry=>entry.key===preferred.model)??choices.find(entry=>entry.model===replacement));
   const chosen=own??choices.find(entry=>entry.model.isDefault)??choices[0];
   const effort=own&&own.model.supportedReasoningEfforts.some(option=>option.reasoningEffort===preferred.effort)?preferred.effort:chosen.model.defaultReasoningEffort;
   return {provider,model:chosen.key,effort,reason:'local selection unavailable'};
@@ -985,6 +1019,20 @@ export async function routeAcrossProviders(
  const thorough=context?.thorough===true;
  const mode=context?.routingMode;
 
+ // The distilled local router decides first when it is confident: on an
+ // independent EN/DE evaluation it chose the task kind correctly far more often
+ // than the regex fast path below. Its tool guess is not trusted (it says yes
+ // almost always), so calibrateTask keeps it only for vault-directed requests.
+ if(!thorough){
+  const distilled=distilledDisabledForTests?null:distilledTaskClass(prompt,context);
+  if(distilled&&distilled.confidence>=DISTILLED_MIN_CONFIDENCE){
+   const route=pickRoute(entries,offers,distilled.task,home,nowSec,context,mode,history);
+   const result={...route,task:distilled.task,classifier:'heuristic' as const};
+   rememberRoute(cacheKey,{result,createdAt:nowMs,usageSnapshot:currentUsage},nowMs);
+   return result;
+  }
+ }
+
  // Try fast local heuristic first when not in thorough mode (B3). Local
  // classification has no length limit, so a long but clear-cut request is
  // settled here instead of failing the on-device path below.
@@ -1000,7 +1048,9 @@ export async function routeAcrossProviders(
 
  // Meaningful fallback when FM CLI is unavailable (Windows/Linux or missing binary, B4).
  if(!hasFoundationModelsCLI()){
-  const fallbackTask=heuristicTaskClass(prompt,context,true)!;
+  // Without the on-device model, the distilled router beats the regex fallback
+  // even at low confidence, except in thorough mode, which keeps its old path.
+  const fallbackTask=thorough||distilledDisabledForTests?heuristicTaskClass(prompt,context,true)!:distilledTaskClass(prompt,context).task;
   const route=pickRoute(entries,offers,fallbackTask,home,nowSec,context,mode,history);
   const result={...route,task:fallbackTask,classifier:'heuristic' as const};
   rememberRoute(cacheKey,{result,createdAt:nowMs,usageSnapshot:currentUsage},nowMs);

@@ -40,8 +40,8 @@ const CLAUDE:Rule[]=[
 ];
 
 // Gemini through Google's Antigravity CLI. Tiers follow Antigravity's model
-// docs and launch posts (antigravity.google/docs/models, Nov 2026): Flash and
-// Hydrogen are the fast everyday models on every plan, Neon the balanced
+// docs and launch posts (antigravity.google/docs/models, Dec 2026): Flash,
+// Hydrogen and Helium are the fast everyday models on every plan, Neon the balanced
 // default for paid plans, Argon a frontier model for knowledge work, and
 // Carbon the deepest and most quota-hungry. All Gemini models share one weekly
 // and five-hour quota; Claude models offered through Antigravity draw on a
@@ -51,11 +51,26 @@ const GEMINI:Rule[]=[
  // Google positions Hydrogen for rapid everyday execution and Neon or Carbon for
  // deep reasoning, so Hydrogen is not sent proofs and research on price alone.
  {match:/hydrogen/i,profile:{cost:1,capability:3,strong:['lookup','edit','writing','transcription','vision'],weak:['reasoning','research']}},
+ // Helium (18 Dec 2026) is described as fast and high-efficiency, for focused execution,
+ // coding and subagent steps. OWLA rates it level with Hydrogen: Helium leads on coding
+ // and vault organisation, Hydrogen on writing, images and transcription.
+ {match:/helium/i,profile:{cost:1,capability:3,strong:['lookup','edit','coding','organisation'],weak:['reasoning','research']}},
  {match:/neon/i,profile:{cost:3,capability:4,strong:['coding','reasoning','synthesis','organisation','edit'],weak:[]}},
  {match:/argon/i,profile:{cost:3,capability:4,strong:['research','writing','synthesis','coding'],weak:[]}},
  {match:/carbon/i,profile:{cost:5,capability:5,strong:['reasoning','research','coding'],weak:[]}},
  {match:/\bpro\b/i,profile:{cost:2,capability:3,strong:['synthesis','writing'],weak:[]}},
 ];
+
+/**
+ * Claude Fable can bill paid usage credits: always on Pro and standard team
+ * seats, on Max once its share of the weekly limit is used, and `claude -p`
+ * does not ask first (code.claude.com/docs/en/model-config, Dec 2026). It is
+ * labelled in the model pickers and is never an automatic choice.
+ */
+export function mayUsePaidCredits(provider:ProviderId,key:string):boolean{
+ return provider==='claude'&&/fable/i.test(key);
+}
+export const PAID_CREDITS_NOTE='may use paid credits';
 
 /** Antigravity's Orchestrator pairs two models per turn and its effort cannot be set: never an automatic choice. */
 export function isGeminiOrchestrator(model:ProviderModel):boolean{
@@ -109,7 +124,7 @@ function priceTier(model:ProviderModel):number{
  return output>30?4:output>12?3:output>4?2:1;
 }
 
-function opencodeProfile(model:ProviderModel):ModelProfile{
+function opencodeProfile(model:ProviderModel,upkeep:boolean):ModelProfile{
  const text=model.id+' '+model.displayName;
  const light=/flash|lightning|small|mini|nano|lite/i.test(text);
  // OpenCode carries models from every provider connected in the terminal app,
@@ -119,12 +134,13 @@ function opencodeProfile(model:ProviderModel):ModelProfile{
  const nativeOpenai=/\bgpt\b|openai/i.test(text)?CODEX.find(rule=>rule.match.test(text))?.profile:undefined;
  const nativeClaude=/claude/i.test(text)?CLAUDE.find(rule=>rule.match.test(text))?.profile:undefined;
  const native=nativeClaude??nativeOpenai;
+ // Only the explicit upkeep presets opt into these families. General Auto keeps its conservative proxy ratings.
  if(native){
   const strong=new Set<TaskKind>(native.strong);
   if(model.inputModalities?.includes('image'))strong.add('vision');
   if((model.context??0)>=1_000_000)strong.add('synthesis');
   if(light)strong.add('lookup');
-  return {cost:priceTier(model),capability:native.capability,strong:[...strong],weak:[...native.weak,'edit','organisation']};
+  return {cost:priceTier(model),capability:native.capability,strong:[...strong],weak:upkeep&&!light&&native.capability>=4?[...native.weak]:[...native.weak,'edit','organisation']};
  }
  const family=OPEN_FAMILIES.find(([pattern])=>pattern.test(text))?.[1];
  const strong=new Set<TaskKind>(family??[]);
@@ -138,17 +154,43 @@ function opencodeProfile(model:ProviderModel):ModelProfile{
   cost:priceTier(model),
   capability:family&&!light?3:inferredCapability(model,light),
   strong:[...strong],
-  // Tool-driven work through OWLA is unproven on these models.
-  weak:[...(light?['reasoning','synthesis','research'] as TaskKind[]:[]),'edit','organisation'],
+  // Keep light variants and unproven families out of tool-driven upkeep.
+  weak:upkeep&&!light&&/kimi/i.test(text)?[]:[...(light?['reasoning','synthesis','research'] as TaskKind[]:[]),'edit','organisation'],
  };
 }
 
-export function modelProfile(provider:ProviderId,model:ProviderModel):ModelProfile{
- if(provider==='opencode'||provider==='hermes')return opencodeProfile(model);
+export function modelProfile(provider:ProviderId,model:ProviderModel,upkeep=false):ModelProfile{
+ if(provider==='opencode'||provider==='hermes')return opencodeProfile(model,upkeep);
  const text=model.id+' '+model.displayName;
  const rules=provider==='claude'||(provider==='gemini'&&/claude/i.test(text))?CLAUDE:provider==='gemini'?GEMINI:CODEX;
  return rules.find(rule=>rule.match.test(text))?.profile
   ??{cost:3,capability:3,strong:[],weak:[]};
+}
+
+/**
+ * The model that replaces a saved Codex model the live catalogue no longer
+ * lists: the newest listed version of the same family, if it is newer than
+ * the saved one. OpenAI retires older versions (gpt-5.6-sol, gpt-5.6-terra)
+ * and points their threads at the current version of that family, so a saved
+ * choice keeps its tier instead of falling back to the catalogue default,
+ * which is the most costly model. Undefined when the saved model is still
+ * listed, belongs to no known family, or nothing newer of its family exists.
+ */
+export function codexReplacement(models:ProviderModel[],saved:string):ProviderModel|undefined{
+ if(!saved||models.some(model=>(model.model||model.id)===saved))return undefined;
+ const version=(text:string)=>{const match=/gpt-(\d+(?:\.\d+)?)/i.exec(text);return match?Number(match[1]):NaN;};
+ const family=CODEX.findIndex(rule=>rule.match.test(saved));
+ const savedVersion=version(saved);
+ if(family<0||!Number.isFinite(savedVersion))return undefined;
+ let best:ProviderModel|undefined;
+ let bestVersion=savedVersion;
+ for(const model of models){
+  const key=model.model||model.id;
+  const v=version(key);
+  if(CODEX.findIndex(rule=>rule.match.test(key+' '+model.displayName))!==family||!(v>bestVersion))continue;
+  best=model;bestVersion=v;
+ }
+ return best;
 }
 
 /**
@@ -172,8 +214,9 @@ export function currentModels(provider:ProviderId,models:ProviderModel[],limit=p
   result=result.filter(model=>{const f=family(model),v=version(model);return f<0||!Number.isFinite(v)||v>=(newest.get(f)??v);});
  }else if(provider==='claude'){
   // Aliases such as "opus" always point at the newest model of the family.
-  const aliases=eligible.filter(model=>!model.id.startsWith('claude-'));
-  if(aliases.length)result=aliases;
+  const included=eligible.filter(model=>!mayUsePaidCredits(provider,model.id));
+  const aliases=included.filter(model=>!model.id.startsWith('claude-'));
+  result=aliases.length?aliases:included;
  }else if(provider==='gemini'){
   result=eligible.filter(model=>!isGeminiOrchestrator(model));
  }else{
@@ -182,8 +225,9 @@ export function currentModels(provider:ProviderId,models:ProviderModel[],limit=p
    for(const model of list){
     // Hermes ids carry a `provider:` prefix (`nous:anthropic/claude-sonnet-5`);
     // strip it so both namespaced and bare forms of one model dedupe together.
-    const colon=model.id.indexOf(':');
-    const raw=colon>0?model.id.slice(colon+1):model.id;
+    // A colon after a slash belongs to the name (`openrouter/qwen/qwen3-coder:free`).
+    const prefix=/^[^/:]+:/.exec(model.id)?.[0]??'';
+    const raw=model.id.slice(prefix.length);
     const key=raw.split('/').slice(1).join('/')||raw;
     const current=seen.get(key);
     if(!current){seen.set(key,model);continue;}
