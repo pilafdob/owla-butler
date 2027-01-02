@@ -8,6 +8,21 @@ The 1.0.0 release and initial listing instructions below are historical. The com
 
 The 1.0.0 review’s filesystem/process/vault enumeration/clipboard notices reflect the features documented in the README. The patch removes shell-based discovery and uses the review’s source checks as a lint gate. These checks do not substitute for a new automated review of the published patch.
 
+## 5.0.0 — release status
+
+The owner approved the release on 2027-01-02. `5.0.0-RC` is merged into `main`
+with a merge commit, which gets the plain `5.0.0` tag, then the tag workflow,
+the asset hash comparison against a local build and `gh attestation verify`.
+
+Verified: the local macOS and Windows suites and the live checks on macOS,
+Windows and Linux with the same three files (`TESTING.md`,
+`live-tests/5.0.0.json`). The owner's Community scan of `5.0.0-RC` at `dbc64af`
+reported two warnings (`src/hidden-text.ts`, `styles.css`), one recommendation
+(`src/main.ts`) and no vulnerable dependencies; they are left for 5.0.1,
+because a code change would void the live checks. After that scan only the
+site, the release notes and this file changed. Not run live: OpenCode and
+Hermes turns with a real account.
+
 ## 4.0.0 — release status
 
 4.0.0 adds Gemini through the Antigravity CLI and applies the provider terms
