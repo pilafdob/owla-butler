@@ -4,6 +4,54 @@
 
 `npm run lab test` runs OWLA in a real Obsidian with stand-in providers, a fresh vault per test and a normal user. [tools/lab/README.md](tools/lab/README.md) lists the commands. It shows OWLA's own behaviour on Linux only. It says nothing about macOS, Windows, a real provider or a real sign-in, so it replaces none of the release checks below.
 
+## 5.0.0 — Windows release check (2027-01-02, Windows 11)
+
+- **Files:** 5.0.0-RC at `694c285` plus the edit card fix of PR #124 and the Claude Code quit fix of PR #125, built on Windows from a checkout with LF line endings. SHA-256: `main.js` `e0dee329…65e08fcf`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. A build in Ubuntu 24.04 gives the same bytes. All checks below were repeated in a fresh vault with these files; two earlier rounds, before each of the fixes, had the same results; Claude Code was only tested in this last one. A checkout with `core.autocrlf=true` builds different bytes; do not use one for the record. The build has no Updates tab ("Developer updates" is not in `main.js`).
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm test` **1,733 tests / 1,703 pass / 0 fail / 30 skipped / 0 todo**, run as three shards. `check`, `lint`, `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass. `scripts/package.mjs` wrote the optional ZIP (53 files) before the last fix; it was not repeated.
+- **Live setup:** Obsidian 1.15.1 (installer 1.12.7) in an isolated profile with one disposable vault of invented notes, driven over the DevTools protocol. One try per check unless stated. No console errors in any run.
+- **Update from 4.0.0** (the public release files): every saved setting, an edit still waiting for review and a 4.0.0 saved chat were kept. The waiting edit was accepted and undone in 5.0.0, and the saved chat reopened and continued. **Undo of an edit that was already accepted in 4.0.0 is not offered in 5.0.0** ("No accepted edit to undo"). 4.0.0 kept Undo only in memory, so it did not survive a reload there either. The maintainer decided on 2027-01-02 that this counts as a pass.
+- **Codex** (codex-cli 0.171.0 through the npm `codex.cmd`, `gpt-6.3-astra`, low), **Gemini** (Antigravity 1.6.7, `gemini-helium`, high) and **Claude Code** (2.1.332, native `claude.exe`, `sonnet`, low): connect, a vault tool turn, Stop during a reply, the next answer, disconnect, reconnect and another answer all work.
+- **Edits** (Codex): Accept and Undo on a closed CRLF note keep the CRLF line endings byte for byte; Decline too. With the note open, Obsidian's editor saves it with LF, as for any edit. Accept and Undo work on a note with an empty first line. Undo works after a full restart of Obsidian.
+- **Note changed or renamed while an edit waits:** the text typed meanwhile was kept and OWLA said why the edit was not applied. After a rename the edit went to the renamed note.
+- **Excluded folder:** reading `Private/Secret.md` was denied and a search did not find it.
+- **Canvas** (Plugin Interconnectivity on): Accept and Undo changed only the requested card, also on a board that links to an excluded note. With the setting off, as by default, the assistant has no Canvas tools and changed nothing.
+- **PDF:** a 12-page PDF was read with page links; after the file changed on disk the new text was read; a password-protected PDF was refused with the reason; Stop during a PDF turn, then a new message, works.
+- **Web search** with a source link works. **Automatic** stays off on Windows when the setting is forced on.
+- **Restart:** all saved chats were there after Obsidian was restarted, and the welcome dialog did not open again.
+- **Layout:** no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark, with a table and a waiting edit on screen.
+- **Shutdown:** turning the plugin off and quitting Obsidian during a reply each left no provider process, once with Claude Code replying and once with Codex replying and Gemini connected.
+- **Not verified:** the npm shim of Claude Code (`claude.cmd`) in Obsidian; edits with Gemini or Claude Code on Windows; OpenCode 2.2.7 connects, but its server reported the free usage limit, so no turn ran (`opencode run` in a terminal still answered); Hermes is not installed; Obsidian 1.16.
+
+## 5.0.0 — Linux release check (2027-01-02, Ubuntu 24.04 in WSL 2)
+
+- **Files:** the same three files as in the Windows check; the build in Ubuntu gives identical bytes (`main.js` `e0dee329…65e08fcf`).
+- **System:** Ubuntu 24.04.5 in WSL 2 on the maintainer's Windows PC, x64, normal user, X11 (Xvfb). This is a real Linux Obsidian 1.16.2, but not a Linux desktop.
+- **Tests** (Node 22.24.0, not root): `npm test` **1,776 tests / 1,764 pass / 0 fail / 12 skipped / 0 todo**, run as three shards.
+- **Live, real Claude Code** 2.1.358 in disposable vaults of invented notes, no console errors. `lab live --provider claude` passed: connect, an answer, a tool turn with edit, Accept and Undo, Stop and the next answer, reload and reconnect, quit during a reply.
+- **Update from 4.0.0** (the public release files): no saved setting changed, the waiting edit was accepted and undone in 5.0.0, and the saved chat reopened. Undo of an edit already accepted in 4.0.0 was not tried here; the Windows check explains why it is not offered.
+- **Edits:** Accept and Undo on a closed CRLF note and on a note with an empty first line restore every byte; Decline too. Undo and the saved chats survive a full restart of Obsidian.
+- **Note changed or renamed while an edit waits:** the text typed meanwhile was kept; after a rename the edit went to the renamed note.
+- **Excluded folder:** reading `Private/Secret.md` was refused and a search did not find it.
+- **Layout:** no problem found at 240, 280, 360 and 600 px, light and dark, with a real edit on screen.
+- **Shutdown:** turning the plugin off or quitting Obsidian during a reply leaves no `claude` process. Before PR #125, Claude Code went on for 15.7 s after Obsidian had closed and finished its reply; now both end within a second (measured twice).
+- **Stand-ins in Obsidian** (`lab test`): 24 of 25 passed. In the other one OpenCode's stand-in did not start in time; it did not happen again in more than 90 further starts with these files. In repeats under load, "a force quit of Obsidian ends the provider: opencode" found the server still running after the 7 s the test allows in 6 of 30 runs, and equally often without PR #125. In 16 measured force quits the server always ended within 5 s, so the cause is not known.
+- **Not verified:** Codex, Gemini, OpenCode and Hermes with a real account on Linux, PDF, Canvas and web search in this run, a Linux desktop session, Wayland, ARM, Flatpak, Snap and AppImage.
+
+## 5.0.0 — macOS release check (2027-01-02, macOS 27.4)
+
+- **Files:** the same three files as in the Windows and Linux checks, built on this Mac from 5.0.0-RC at `06fa237`: `main.js` `e0dee329…65e08fcf`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. The build has no Updates tab.
+- **Gates** (macOS 27.4, Apple silicon, Node 24.15.0, normal user): `npm test` **1,776 tests / 1,767 pass / 0 fail / 9 skipped / 0 todo**: seven Windows-only, one Linux-only, one that needs a Mac without `/usr/bin/fm`. `npm ci`, `check`, `lint` (0 errors, 4 warnings), `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass.
+- **Live setup:** a separate background-only copy of Obsidian 1.16.2 with its own app ID and profile, re-signed and patched only to stay in the background, and disposable vaults of invented notes, driven over the DevTools protocol. It never came to the front. One try per check unless stated. No console errors.
+- **Update from 4.0.0** (the public release files, real Codex): the settings that were changed, a saved chat and a waiting edit were kept. The waiting edit was accepted in 5.0.0 and undone with the Undo command; after the update the chat shows no Undo button for it. The saved chat reopened and continued. An edit already accepted in 4.0.0 cannot be undone ("No accepted edit to undo"); by the maintainer's decision this counts as a pass, as on Windows.
+- **Codex** (codex-cli 0.180.0, `gpt-6-luna`, low), **Gemini** (Antigravity 1.6.7, `gemini-4-hydrogen`, low) and **Claude Code** (2.1.358, `sonnet`, low): connect, a vault tool turn with Accept and Undo, Stop during a reply, the next answer, turning OWLA off and on, reconnect and another answer all work. A first Codex run did not count for Stop and shutdown, because the reply ended before the test acted; it was repeated with a longer reply.
+- **Edits** (Codex): Accept and Undo on a closed CRLF note and on a note with an empty first line restore every byte; Decline leaves a CRLF note as it was. An open CRLF note is saved with LF by Obsidian's editor, and its text is restored.
+- **Note changed or renamed while an edit waits:** text added elsewhere was kept and the edit applied. When the same passage had changed, the card said "Out of date", Accept wrote nothing and OWLA said so. After a rename the edit went to the renamed note.
+- **Excluded folder:** Codex, Gemini and Claude Code were refused `Private/Secret.md`, and a search by Codex did not find its text.
+- **Restart:** the saved chat was listed and reopened, Undo of an accepted edit worked after the restart, and no dialog opened.
+- **Layout:** with a table and a waiting edit on screen, no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark. At 240 px the table scrolls sideways inside its own box, as intended for wide tables.
+- **Shutdown:** turning OWLA off and quitting Obsidian, each during a reply, left no process of Codex, Gemini or Claude Code. The `claude` process had ended 0.8 s after turning OWLA off and 1.3 s after starting to quit Obsidian.
+- **Not verified:** the update, changed-note, restart and layout checks with Gemini or Claude Code, OpenCode and Hermes, Siri AI, PDF, Canvas, web search, attachments, VoiceOver, an Intel Mac.
+
 ## 5.0 RC — Linux, simulated providers in Obsidian (2026-12-25, Ubuntu 24.04 cloud container, Obsidian 1.16.2)
 
 - **What answered:** the stand-ins in `tools/simulator`, not real assistants. This shows OWLA's side of each connection and nothing about real answers, sign-in or account limits.

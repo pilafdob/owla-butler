@@ -1,0 +1,77 @@
+{
+  "version": "5.0.0",
+  "files": {
+    "main.js": "e0dee329f6523282a50089ec381940b3450839eada3714c4c228638a65e08fcf",
+    "manifest.json": "ae4565a2558fe5db6a69cf653a5b3edd527b1e6d66adbdb5deae73b9824977f7",
+    "styles.css": "306dd5744556ccd1bee77f65a78d1480fe227315115ffc36ce45cb7c226c93ea"
+  },
+  "platforms": {
+    "macos": {
+      "date": "2027-01-02",
+      "system": "macOS 27.4, Apple silicon (Mac14,2)",
+      "obsidian": "1.16.2",
+      "tester": "Claude Code, on the maintainer’s Mac",
+      "providers": [
+        "Codex",
+        "Gemini (Antigravity)",
+        "Claude Code"
+      ],
+      "evidence": "5.0.0 — macOS release check (2027-01-02, macOS 27.4)",
+      "checks": {
+        "install": "pass",
+        "update": "pass",
+        "provider": "pass",
+        "edits": "pass",
+        "changedNote": "pass",
+        "excluded": "pass",
+        "restart": "pass",
+        "layout": "pass",
+        "shutdown": "pass"
+      }
+    },
+    "windows": {
+      "date": "2027-01-02",
+      "system": "Windows 11 Pro 10.0.26300, x64",
+      "obsidian": "1.15.1",
+      "tester": "Claude Code, on the maintainer’s PC",
+      "providers": [
+        "Codex",
+        "Gemini (Antigravity)",
+        "Claude Code"
+      ],
+      "evidence": "5.0.0 — Windows release check (2027-01-02, Windows 11)",
+      "checks": {
+        "install": "pass",
+        "update": "pass",
+        "provider": "pass",
+        "edits": "pass",
+        "changedNote": "pass",
+        "excluded": "pass",
+        "restart": "pass",
+        "layout": "pass",
+        "shutdown": "pass"
+      }
+    },
+    "linux": {
+      "date": "2027-01-02",
+      "system": "Ubuntu 24.04.5 in WSL 2, x64",
+      "obsidian": "1.16.2",
+      "tester": "Claude Code, on the maintainer’s PC",
+      "providers": [
+        "Claude Code"
+      ],
+      "evidence": "5.0.0 — Linux release check (2027-01-02, Ubuntu 24.04 in WSL 2)",
+      "checks": {
+        "install": "pass",
+        "update": "pass",
+        "provider": "pass",
+        "edits": "pass",
+        "changedNote": "pass",
+        "excluded": "pass",
+        "restart": "pass",
+        "layout": "pass",
+        "shutdown": "pass"
+      }
+    }
+  }
+}

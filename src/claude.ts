@@ -31,7 +31,7 @@ import {UsageSnapshot,decodeClaudeRateLimit,decodeClaudeUsage,updateUsage} from 
 import {list,record,untrustedToolText} from './validation';
 import {RecordSplitter} from './stream';
 import {countingTurn,LiveSessions,liveSessionKey,promptChars,runWithReplayFallback} from './live-session';
-import {afterOutput,defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree} from './cli';
+import {afterOutput,defaultCliDirectories,envPath,findCliExecutable,isCliExecutable,runCli,sandboxHint,sanitizedEnv,spawnCli,terminateProcessTree,trackServer} from './cli';
 
 export const CLAUDE_MCP_SERVER='owla';
 export const CLAUDE_TOOL_PREFIX='mcp__'+CLAUDE_MCP_SERVER+'__';
@@ -431,6 +431,8 @@ export class ClaudeBridge implements ProviderBridge{
    lines=new RecordSplitter('\n',MAX_CLAUDE_LINE);
    this.track(child);
   }
+  // Claude Code would write the rest of this reply after Obsidian quit.
+  const replied=trackServer(child);
   const counted=countingTurn(options,(kept?.chars??0)+promptChars(options.text,options.images));options=counted.options;
   let resting=false;
   const sources=new Map<string,string>();
@@ -584,7 +586,7 @@ export class ClaudeBridge implements ProviderBridge{
    // Only a turn that completed is continued; a stopped or failed one is replayed.
    if(!options.chat||generation!==this.generation||child.exitCode!==null||child.signalCode!==null||child.stdin.destroyed)return result;
    const session=this.keepSession({child,lines},sessionKey,counted.chars());
-   resting=true; // keepSession owns the process now, also when it refused to keep it.
+   resting=true;replied(); // A waiting process ends with its stdin. keepSession owns the process now, also when it refused to keep it.
    return session?{...result,session}:result;
   }finally{
    if(!resting){this.untrack(child);this.release(child);}

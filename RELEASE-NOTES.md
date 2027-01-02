@@ -28,6 +28,7 @@ The complete, measured record of this release is in the 5.0.0 entry of CHANGELOG
 - **Highlighting** now asks the assistant to mark key words where they already appear, even in a table.
 - **Chat fixes** keep your next draft separate, restore attachments when you stop a Retry or edit, check replayed text against the model’s context limit and let you stop at once while a provider connects or prepares its reply.
 - **Undo after a restart:** accepted edits keep their **Undo** button when you reopen the chat later, and `/undo` offers the newest one. OWLA asks first if the note changed since.
+- **Updating from 4.0.0:** edits you accepted in 4.0.0 can't be undone after the update. If an edit was still waiting, use `/undo` after you accept it, because its Undo button doesn't appear in the chat.
 - **Undo for moves:** accepted note and folder moves have an **Undo move** button, and `/undo` covers them.
 - **Chat titles** from Smart Assist are kept only when they match what the chat is about; otherwise the chat keeps its first message as its title.
 - **Linux:** OWLA now supports desktop Obsidian on Linux. Siri AI and the features that use Apple's on-device model still need a Mac.
