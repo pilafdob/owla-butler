@@ -795,13 +795,13 @@ html:not([data-walk]) .walk-step p { color: var(--muted); }
 .native dd { margin: 0; color: var(--muted); }
 
 /* ---------- Version history ----------
-   A day ruler from 4 November to 14 December: one dot per stable release, stacked on busy days.
+   A day ruler from 4 November to 3 January: one dot per stable release, stacked on busy days.
    It stays pinned while the chapters scroll and lights up the chapter being read. */
 .ruler { position: sticky; top: var(--topbar-h); z-index: 4; margin: 0 -16px 8px; padding: 12px 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
 @media (min-width: 720px) { .ruler { margin: 0 -32px 8px; padding: 14px 32px 12px; } }
 .ruler-now { font-size: .95rem; margin-bottom: 8px; min-height: 1.5em; }
 .ruler-now span { color: var(--muted); }
-.ruler-days { display: grid; grid-template-columns: repeat(41, minmax(0, 1fr)); align-items: end; height: 64px; border-bottom: 1px solid var(--line-strong); }
+.ruler-days { display: grid; grid-template-columns: repeat(61, minmax(0, 1fr)); align-items: end; height: 64px; border-bottom: 1px solid var(--line-strong); }
 .day { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; padding-bottom: 3px; height: 100%; cursor: pointer; border: 0; background: none; padding-inline: 0; }
 .day i { display: block; width: min(8px, 80%); aspect-ratio: 1; border-radius: 50%; background: var(--line-strong); }
 .day.is-era i { background: var(--accent); }
