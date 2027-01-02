@@ -3,7 +3,7 @@
   "files": {
     "main.js": "f18dd26da986c0d5714d20785c182b4cdc39f2cb1cee3f5dcd5e45bfd913e0e5",
     "manifest.json": "ae4565a2558fe5db6a69cf653a5b3edd527b1e6d66adbdb5deae73b9824977f7",
-    "styles.css": "438aa91482f2a568e44b1b1a56cd25e99142dc41c9963a72f5c22063014ac78c"
+    "styles.css": "306dd5744556ccd1bee77f65a78d1480fe227315115ffc36ce45cb7c226c93ea"
   },
   "platforms": {
     "macos": {
@@ -34,7 +34,7 @@
         "Codex",
         "Gemini (Antigravity)"
       ],
-      "evidence": "5.0.0 — Windows release check at `694c285` (2027-01-02, Windows 11)",
+      "evidence": "5.0.0 — Windows release check (2027-01-02, Windows 11)",
       "checks": {
         "install": "pass",
         "update": "pass",
