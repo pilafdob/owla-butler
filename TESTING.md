@@ -6,11 +6,11 @@
 
 ## 5.0.0 — Windows release check (2027-01-02, Windows 11)
 
-- **Files:** 5.0.0-RC at `694c285` plus the edit card fix of PR #124, built on Windows from a checkout with LF line endings. SHA-256: `main.js` `f18dd26d…913e0e5`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. A build in Ubuntu 24.04 gives the same bytes. All checks below were first done without the fix (`styles.css` `438aa914…`), then repeated in a fresh vault with these files. A checkout with `core.autocrlf=true` builds different bytes; do not use one for the record. The build has no Updates tab ("Developer updates" is not in `main.js`).
-- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm test` **1,731 tests / 1,701 pass / 0 fail / 30 skipped / 0 todo**, run as three shards. `check`, `lint`, `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass. `scripts/package.mjs` wrote the optional ZIP (53 files).
+- **Files:** 5.0.0-RC at `694c285` plus the edit card fix of PR #124 and the Claude Code quit fix of PR #125, built on Windows from a checkout with LF line endings. SHA-256: `main.js` `e0dee329…65e08fcf`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `306dd574…c93ea`. A build in Ubuntu 24.04 gives the same bytes. All checks below were repeated in a fresh vault with these files; two earlier rounds, before each of the fixes, had the same results; Claude Code was only tested in this last one. A checkout with `core.autocrlf=true` builds different bytes; do not use one for the record. The build has no Updates tab ("Developer updates" is not in `main.js`).
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm test` **1,733 tests / 1,703 pass / 0 fail / 30 skipped / 0 todo**, run as three shards. `check`, `lint`, `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass. `scripts/package.mjs` wrote the optional ZIP (53 files) before the last fix; it was not repeated.
 - **Live setup:** Obsidian 1.15.1 (installer 1.12.7) in an isolated profile with one disposable vault of invented notes, driven over the DevTools protocol. One try per check unless stated. No console errors in any run.
 - **Update from 4.0.0** (the public release files): every saved setting, an edit still waiting for review and a 4.0.0 saved chat were kept. The waiting edit was accepted and undone in 5.0.0, and the saved chat reopened and continued. **Undo of an edit that was already accepted in 4.0.0 is not offered in 5.0.0** ("No accepted edit to undo"). 4.0.0 kept Undo only in memory, so it did not survive a reload there either. The maintainer decided on 2027-01-02 that this counts as a pass.
-- **Codex** (codex-cli 0.171.0 through the npm `codex.cmd`, `gpt-6.3-astra`, low) and **Gemini** (Antigravity 1.6.7, `gemini-helium`, high): connect, a vault tool turn, Stop during a reply, the next answer, disconnect, reconnect and another answer all work.
+- **Codex** (codex-cli 0.171.0 through the npm `codex.cmd`, `gpt-6.3-astra`, low), **Gemini** (Antigravity 1.6.7, `gemini-helium`, high) and **Claude Code** (2.1.332, native `claude.exe`, `sonnet`, low): connect, a vault tool turn, Stop during a reply, the next answer, disconnect, reconnect and another answer all work.
 - **Edits** (Codex): Accept and Undo on a closed CRLF note keep the CRLF line endings byte for byte; Decline too. With the note open, Obsidian's editor saves it with LF, as for any edit. Accept and Undo work on a note with an empty first line. Undo works after a full restart of Obsidian.
 - **Note changed or renamed while an edit waits:** the text typed meanwhile was kept and OWLA said why the edit was not applied. After a rename the edit went to the renamed note.
 - **Excluded folder:** reading `Private/Secret.md` was denied and a search did not find it.
@@ -19,8 +19,23 @@
 - **Web search** with a source link works. **Automatic** stays off on Windows when the setting is forced on.
 - **Restart:** all saved chats were there after Obsidian was restarted, and the welcome dialog did not open again.
 - **Layout:** no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark, with a table and a waiting edit on screen.
-- **Shutdown:** during a running reply, with Codex and Gemini connected, turning the plugin off and quitting Obsidian each left no provider process.
-- **Not verified:** Claude Code, which is signed out on this PC, so no turn ran, and its npm shim; OpenCode 2.2.7 connects, but its server reported the free usage limit, so no turn ran (`opencode run` in a terminal still answered); Hermes is not installed; Obsidian 1.16.
+- **Shutdown:** turning the plugin off and quitting Obsidian during a reply each left no provider process, once with Claude Code replying and once with Codex replying and Gemini connected.
+- **Not verified:** the npm shim of Claude Code (`claude.cmd`) in Obsidian; edits with Gemini or Claude Code on Windows; OpenCode 2.2.7 connects, but its server reported the free usage limit, so no turn ran (`opencode run` in a terminal still answered); Hermes is not installed; Obsidian 1.16.
+
+## 5.0.0 — Linux release check (2027-01-02, Ubuntu 24.04 in WSL 2)
+
+- **Files:** the same three files as in the Windows check; the build in Ubuntu gives identical bytes (`main.js` `e0dee329…65e08fcf`).
+- **System:** Ubuntu 24.04.5 in WSL 2 on the maintainer's Windows PC, x64, normal user, X11 (Xvfb). This is a real Linux Obsidian 1.16.2, but not a Linux desktop.
+- **Tests** (Node 22.24.0, not root): `npm test` **1,776 tests / 1,764 pass / 0 fail / 12 skipped / 0 todo**, run as three shards.
+- **Live, real Claude Code** 2.1.358 in disposable vaults of invented notes, no console errors. `lab live --provider claude` passed: connect, an answer, a tool turn with edit, Accept and Undo, Stop and the next answer, reload and reconnect, quit during a reply.
+- **Update from 4.0.0** (the public release files): no saved setting changed, the waiting edit was accepted and undone in 5.0.0, and the saved chat reopened. Undo of an edit already accepted in 4.0.0 was not tried here; the Windows check explains why it is not offered.
+- **Edits:** Accept and Undo on a closed CRLF note and on a note with an empty first line restore every byte; Decline too. Undo and the saved chats survive a full restart of Obsidian.
+- **Note changed or renamed while an edit waits:** the text typed meanwhile was kept; after a rename the edit went to the renamed note.
+- **Excluded folder:** reading `Private/Secret.md` was refused and a search did not find it.
+- **Layout:** no problem found at 240, 280, 360 and 600 px, light and dark, with a real edit on screen.
+- **Shutdown:** turning the plugin off or quitting Obsidian during a reply leaves no `claude` process. Before PR #125, Claude Code went on for 15.7 s after Obsidian had closed and finished its reply; now both end within a second (measured twice).
+- **Stand-ins in Obsidian** (`lab test`): 24 of 25 passed. In the other one OpenCode's stand-in did not start in time; it did not happen again in more than 90 further starts with these files. In repeats under load, "a force quit of Obsidian ends the provider: opencode" found the server still running after the 7 s the test allows in 6 of 30 runs, and equally often without PR #125. In 16 measured force quits the server always ended within 5 s, so the cause is not known.
+- **Not verified:** Codex, Gemini, OpenCode and Hermes with a real account on Linux, PDF, Canvas and web search in this run, a Linux desktop session, Wayland, ARM, Flatpak, Snap and AppImage.
 
 ## 5.0 RC — Linux, simulated providers in Obsidian (2026-12-25, Ubuntu 24.04 cloud container, Obsidian 1.16.2)
 

@@ -1,7 +1,7 @@
 {
   "version": "5.0.0",
   "files": {
-    "main.js": "f18dd26da986c0d5714d20785c182b4cdc39f2cb1cee3f5dcd5e45bfd913e0e5",
+    "main.js": "e0dee329f6523282a50089ec381940b3450839eada3714c4c228638a65e08fcf",
     "manifest.json": "ae4565a2558fe5db6a69cf653a5b3edd527b1e6d66adbdb5deae73b9824977f7",
     "styles.css": "306dd5744556ccd1bee77f65a78d1480fe227315115ffc36ce45cb7c226c93ea"
   },
@@ -32,7 +32,8 @@
       "tester": "Claude Code, on the maintainer’s PC",
       "providers": [
         "Codex",
-        "Gemini (Antigravity)"
+        "Gemini (Antigravity)",
+        "Claude Code"
       ],
       "evidence": "5.0.0 — Windows release check (2027-01-02, Windows 11)",
       "checks": {
@@ -48,22 +49,24 @@
       }
     },
     "linux": {
-      "date": "",
-      "system": "",
-      "obsidian": "",
-      "tester": "",
-      "providers": [],
-      "evidence": "",
+      "date": "2027-01-02",
+      "system": "Ubuntu 24.04.5 in WSL 2, x64",
+      "obsidian": "1.16.2",
+      "tester": "Claude Code, on the maintainer’s PC",
+      "providers": [
+        "Claude Code"
+      ],
+      "evidence": "5.0.0 — Linux release check (2027-01-02, Ubuntu 24.04 in WSL 2)",
       "checks": {
-        "install": "not run",
-        "update": "not run",
-        "provider": "not run",
-        "edits": "not run",
-        "changedNote": "not run",
-        "excluded": "not run",
-        "restart": "not run",
-        "layout": "not run",
-        "shutdown": "not run"
+        "install": "pass",
+        "update": "pass",
+        "provider": "pass",
+        "edits": "pass",
+        "changedNote": "pass",
+        "excluded": "pass",
+        "restart": "pass",
+        "layout": "pass",
+        "shutdown": "pass"
       }
     }
   }
