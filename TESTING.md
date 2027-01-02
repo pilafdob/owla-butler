@@ -4,6 +4,24 @@
 
 `npm run lab test` runs OWLA in a real Obsidian with stand-in providers, a fresh vault per test and a normal user. [tools/lab/README.md](tools/lab/README.md) lists the commands. It shows OWLA's own behaviour on Linux only. It says nothing about macOS, Windows, a real provider or a real sign-in, so it replaces none of the release checks below.
 
+## 5.0.0 — Windows release check at `694c285` (2027-01-02, Windows 11)
+
+- **Files:** 5.0.0-RC at `694c285`, built on Windows from a checkout with LF line endings. SHA-256: `main.js` `f18dd26d…913e0e5`, `manifest.json` `ae4565a2…824977f7`, `styles.css` `438aa914…4ac78c`. A checkout with `core.autocrlf=true` builds different bytes; do not use one for the record. The build has no Updates tab ("Developer updates" is not in `main.js`).
+- **Gates** (Windows 11 Pro 26300, Node 24.14.0, normal user, not elevated): `npm test` **1,731 tests / 1,701 pass / 0 fail / 30 skipped / 0 todo**, run as three shards. `check`, `lint`, `guard:test`, `build` and `RELEASE_TAG=5.0.0 check:release` pass. `scripts/package.mjs` wrote the optional ZIP (53 files).
+- **Live setup:** Obsidian 1.15.1 (installer 1.12.7) in an isolated profile with one disposable vault of invented notes, driven over the DevTools protocol. One try per check unless stated. No console errors in any run.
+- **Update from 4.0.0** (the public release files): every saved setting, an edit still waiting for review and a 4.0.0 saved chat were kept. The waiting edit was accepted and undone in 5.0.0, and the saved chat reopened and continued. **Undo of an edit that was already accepted in 4.0.0 is not offered in 5.0.0** ("No accepted edit to undo"). 4.0.0 kept Undo only in memory, so it did not survive a reload there either.
+- **Codex** (codex-cli 0.171.0 through the npm `codex.cmd`, `gpt-6.3-astra`, low) and **Gemini** (Antigravity 1.5.32, `gemini-helium`, high): connect, a vault tool turn, Stop during a reply, the next answer, disconnect, reconnect and another answer all work.
+- **Edits** (Codex): Accept and Undo on a closed CRLF note keep the CRLF line endings byte for byte; Decline too. With the note open, Obsidian's editor saves it with LF, as for any edit. Accept and Undo work on a note with an empty first line. Undo works after a full restart of Obsidian.
+- **Note changed or renamed while an edit waits:** the text typed meanwhile was kept and OWLA said why the edit was not applied. After a rename the edit went to the renamed note.
+- **Excluded folder:** reading `Private/Secret.md` was denied and a search did not find it.
+- **Canvas** (Plugin Interconnectivity on): Accept and Undo changed only the requested card, also on a board that links to an excluded note. With the setting off, as by default, the assistant has no Canvas tools and changed nothing.
+- **PDF:** a 12-page PDF was read with page links; after the file changed on disk the new text was read; a password-protected PDF was refused with the reason; Stop during a PDF turn, then a new message, works.
+- **Web search** with a source link works. **Automatic** stays off on Windows when the setting is forced on.
+- **Restart:** all saved chats were there after Obsidian was restarted, and the welcome dialog did not open again.
+- **Layout:** no overflow, covered control or cut-off text at 240, 280, 360 and 600 px, light and dark, with a table and a waiting edit on screen.
+- **Shutdown:** during a running reply, with Codex and Gemini connected, turning the plugin off and quitting Obsidian each left no provider process.
+- **Not verified:** Claude Code, which is signed out on this PC, so no turn ran, and its npm shim; OpenCode 2.2.7 connects, but its server reported the free usage limit, so no turn ran (`opencode run` in a terminal still answered); Hermes is not installed; Obsidian 1.16.
+
 ## 5.0 RC — Linux, simulated providers in Obsidian (2026-12-25, Ubuntu 24.04 cloud container, Obsidian 1.16.2)
 
 - **What answered:** the stand-ins in `tools/simulator`, not real assistants. This shows OWLA's side of each connection and nothing about real answers, sign-in or account limits.

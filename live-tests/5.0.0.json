@@ -1,0 +1,70 @@
+{
+  "version": "5.0.0",
+  "files": {
+    "main.js": "f18dd26da986c0d5714d20785c182b4cdc39f2cb1cee3f5dcd5e45bfd913e0e5",
+    "manifest.json": "ae4565a2558fe5db6a69cf653a5b3edd527b1e6d66adbdb5deae73b9824977f7",
+    "styles.css": "438aa91482f2a568e44b1b1a56cd25e99142dc41c9963a72f5c22063014ac78c"
+  },
+  "platforms": {
+    "macos": {
+      "date": "",
+      "system": "",
+      "obsidian": "",
+      "tester": "",
+      "providers": [],
+      "evidence": "",
+      "checks": {
+        "install": "not run",
+        "update": "not run",
+        "provider": "not run",
+        "edits": "not run",
+        "changedNote": "not run",
+        "excluded": "not run",
+        "restart": "not run",
+        "layout": "not run",
+        "shutdown": "not run"
+      }
+    },
+    "windows": {
+      "date": "2027-01-02",
+      "system": "Windows 11 Pro 10.0.26300, x64",
+      "obsidian": "1.15.1",
+      "tester": "Claude Code, on the maintainer’s PC",
+      "providers": [
+        "Codex",
+        "Gemini (Antigravity)"
+      ],
+      "evidence": "5.0.0 — Windows release check at `694c285` (2027-01-02, Windows 11)",
+      "checks": {
+        "install": "pass",
+        "update": "partial",
+        "provider": "pass",
+        "edits": "pass",
+        "changedNote": "pass",
+        "excluded": "pass",
+        "restart": "pass",
+        "layout": "pass",
+        "shutdown": "pass"
+      }
+    },
+    "linux": {
+      "date": "",
+      "system": "",
+      "obsidian": "",
+      "tester": "",
+      "providers": [],
+      "evidence": "",
+      "checks": {
+        "install": "not run",
+        "update": "not run",
+        "provider": "not run",
+        "edits": "not run",
+        "changedNote": "not run",
+        "excluded": "not run",
+        "restart": "not run",
+        "layout": "not run",
+        "shutdown": "not run"
+      }
+    }
+  }
+}
