@@ -34,6 +34,128 @@
 <meta name="twitter:image" content="https://pilafdob.github.io/owla-butler/media/og-image.png">
 <meta name="twitter:image:alt" content="OWLA Butler in Obsidian: a proposed note edit highlighted in the editor, with Accept and Decline in the sidebar chat">
 
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "OWLA Butler",
+      "description": "An Obsidian sidebar assistant that runs on the Codex, Claude Code, Gemini (Antigravity), OpenCode or Hermes Agent CLI you already have. Every edit is staged with a diff for Accept or Decline. Free, MIT licensed, no OWLA account.",
+      "applicationCategory": "ProductivityApplication",
+      "applicationSubCategory": "Obsidian Plugin",
+      "operatingSystem": "macOS, Windows",
+      "softwareVersion": "4.0.0",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "url": "https://pilafdob.github.io/owla-butler/",
+      "installUrl": "https://obsidian.md/plugins?id=owla-butler",
+      "downloadUrl": "https://github.com/pilafdob/owla-butler/releases/latest",
+      "codeRepository": "https://github.com/pilafdob/owla-butler",
+      "image": "https://pilafdob.github.io/owla-butler/media/og-image.png",
+      "author": {
+        "@type": "Person",
+        "name": "Filip",
+        "alternateName": "pilafdob",
+        "url": "https://pilafdob.github.io/",
+        "sameAs": [
+          "https://github.com/pilafdob"
+        ]
+      },
+      "featureList": [
+        "Runs on existing Codex, Claude Code, Gemini (Antigravity), OpenCode, Hermes Agent CLI or Siri AI sign-ins",
+        "Stages every note edit, move, rename or deletion with a diff for Accept or Decline",
+        "Reads the open note, selected text, attachments and allowed notes without uploading the whole vault",
+        "Quick Actions in compact mini windows beside your text",
+        "Free, MIT licensed, no OWLA account or extra API key required"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Do I need an API key?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. OWLA uses the sign-in of the CLI you already have. For Claude Code it removes ANTHROPIC_API_KEY and CLAUDE_CODE_OAUTH_TOKEN by default so replies use your Claude login; a setting lets Claude Code use them, as it would in your terminal. An API key is billed by Anthropic at API rates, separately from your Claude plan."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Gemini work in OWLA?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Through Google's own Antigravity CLI. OWLA starts agy acp with the sign-in from agy login and lets Antigravity run its own agent loop. Your vault reaches it only through OWLA's tools, offered as a local MCP server; Antigravity's file edits, terminal commands and browser are declined. Google may use these conversations to improve its products unless you turn that off in Antigravity."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is it allowed to use my subscription in OWLA?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "OWLA runs each assistant's own, unmodified app on your computer with your own sign-in, and never reads or shares your sign-in tokens. Each provider's terms still apply to how you use your account, and providers can restrict accounts that break them. Settings → General → Provider terms links the terms for each provider. OWLA refuses Hermes with its Anthropic provider for this reason."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work offline or with local models?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Mostly no. OWLA does not run Ollama or downloaded models, and cloud providers need an internet connection. On macOS 27, Siri AI also offers Apple's on-device model (with a small context window and nine core tools), Smart Assist uses that model by default, and OpenCode and Hermes Agent can route to local or connected providers you configure in them."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can it change my notes without asking?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Every note change, move, rename or deletion is proposed and waits for Accept or Decline. Decline restores the snapshot taken before the change."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is my whole vault sent to the AI?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. The open note, your attachments and recent chat are sent with each message; the assistant can then ask for other allowed notes through OWLA's tools. Excluded folders are never available."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it run in the background?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Only while you type, while a reply is running, and for Smart Assist's short requests after a reply, an edit or opening a note in an empty chat. Nothing polls in the background. Codex, OpenCode, Hermes Agent and Gemini stop 20 seconds after you stop typing and after every reply; Claude Code starts only for a reply or check; and Siri AI's local fm serve rests for 90 seconds after the last reply."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why not Linux or mobile?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Neither is supported yet. The plugin is desktop-only and built for macOS and Windows."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Where do I report a bug?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Open an issue on GitHub. Remove note content and personal paths before posting logs."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+
 <link rel="stylesheet" href="styles.css">
 <script src="site.js" defer></script>
 </head>
@@ -1309,6 +1431,7 @@
       <a href="https://github.com/pilafdob/owla-butler/issues">Issues</a>
       <a href="https://github.com/pilafdob/owla-butler/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/pilafdob/owla-butler/blob/main/LICENSE">Licence</a>
+      <a href="https://pilafdob.github.io/">More projects</a>
     </nav>
   </div>
 </footer>
